@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CBC Lab PDF — Desktop Web &amp; 3-Device Cloud Sync</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Sign-In Screen -->
+  <section id="auth-screen" class="auth-screen">
+    <div class="auth-card">
+      <div class="auth-hero">
+        <div class="brand-icon" style="margin: 0 auto; width: 56px; height: 56px; font-size: 26px;">⚗</div>
+        <h1>CBC Lab PDF — Desktop Web</h1>
+        <p>Instant A4 Pathology Reports &amp; Live 3-Device Cloud Sync</p>
+      </div>
+      <div class="auth-body">
+        <div class="feature-list">
+          <div class="feature-item">
+            <span>☁️</span>
+            <div><strong>Live Sync with Android Phones</strong>Sign in with the same Google account or join via Lab Sync Code (LAB-XXXXXX).</div>
+          </div>
+          <div class="feature-item">
+            <span>📄</span>
+            <div><strong>Live Split-Screen A4 Preview &amp; Print</strong>Enter values on left, see exact SERUM GROUP A4 report live on right, print or save PDF in 1 click.</div>
+          </div>
+          <div class="feature-item">
+            <span>📅</span>
+            <div><strong>Date-Wise, Doctor-Wise &amp; Patient Search</strong>Filter reports by date or referred-by doctor and print clean A4 register summaries.</div>
+          </div>
+        </div>
+        <div id="auth-error" class="hidden" style="background: var(--crimson-soft); color: var(--crimson); padding: 10px 12px; border-radius: 10px; font-size: 12.5px;"></div>
+        <button id="btn-google-signin" class="btn btn-primary" style="width: 100%; padding: 12px;">
+          Sign in with Google (Live 3-Device Sync)
+        </button>
+        <button id="btn-offline-mode" class="btn btn-outline" style="width: 100%;">
+          Continue in Local Desktop Print Mode
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Authenticated / Desktop App -->
+  <div id="app-shell" class="hidden">
+    <header class="topbar no-print">
+      <div class="brand-wrap">
+        <div class="brand-icon">⚗</div>
+        <div>
+          <div id="topbar-lab-name" class="brand-title">SERUM GROUP</div>
+          <div id="topbar-lab-sub" class="brand-sub">Desktop Pathology Workstation</div>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" aria-label="Primary Navigation">
+        <button class="nav-btn active" data-tab="entry">Enter Values</button>
+        <button class="nav-btn" data-tab="reports">Reports <span id="nav-reports-badge" class="badge-count hidden">0</span></button>
+        <button class="nav-btn" data-tab="preview">PDF Preview</button>
+        <button class="nav-btn" data-tab="settings">Lab Setup</button>
+      </nav>
+
+      <div class="topbar-right">
+        <span id="sync-status-pill" class="sync-pill"><span class="sync-dot"></span><span id="sync-status-text">Live</span></span>
+        <button id="btn-new-report" class="btn btn-tonal btn-sm">+ New Report</button>
+      </div>
+    </header>
+
+    <main class="main-wrap no-print">
+      <!-- TAB 1: ENTRY + LIVE DESKTOP A4 SPLIT -->
+      <section id="tab-entry" class="entry-split">
+        <div class="card">
+          <div class="card-title">
+            <span>Test Panels &amp; Patient Entry</span>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button id="btn-load-sample" class="btn btn-outline btn-sm">Sample</button>
+              <button id="btn-clear-form" class="btn btn-outline btn-sm">Clear</button>
+              <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:600; color:var(--ink-muted); cursor:pointer;">
+                <input type="checkbox" id="chk-autocalc" checked /> Auto Calc
+              </label>
+            </div>
+          </div>
+
+          <div id="panel-strip" class="panel-strip"></div>
+
+          <div id="editing-banner" class="hidden" style="background:var(--slate-soft); color:var(--slate); padding:8px 12px; border-radius:10px; font-size:12.5px; font-weight:700; margin-bottom:12px; display:flex; justify-content:space-between; align-items:center;">
+            <span>Editing saved report (Save &amp; Preview updates all devices)</span>
+            <button id="btn-cancel-edit" class="btn btn-outline btn-sm">New Report</button>
+          </div>
+
+          <!-- Patient Details -->
+          <div style="display:grid; gap:10px; padding-bottom:12px; border-bottom:1px solid var(--border); margin-bottom:12px;">
+            <div class="grid-3">
+              <div class="field">
+                <label for="in-patient-name">Patient Name</label>
+                <input id="in-patient-name" class="input" placeholder="e.g. BISHEMBER KUMAR" />
+              </div>
+              <div class="field">
+                <label for="in-age">Age (Years)</label>
+                <input id="in-age" class="input" placeholder="32" />
+              </div>
+              <div class="field">
+                <label for="in-sex">Sex</label>
+                <select id="in-sex" class="select">
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="in-patient-code">Patient Code</label>
+                <div class="input-inline">
+                  <input id="in-patient-code" class="input" placeholder="140/26/MU01" />
+                  <button id="btn-auto-code" class="btn btn-tonal btn-sm" title="Auto-generate code">⚡ Auto</button>
+                </div>
+              </div>
+              <div class="field">
+                <label for="in-referred-by">Referred By (Doctor)</label>
+                <input id="in-referred-by" class="input" list="doctor-datalist" placeholder="Dr. MANISH KUMAR" />
+                <datalist id="doctor-datalist"></datalist>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="in-received-on">Received On (DD/MM/YYYY)</label>
+                <input id="in-received-on" class="input" />
+              </div>
+              <div class="field">
+                <label for="in-reported-on">Reported On (DD/MM/YYYY)</label>
+                <input id="in-reported-on" class="input" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Active Panel Parameters -->
+          <div id="test-fields-container"></div>
+
+          <div class="entry-actions">
+            <div id="entry-summary" style="font-size:13px; color:var(--ink-muted); font-weight:600;">Enter values to build PDF</div>
+            <button id="btn-save-preview" class="btn btn-primary">Save &amp; Preview PDF</button>
+          </div>
+        </div>
+
+        <!-- Live Instant A4 Side Preview on Desktop -->
+        <div class="card preview-sticky">
+          <div class="preview-toolbar">
+            <strong style="color:var(--burgundy); font-size:14px;">Live A4 Preview</strong>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button class="btn btn-outline btn-sm toggle-header-btn">Header</button>
+              <button class="btn btn-outline btn-sm toggle-footer-btn">Footer</button>
+              <button class="btn btn-outline btn-sm toggle-sign-btn">Sign</button>
+              <button id="btn-quick-print" class="btn btn-primary btn-sm">Print / Save PDF</button>
+            </div>
+          </div>
+          <div id="live-a4-container" class="a4-canvas-wrap"></div>
+        </div>
+      </section>
+
+      <!-- TAB 2: REPORTS REGISTER -->
+      <section id="tab-reports" class="hidden">
+        <div class="kpi-grid">
+          <div id="kpi-today-card" class="kpi-card">
+            <div class="kpi-label">Today's Reports</div>
+            <div id="kpi-today" class="kpi-value" style="color:var(--burgundy);">0</div>
+          </div>
+          <div id="kpi-total-card" class="kpi-card">
+            <div class="kpi-label">All Synced Reports</div>
+            <div id="kpi-total" class="kpi-value" style="color:var(--teal);">0</div>
+          </div>
+          <div id="kpi-doctors-card" class="kpi-card">
+            <div class="kpi-label">Referring Doctors</div>
+            <div id="kpi-doctors" class="kpi-value" style="color:var(--slate);">0</div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom:14px;">
+          <div class="toolbar-row">
+            <input id="reports-search" class="input" style="max-width:340px;" placeholder="Search patient name, code, or doctor..." />
+            <div style="display:flex; gap:6px;">
+              <button id="mode-date-btn" class="chip active">Date-Wise</button>
+              <button id="mode-doctor-btn" class="chip">Doctor-Wise</button>
+            </div>
+            <div id="date-presets" style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button class="chip active" data-preset="ALL">All Dates</button>
+              <button class="chip" data-preset="TODAY">Today</button>
+              <button class="chip" data-preset="YESTERDAY">Yesterday</button>
+              <button class="chip" data-preset="LAST_7">Last 7 Days</button>
+            </div>
+            <input id="filter-start-date" type="date" class="input" style="width:auto;" title="From Date" />
+            <input id="filter-end-date" type="date" class="input" style="width:auto;" title="To Date" />
+            <button id="btn-export-register" class="btn btn-primary btn-sm" style="margin-left:auto;">Export Register PDF</button>
+          </div>
+          <div id="active-doctor-filter" class="hidden" style="display:flex; align-items:center; justify-content:space-between; background:var(--slate-soft); color:var(--slate); padding:8px 12px; border-radius:10px; font-size:13px; font-weight:700;">
+            <span id="active-doctor-label"></span>
+            <div style="display:flex; gap:8px;">
+              <button id="btn-export-selected-doc" class="btn btn-primary btn-sm">Doctor PDF</button>
+              <button id="btn-clear-doctor-filter" class="btn btn-outline btn-sm">Clear Filter</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="reports-list" class="report-list"></div>
+      </section>
+
+      <!-- TAB 3: FULL A4 PDF PREVIEW -->
+      <section id="tab-preview" class="hidden">
+        <div class="card" style="margin-bottom:14px;">
+          <div class="preview-toolbar" style="margin-bottom:0;">
+            <div>
+              <strong id="full-preview-title" style="color:var(--burgundy); font-size:15px;">A4 Print-Ready Report Preview</strong>
+              <div style="font-size:12px; color:var(--ink-muted);">Click Print / Save PDF and choose "Save as PDF" or your lab printer.</div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button class="btn btn-outline btn-sm toggle-header-btn">Header</button>
+              <button class="btn btn-outline btn-sm toggle-footer-btn">Footer</button>
+              <button class="btn btn-outline btn-sm toggle-sign-btn">Sign</button>
+              <button id="btn-back-entry" class="btn btn-outline btn-sm">Edit Values</button>
+              <button id="btn-full-print" class="btn btn-primary">Print / Save PDF</button>
+            </div>
+          </div>
+        </div>
+        <div id="full-a4-container" class="a4-canvas-wrap"></div>
+      </section>
+
+      <!-- TAB 4: LAB HEADER & 3-DEVICE SYNC SETTINGS -->
+      <section id="tab-settings" class="hidden">
+        <div class="grid-2" style="gap:18px; align-items:start;">
+          <div class="card">
+            <div class="card-title"><span>3-Device Live Cloud Sync &amp; Account</span></div>
+            <div id="account-info" style="font-size:13.5px; margin-bottom:12px; color:var(--ink-muted);"></div>
+            <div id="lab-code-box" style="background:var(--teal-soft); color:var(--teal); padding:12px; border-radius:12px; margin-bottom:12px; display:flex; justify-content:space-between; align-items:center;">
+              <div>
+                <div style="font-size:11.5px; font-weight:700;">Active Lab Sync Code</div>
+                <div id="active-lab-code" style="font-size:18px; font-weight:800;">--</div>
+              </div>
+              <button id="btn-copy-code" class="btn btn-outline btn-sm">Copy Code</button>
+            </div>
+            <div class="input-inline" style="margin-bottom:12px;">
+              <input id="in-join-code" class="input" placeholder="Join Lab Sync Code (e.g. LAB-XXXXXX)" />
+              <button id="btn-join-lab" class="btn btn-primary btn-sm">Join</button>
+            </div>
+            <div id="user-labs-chips" class="panel-strip"></div>
+            <div style="display:flex; gap:8px; margin-top:8px;">
+              <button id="btn-settings-signin" class="btn btn-primary btn-sm hidden">Sign in with Google</button>
+              <button id="btn-signout" class="btn btn-danger btn-sm hidden">Sign Out</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title"><span>Lab Header, Footer &amp; Signatures</span></div>
+            <div style="display:grid; gap:10px;">
+              <div class="field"><label for="set-lab-name">Lab Name</label><input id="set-lab-name" class="input" /></div>
+              <div class="field"><label for="set-auth-line">Auth Line</label><input id="set-auth-line" class="input" /></div>
+              <div class="field"><label for="set-subtitle">Subtitle Ribbon</label><input id="set-subtitle" class="input" /></div>
+              <div class="grid-2">
+                <div class="field"><label for="set-address">Address</label><input id="set-address" class="input" /></div>
+                <div class="field"><label for="set-mobile">Mobile</label><input id="set-mobile" class="input" /></div>
+              </div>
+              <div class="grid-2">
+                <div class="field"><label for="set-doc-center">Center Doctor</label><input id="set-doc-center" class="input" /></div>
+                <div class="field"><label for="set-doc-right">Right Doctor</label><input id="set-doc-right" class="input" /></div>
+              </div>
+              <div style="display:flex; gap:10px; margin-top:6px;">
+                <button id="btn-save-settings" class="btn btn-primary">Save Lab Header</button>
+                <button id="btn-reset-settings" class="btn btn-outline">Reset Default</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Dedicated Print Container (shown only during window.print()) -->
+  <div id="print-stage"></div>
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
