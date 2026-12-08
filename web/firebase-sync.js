@@ -1,6 +1,7 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
 import {
   getAuth,
+  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
@@ -58,13 +59,22 @@ export function subscribeAuth(callback) {
   return onAuthStateChanged(auth, callback);
 }
 
+export async function checkRedirectSignInError() {
+  try {
+    await getRedirectResult(auth);
+    return null;
+  } catch (err) {
+    return err;
+  }
+}
+
 export async function signInWithGoogle() {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
   try {
     return await signInWithPopup(auth, provider);
   } catch (err) {
-    if (err?.code === 'auth/popup-blocked') {
+    if (err?.code === 'auth/popup-blocked' || err?.code === 'auth/operation-not-supported-in-this-environment') {
       return await signInWithRedirect(auth, provider);
     }
     throw err;

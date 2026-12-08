@@ -18,6 +18,7 @@ import {
   widalOverallResult
 } from './catalog.js';
 import {
+  checkRedirectSignInError,
   deleteSyncedReport,
   ensureWorkspaceReady,
   joinLabByCode,
@@ -637,16 +638,21 @@ document.querySelectorAll('.nav-btn').forEach(btn => {
   btn.onclick = () => switchTab(btn.dataset.tab);
 });
 
+function showAuthError(err) {
+  if (!err) return;
+  const elErr = $('auth-error');
+  elErr.textContent = err?.code === 'auth/unauthorized-domain'
+    ? `Add "${location.hostname}" in Firebase Console → Authentication → Settings → Authorized domains, or click "Continue Offline" below.`
+    : (err?.message || 'Google Sign-In failed');
+  elErr.classList.remove('hidden');
+}
+
 $('btn-google-signin').onclick = async () => {
   $('auth-error').classList.add('hidden');
   try {
     await signInWithGoogle();
   } catch (err) {
-    const elErr = $('auth-error');
-    elErr.textContent = err?.code === 'auth/unauthorized-domain'
-      ? `Add "${location.hostname}" in Firebase Console → Authentication → Settings → Authorized domains, or use Local Mode below.`
-      : (err?.message || 'Google Sign-In failed');
-    elErr.classList.remove('hidden');
+    showAuthError(err);
   }
 };
 
@@ -810,6 +816,7 @@ $('btn-reset-settings').onclick = () => {
 };
 
 // Boot auth state listener
+checkRedirectSignInError().then(err => { if (err) showAuthError(err); });
 subscribeAuth(user => {
   state.user = user;
   if (user) {
