@@ -1,0 +1,857 @@
+package com.example.pdf
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import com.example.model.CbcCalculator
+import com.example.model.CbcReportInput
+import com.example.model.EvaluatedTestRow
+import com.example.model.LabProfile
+import com.example.model.LabTestCatalog
+import com.example.model.TestPanelId
+import java.io.File
+import java.io.FileOutputStream
+
+object CbcPdfGenerator {
+
+    const val PAGE_WIDTH = 595
+    const val PAGE_HEIGHT = 842
+
+    private const val MARGIN_LEFT = 36f
+    private const val MARGIN_RIGHT = 559f
+    private const val CONTENT_WIDTH = MARGIN_RIGHT - MARGIN_LEFT
+    private const val CONTENT_START_Y = 176f
+    private const val MAX_BODY_Y = 735f
+
+    private val COLOR_BURGUNDY = Color.rgb(123, 36, 59)
+    private val COLOR_INK = Color.rgb(28, 27, 28)
+    private val COLOR_INK_MUTED = Color.rgb(78, 72, 74)
+    private val COLOR_BLUE_TEXT = Color.rgb(24, 58, 110)
+    private val COLOR_BLUE_BOX_BG = Color.rgb(241, 245, 252)
+    private val COLOR_BLUE_BOX_BORDER = Color.rgb(156, 174, 204)
+    private val COLOR_HEADER_BG = Color.rgb(245, 242, 241)
+    private val COLOR_TITLE_BAR_BG = Color.rgb(233, 229, 227)
+    private val COLOR_BORDER = Color.rgb(100, 94, 96)
+    private val COLOR_ROW_DIVIDER = Color.rgb(230, 226, 225)
+    private val COLOR_ALERT_RED = Color.rgb(198, 40, 40)
+
+    private sealed interface ReportLineItem {
+        data class PanelBanner(val title: String) : ReportLineItem
+        data class TableColumnsHeader(val showUnitsAndRange: Boolean) : ReportLineItem
+        data class GroupHeading(val title: String) : ReportLineItem
+        data class TestRow(
+            val evaluated: EvaluatedTestRow,
+            val showUnitsAndRange: Boolean
+        ) : ReportLineItem
+        data class WidalMatrixBlock(
+            val overallResult: String,
+            val rows: List<Pair<String, List<Boolean>>>
+        ) : ReportLineItem
+        data class PanelSpacer(val height: Float) : ReportLineItem
+    }
+
+    fun generatePdfFile(
+        context: Context,
+        input: CbcReportInput,
+        profile: LabProfile
+    ): File {
+        val reportsDir = File(context.cacheDir, "reports").apply { mkdirs() }
+        val safeName = input.patientName.trim()
+            .replace(Regex("[^A-Za-z0-9]+"), "_")
+            .trim('_')
+            .ifEmpty { "Patient" }
+        val fileName = "Lab_Report_${safeName}.pdf"
+        val outFile = File(reportsDir, fileName)
+
+        val lineItems = buildLineItems(input)
+        val document = PdfDocument()
+
+        var pageNumber = 1
+        var page = document.startPage(
+            PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create()
+        )
+        var canvas = page.canvas
+        drawPageChrome(canvas, input, profile)
+        var y = CONTENT_START_Y
+
+        fun startNextPage() {
+            drawPageFooter(canvas, profile, isFinalPage = false, pageNumber = pageNumber, wishY = null)
+            document.finishPage(page)
+            pageNumber++
+            page = document.startPage(
+                PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create()
+            )
+            canvas = page.canvas
+            drawPageChrome(canvas, input, profile)
+            y = CONTENT_START_Y
+        }
+
+        val bodyLimitY = if (profile.showSignature) 645f else MAX_BODY_Y
+
+        for (index in lineItems.indices) {
+            val item = lineItems[index]
+            val requiredHeight = itemHeight(item)
+
+            // Keep PanelBanner + TableColumnsHeader + first row together cleanly
+            val extraLookahead = if (item is ReportLineItem.PanelBanner) 46f else 0f
+
+            if (y + requiredHeight + extraLookahead > bodyLimitY && y > CONTENT_START_Y + 20f) {
+                startNextPage()
+            }
+
+            when (item) {
+                is ReportLineItem.PanelBanner -> {
+                    drawPanelTitleBar(canvas, item.title, y)
+                    y += 22f
+                }
+                is ReportLineItem.TableColumnsHeader -> {
+                    drawTableColumnHeaders(canvas, y, item.showUnitsAndRange)
+                    y += 18f
+                }
+                is ReportLineItem.GroupHeading -> {
+                    y += 15.5f
+                    drawGroupHeading(canvas, item.title, y)
+                }
+                is ReportLineItem.TestRow -> {
+                    y += 16.0f
+                    drawEvaluatedRow(canvas, item.evaluated, y, item.showUnitsAndRange)
+                }
+                is ReportLineItem.WidalMatrixBlock -> {
+                    drawWidalMatrix(canvas, item, y)
+                    y += 126f
+                }
+                is ReportLineItem.PanelSpacer -> {
+                    y += item.height
+                }
+            }
+        }
+
+        // End of report marker
+        if (y + 44f > bodyLimitY) {
+            startNextPage()
+        }
+        y += 22f
+        val endPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK
+            textSize = 9.5f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD_ITALIC)
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText("****  END OF REPORT  ****", PAGE_WIDTH / 2f + 20f, y, endPaint)
+
+        val wishY = (y + 18f).coerceAtMost(656f)
+        if (profile.showSignature) {
+            drawSignatureBand(canvas, profile)
+        }
+        drawPageFooter(
+            canvas = canvas,
+            profile = profile,
+            isFinalPage = true,
+            pageNumber = pageNumber,
+            wishY = wishY
+        )
+        document.finishPage(page)
+
+        FileOutputStream(outFile).use { fos ->
+            document.writeTo(fos)
+        }
+        document.close()
+        return outFile
+    }
+
+    private fun buildLineItems(input: CbcReportInput): List<ReportLineItem> {
+        val activePanels = CbcCalculator.activePanels(input).ifEmpty { listOf(TestPanelId.CBC) }
+        val items = mutableListOf<ReportLineItem>()
+
+        activePanels.forEachIndexed { panelIndex, panelId ->
+            if (panelIndex > 0) {
+                items += ReportLineItem.PanelSpacer(14f)
+            }
+            items += ReportLineItem.PanelBanner(panelId.reportHeading)
+            val showUnitsAndRange = panelId != TestPanelId.FEVER_SEROLOGY && panelId != TestPanelId.WIDAL
+            items += ReportLineItem.TableColumnsHeader(showUnitsAndRange = showUnitsAndRange)
+
+            if (panelId == TestPanelId.WIDAL) {
+                val overall = input.valueOf("widal_result").ifBlank {
+                    com.example.model.WidalMatrixHelper.autoOverallResult(input.values)
+                }
+                val matrixRows = com.example.model.WidalMatrixHelper.ANTIGEN_LABELS.map { (id, label) ->
+                    label to com.example.model.WidalMatrixHelper.cellsFor(input.valueOf(id))
+                }
+                items += ReportLineItem.WidalMatrixBlock(overallResult = overall, rows = matrixRows)
+            } else {
+                val panelTests = LabTestCatalog.testsForPanel(panelId)
+                val testsToDraw = if (panelId == TestPanelId.CBC) {
+                    // CBC preserves full 19-row standard sheet when CBC is active
+                    panelTests
+                } else {
+                    // Other panels print every test where a value was entered
+                    panelTests.filter { input.valueOf(it.id).isNotBlank() }
+                }
+
+                var lastGroup: String? = null
+                testsToDraw.forEach { def ->
+                    if (def.groupHeading != null && def.groupHeading != lastGroup) {
+                        items += ReportLineItem.GroupHeading(def.groupHeading)
+                        lastGroup = def.groupHeading
+                    }
+                    val evaluated = CbcCalculator.evaluateRow(def, input.valueOf(def.id))
+                    items += ReportLineItem.TestRow(evaluated, showUnitsAndRange = showUnitsAndRange)
+                }
+            }
+        }
+        return items
+    }
+
+    private fun itemHeight(item: ReportLineItem): Float = when (item) {
+        is ReportLineItem.PanelBanner -> 22f
+        is ReportLineItem.TableColumnsHeader -> 18f
+        is ReportLineItem.GroupHeading -> 15.5f
+        is ReportLineItem.TestRow -> 16.0f
+        is ReportLineItem.WidalMatrixBlock -> 126f
+        is ReportLineItem.PanelSpacer -> item.height
+    }
+
+    private fun drawPageChrome(canvas: Canvas, input: CbcReportInput, profile: LabProfile) {
+        canvas.drawColor(Color.WHITE)
+        if (profile.showHeader) {
+            drawHeader(canvas, profile)
+        }
+        drawPatientBox(canvas, input)
+        drawMicroscopeWatermark(canvas, PAGE_WIDTH / 2f, 430f, 84f)
+    }
+
+    private fun drawPanelTitleBar(canvas: Canvas, title: String, topY: Float) {
+        val bottomY = topY + 18f
+        val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_TITLE_BAR_BG
+            style = Paint.Style.FILL
+        }
+        canvas.drawRect(MARGIN_LEFT, topY, MARGIN_RIGHT, bottomY, barPaint)
+
+        val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_BORDER
+            strokeWidth = 0.9f
+        }
+        canvas.drawLine(MARGIN_LEFT, topY, MARGIN_RIGHT, topY, linePaint)
+        canvas.drawLine(MARGIN_LEFT, bottomY, MARGIN_RIGHT, bottomY, linePaint)
+
+        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK
+            textSize = 10.2f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText(title, MARGIN_LEFT + CONTENT_WIDTH / 2f, topY + 12.8f, titlePaint)
+    }
+
+    private fun drawTableColumnHeaders(canvas: Canvas, topY: Float, showUnitsAndRange: Boolean) {
+        val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK
+            textSize = 9.0f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        val textY = topY + 11f
+        canvas.drawText("INVESTIGATION", MARGIN_LEFT + 4f, textY, headerPaint)
+        headerPaint.textAlign = Paint.Align.CENTER
+        canvas.drawText("RESULT", 296f, textY, headerPaint)
+        headerPaint.textAlign = Paint.Align.LEFT
+        if (showUnitsAndRange) {
+            canvas.drawText("UNITS", 342f, textY, headerPaint)
+            canvas.drawText("NORMAL RANGE", 434f, textY, headerPaint)
+        }
+
+        val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_BORDER
+            strokeWidth = 0.7f
+        }
+        canvas.drawLine(MARGIN_LEFT, topY + 16f, MARGIN_RIGHT, topY + 16f, dividerPaint)
+    }
+
+    private fun drawGroupHeading(canvas: Canvas, heading: String, baselineY: Float) {
+        val sectionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK
+            textSize = 8.9f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        canvas.drawText(heading, MARGIN_LEFT + 4f, baselineY, sectionPaint)
+    }
+
+    private fun drawEvaluatedRow(
+        canvas: Canvas,
+        evaluated: EvaluatedTestRow,
+        baselineY: Float,
+        showUnitsAndRange: Boolean
+    ) {
+        val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK
+            textSize = 9.1f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        }
+        val unitRangePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK
+            textSize = 8.7f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        }
+        val normalValuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK
+            textSize = 9.1f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            textAlign = Paint.Align.CENTER
+        }
+        val alertValuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_ALERT_RED
+            textSize = 9.3f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+        val subtleLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_ROW_DIVIDER
+            strokeWidth = 0.4f
+        }
+
+        canvas.drawText(evaluated.definition.label, MARGIN_LEFT + 4f, baselineY, labelPaint)
+
+        val valueText = evaluated.formattedResult
+        if (valueText.isNotEmpty()) {
+            val paintToUse = if (evaluated.highlightRed) alertValuePaint else normalValuePaint
+            canvas.drawText(valueText, 296f, baselineY, paintToUse)
+        }
+
+        if (showUnitsAndRange) {
+            if (evaluated.definition.unit.isNotEmpty()) {
+                canvas.drawText(evaluated.definition.unit, 342f, baselineY, unitRangePaint)
+            }
+            if (evaluated.definition.normalRangeText.isNotEmpty()) {
+                canvas.drawText(evaluated.definition.normalRangeText, 434f, baselineY, unitRangePaint)
+            }
+        }
+        canvas.drawLine(MARGIN_LEFT, baselineY + 4.5f, MARGIN_RIGHT, baselineY + 4.5f, subtleLinePaint)
+    }
+
+    private fun drawWidalMatrix(
+        canvas: Canvas,
+        block: ReportLineItem.WidalMatrixBlock,
+        startY: Float
+    ) {
+        val boldLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK
+            textSize = 9.2f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK
+            textSize = 9.2f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        }
+        val headerDilutionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK
+            textSize = 9.0f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+        val positivePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_ALERT_RED
+            textSize = 9.4f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+        val negativePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK
+            textSize = 9.2f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            textAlign = Paint.Align.CENTER
+        }
+        val rulePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_BORDER
+            strokeWidth = 0.65f
+        }
+        val subtleLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_ROW_DIVIDER
+            strokeWidth = 0.45f
+        }
+
+        // Summary Row: WIDAL TEST | POSITIVE/NEGATIVE
+        var y = startY + 14f
+        canvas.drawText("WIDAL  TEST", MARGIN_LEFT + 4f, y, boldLabelPaint)
+        val isPositive = block.overallResult.contains("POSITIVE", ignoreCase = true)
+        canvas.drawText(
+            block.overallResult.uppercase(),
+            296f,
+            y,
+            if (isPositive) positivePaint else boldLabelPaint.apply { textAlign = Paint.Align.CENTER }
+        )
+        boldLabelPaint.textAlign = Paint.Align.LEFT
+
+        y += 6f
+        canvas.drawLine(MARGIN_LEFT, y, MARGIN_RIGHT, y, rulePaint)
+
+        // Dilution Column Headers: 1:20 | 1:40 | 1:80 | 1:160 | 1:320 | 1:640
+        val colXs = listOf(262f, 314f, 366f, 418f, 470f, 522f)
+        y += 14f
+        com.example.model.WidalMatrixHelper.DILUTIONS.forEachIndexed { idx, titre ->
+            canvas.drawText(titre, colXs[idx], y, headerDilutionPaint)
+        }
+
+        y += 6f
+        canvas.drawLine(MARGIN_LEFT, y, MARGIN_RIGHT, y, rulePaint)
+
+        // 4 Antigen Rows with (+) in red and (-) in ink
+        block.rows.forEach { (antigenLabel, cells) ->
+            y += 17.5f
+            canvas.drawText(antigenLabel, MARGIN_LEFT + 4f, y, labelPaint)
+            cells.forEachIndexed { idx, isPos ->
+                val text = if (isPos) "(+)" else "(-)"
+                val paint = if (isPos) positivePaint else negativePaint
+                canvas.drawText(text, colXs[idx], y, paint)
+            }
+            canvas.drawLine(MARGIN_LEFT, y + 4.5f, MARGIN_RIGHT, y + 4.5f, subtleLinePaint)
+        }
+    }
+
+    private fun drawHeader(canvas: Canvas, profile: LabProfile) {
+        val headerBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_HEADER_BG
+            style = Paint.Style.FILL
+        }
+        canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 96f, headerBgPaint)
+
+        val bottomRulePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_BORDER
+            strokeWidth = 0.8f
+        }
+        canvas.drawLine(MARGIN_LEFT, 96f, MARGIN_RIGHT, 96f, bottomRulePaint)
+
+        drawHeaderEmblem(canvas, cx = 66f, cy = 48f, radius = 25f)
+
+        val labTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_BURGUNDY
+            textSize = 21f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            letterSpacing = 0.03f
+        }
+        canvas.drawText(profile.labName, 108f, 40f, labTitlePaint)
+
+        val authPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK
+            textSize = 8.5f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        canvas.drawText(profile.authLine, 145f, 52f, authPaint)
+
+        val bannerPath = Path().apply {
+            moveTo(116f, 57f)
+            lineTo(318f, 57f)
+            lineTo(308f, 77f)
+            lineTo(106f, 77f)
+            close()
+        }
+        val bannerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_BURGUNDY
+            style = Paint.Style.FILL
+        }
+        canvas.drawPath(bannerPath, bannerPaint)
+
+        val bannerTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 10.5f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText(profile.centreSubtitle, 212f, 70.5f, bannerTextPaint)
+
+        drawLocationPin(canvas, cx = 358f, cy = 40f, size = 13f)
+
+        val contactPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK
+            textSize = 9.5f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        val addressParts = profile.address.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        if (addressParts.size >= 2) {
+            canvas.drawText("${addressParts[0]},", 370f, 39f, contactPaint)
+            canvas.drawText(addressParts.drop(1).joinToString(", "), 370f, 50.5f, contactPaint)
+        } else {
+            canvas.drawText(profile.address, 370f, 44f, contactPaint)
+        }
+
+        val mobilePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK
+            textSize = 9.5f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        canvas.drawText(profile.mobile, 456f, 39f, mobilePaint)
+    }
+
+    private fun drawHeaderEmblem(canvas: Canvas, cx: Float, cy: Float, radius: Float) {
+        val outerRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(112, 102, 108)
+            style = Paint.Style.STROKE
+            strokeWidth = 2.6f
+        }
+        val innerRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(112, 102, 108)
+            style = Paint.Style.STROKE
+            strokeWidth = 1.2f
+        }
+        canvas.drawCircle(cx, cy, radius, outerRing)
+        canvas.drawCircle(cx, cy, radius - 4f, innerRing)
+
+        val scopePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(98, 90, 95)
+            style = Paint.Style.FILL
+        }
+        canvas.drawRoundRect(RectF(cx - 11f, cy + 11f, cx + 11f, cy + 14.5f), 2f, 2f, scopePaint)
+        val armPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(98, 90, 95)
+            style = Paint.Style.STROKE
+            strokeWidth = 3.2f
+            strokeCap = Paint.Cap.ROUND
+        }
+        val armPath = Path().apply {
+            moveTo(cx - 2f, cy + 11f)
+            quadTo(cx - 11f, cy + 2f, cx - 2f, cy - 6f)
+        }
+        canvas.drawPath(armPath, armPaint)
+        canvas.drawRect(RectF(cx - 2f, cy + 3f, cx + 10f, cy + 5.5f), scopePaint)
+        canvas.save()
+        canvas.rotate(-28f, cx + 2f, cy - 5f)
+        canvas.drawRoundRect(RectF(cx - 1f, cy - 14f, cx + 5f, cy + 1f), 1.5f, 1.5f, scopePaint)
+        canvas.restore()
+    }
+
+    private fun drawLocationPin(canvas: Canvas, cx: Float, cy: Float, size: Float) {
+        val pinPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(88, 82, 85)
+            style = Paint.Style.FILL
+        }
+        val r = size * 0.42f
+        canvas.drawCircle(cx, cy - r * 0.35f, r, pinPaint)
+        val tipPath = Path().apply {
+            moveTo(cx - r * 0.85f, cy - r * 0.1f)
+            lineTo(cx, cy + size * 0.52f)
+            lineTo(cx + r * 0.85f, cy - r * 0.1f)
+            close()
+        }
+        canvas.drawPath(tipPath, pinPaint)
+        val holePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_HEADER_BG
+            style = Paint.Style.FILL
+        }
+        canvas.drawCircle(cx, cy - r * 0.35f, r * 0.42f, holePaint)
+    }
+
+    private fun drawPatientBox(canvas: Canvas, input: CbcReportInput) {
+        val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK
+            textSize = 9.5f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        }
+        val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_BLUE_TEXT
+            textSize = 9.5f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        val boxBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_BLUE_BOX_BG
+            style = Paint.Style.FILL
+        }
+        val boxBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_BLUE_BOX_BORDER
+            style = Paint.Style.STROKE
+            strokeWidth = 0.7f
+        }
+
+        val leftLabelX = MARGIN_LEFT + 4f
+        val leftColonX = MARGIN_LEFT + 70f
+        val leftBoxX = MARGIN_LEFT + 82f
+        val leftBoxRight = 344f
+
+        val rightLabelX = 368f
+        val rightColonX = 434f
+        val rightBoxX = 444f
+        val rightBoxRight = MARGIN_RIGHT
+
+        val ageSexText = buildString {
+            val cleanAge = input.age.trim()
+            if (cleanAge.isNotEmpty()) {
+                append(cleanAge)
+                if (!cleanAge.contains("year", ignoreCase = true)) {
+                    append(" Years")
+                }
+            } else {
+                append("-- Years")
+            }
+            if (input.sex.isNotBlank()) {
+                append("  /  ")
+                append(input.sex.trim())
+            }
+        }
+
+        val rows = listOf(
+            Triple("Patient Name", ":-", input.patientName.trim().uppercase()) to
+                Triple("Patient Code", ":-", input.patientCode.trim()),
+            Triple("Age / Sex", ":-", ageSexText) to
+                Triple("Received On", ":-", input.receivedOn.trim()),
+            Triple("Referred by", ":-", input.referredBy.trim()) to
+                Triple("Reported On", ":-", input.reportedOn.trim())
+        )
+
+        var y = 112f
+        rows.forEach { (left, right) ->
+            canvas.drawText(left.first, leftLabelX, y + 11f, labelPaint)
+            canvas.drawText(left.second, leftColonX, y + 11f, labelPaint)
+            val leftRect = RectF(leftBoxX, y, leftBoxRight, y + 15.5f)
+            canvas.drawRect(leftRect, boxBgPaint)
+            canvas.drawRect(leftRect, boxBorderPaint)
+            canvas.drawText(left.third, leftBoxX + 5f, y + 11f, valuePaint)
+
+            canvas.drawText(right.first, rightLabelX, y + 11f, labelPaint)
+            canvas.drawText(right.second, rightColonX, y + 11f, labelPaint)
+            val rightRect = RectF(rightBoxX, y, rightBoxRight, y + 15.5f)
+            canvas.drawRect(rightRect, boxBgPaint)
+            canvas.drawRect(rightRect, boxBorderPaint)
+            canvas.drawText(right.third, rightBoxX + 6f, y + 11f, valuePaint)
+
+            y += 19.5f
+        }
+    }
+
+    private fun drawMicroscopeWatermark(canvas: Canvas, cx: Float, cy: Float, radius: Float) {
+        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(20, 123, 36, 59)
+            style = Paint.Style.STROKE
+            strokeWidth = 6f
+        }
+        val innerRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(16, 123, 36, 59)
+            style = Paint.Style.STROKE
+            strokeWidth = 2f
+        }
+        canvas.drawCircle(cx, cy, radius, ringPaint)
+        canvas.drawCircle(cx, cy, radius - 10f, innerRingPaint)
+
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(18, 90, 75, 80)
+            style = Paint.Style.FILL
+        }
+        val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(18, 90, 75, 80)
+            style = Paint.Style.STROKE
+            strokeWidth = 9f
+            strokeCap = Paint.Cap.ROUND
+        }
+        canvas.drawRoundRect(
+            RectF(cx - 32f, cy + 40f, cx + 34f, cy + 52f),
+            4f,
+            4f,
+            fillPaint
+        )
+        val arm = Path().apply {
+            moveTo(cx - 6f, cy + 40f)
+            quadTo(cx - 34f, cy + 10f, cx - 8f, cy - 22f)
+        }
+        canvas.drawPath(arm, strokePaint)
+        canvas.drawRect(RectF(cx - 4f, cy + 12f, cx + 34f, cy + 20f), fillPaint)
+        canvas.save()
+        canvas.rotate(-28f, cx + 4f, cy - 18f)
+        canvas.drawRoundRect(
+            RectF(cx - 6f, cy - 52f, cx + 14f, cy + 4f),
+            4f,
+            4f,
+            fillPaint
+        )
+        canvas.restore()
+    }
+
+    private fun drawSignatureBand(canvas: Canvas, profile: LabProfile) {
+        val rulePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(195, 190, 192)
+            strokeWidth = 0.7f
+        }
+        canvas.drawLine(MARGIN_LEFT, 668f, MARGIN_RIGHT, 668f, rulePaint)
+
+        // Left: Sample Collected
+        val leftSigPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK
+            textSize = 9.0f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            textAlign = Paint.Align.CENTER
+        }
+        val words = profile.collectionNote.trim().split(" ")
+        if (words.size > 2) {
+            val mid = words.size / 2
+            canvas.drawText(words.take(mid).joinToString(" "), 98f, 704f, leftSigPaint)
+            canvas.drawText(words.drop(mid).joinToString(" "), 98f, 716f, leftSigPaint)
+        } else {
+            canvas.drawText(profile.collectionNote, 98f, 710f, leftSigPaint)
+        }
+
+        // Center: Signature stroke + Lab Technician + Center Doctor
+        val sigStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_BLUE_TEXT
+            style = Paint.Style.STROKE
+            strokeWidth = 1.4f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        val sigPath = Path().apply {
+            moveTo(272f, 702f)
+            lineTo(295f, 700f)
+            lineTo(296f, 676f)
+            lineTo(299f, 702f)
+            quadTo(306f, 694f, 314f, 700f)
+            lineTo(342f, 700f)
+        }
+        canvas.drawPath(sigPath, sigStrokePaint)
+
+        val techPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK
+            textSize = 9.0f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText(profile.technicianLabel, 304f, 710f, techPaint)
+
+        val centerDocPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK
+            textSize = 9.0f
+            typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText(profile.centerDoctorName, 265f, 731f, centerDocPaint)
+        canvas.drawText(profile.centerDoctorQualification, 265f, 741f, centerDocPaint)
+
+        // Right: Doctor block + Technician
+        val rightDocPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_BLUE_TEXT
+            textSize = 9.2f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText(profile.rightDoctorName, 496f, 696f, rightDocPaint)
+        canvas.drawText(profile.rightDoctorQualification, 496f, 708f, rightDocPaint)
+        canvas.drawText(profile.rightDoctorReg, 496f, 720f, rightDocPaint)
+
+        val rightTechPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK
+            textSize = 8.8f
+            typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText(profile.rightRoleLabel, 496f, 738f, rightTechPaint)
+    }
+
+    private fun drawPageFooter(
+        canvas: Canvas,
+        profile: LabProfile,
+        isFinalPage: Boolean,
+        pageNumber: Int,
+        wishY: Float?
+    ) {
+        if (!profile.showFooter) {
+            if (!isFinalPage || pageNumber > 1) {
+                val pagePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = COLOR_INK_MUTED
+                    textSize = 8.4f
+                    typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                    textAlign = Paint.Align.RIGHT
+                }
+                val label = if (isFinalPage) "Page $pageNumber" else "Continued on next page  •  Page $pageNumber"
+                canvas.drawText(label, MARGIN_RIGHT - 2f, 761f, pagePaint)
+            }
+            return
+        }
+
+        if (isFinalPage && wishY != null && profile.wishLine.isNotBlank()) {
+            val wishPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = COLOR_BLUE_TEXT
+                textSize = 8.6f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD_ITALIC)
+            }
+            canvas.drawText(profile.wishLine, MARGIN_LEFT + 6f, wishY, wishPaint)
+        }
+
+        val rulePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(195, 190, 192)
+            strokeWidth = 0.7f
+        }
+        canvas.drawLine(MARGIN_LEFT, 750f, MARGIN_RIGHT, 750f, rulePaint)
+
+        if (!profile.showSignature) {
+            val notePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = COLOR_INK_MUTED
+                textSize = 8.4f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            }
+            canvas.drawText(profile.collectionNote, MARGIN_LEFT + 2f, 763f, notePaint)
+        }
+
+        if (!isFinalPage || pageNumber > 1) {
+            val pagePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = COLOR_INK_MUTED
+                textSize = 8.4f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                textAlign = Paint.Align.RIGHT
+            }
+            val label = if (isFinalPage) "Page $pageNumber" else "Continued on next page  •  Page $pageNumber"
+            canvas.drawText(label, MARGIN_RIGHT - 2f, 763f, pagePaint)
+        }
+
+        // Bottom strip: SERUM badge + Home Collection pill
+        val badgeRect = RectF(MARGIN_LEFT, 773f, MARGIN_LEFT + 68f, 795f)
+        val badgeBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK_MUTED
+            style = Paint.Style.STROKE
+            strokeWidth = 0.8f
+        }
+        canvas.drawRoundRect(badgeRect, 3f, 3f, badgeBorder)
+        val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK
+            textSize = 9.0f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText(profile.footerBadge, MARGIN_LEFT + 34f, 787f, badgePaint)
+
+        val homePill = RectF(364f, 773f, MARGIN_RIGHT, 795f)
+        canvas.drawRoundRect(homePill, 5f, 5f, badgeBorder)
+        val homeTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK
+            textSize = 7.6f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD_ITALIC)
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText(profile.footerTagline, (364f + MARGIN_RIGHT) / 2f, 787f, homeTextPaint)
+
+        // Bottom Disclaimer
+        val disclaimerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK_MUTED
+            textSize = 6.9f
+            typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
+        }
+        val staticLayout = StaticLayout.Builder.obtain(
+            profile.disclaimer,
+            0,
+            profile.disclaimer.length,
+            disclaimerPaint,
+            CONTENT_WIDTH.toInt()
+        )
+            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+            .setLineSpacing(1.1f, 1.0f)
+            .build()
+
+        canvas.save()
+        canvas.translate(MARGIN_LEFT, 803f)
+        staticLayout.draw(canvas)
+        canvas.restore()
+    }
+}

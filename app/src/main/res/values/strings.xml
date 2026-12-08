@@ -1,0 +1,35 @@
+<resources>
+    <string name="app_name">CBC Lab PDF</string>
+    <string name="tab_entry">Enter Values</string>
+    <string name="tab_reports">Reports</string>
+    <string name="tab_preview">PDF Preview</string>
+    <string name="tab_lab_setup">Lab Setup</string>
+    <string name="action_generate_pdf">Save &amp; PDF</string>
+    <string name="action_load_sample">Sample</string>
+    <string name="action_clear_form">Clear</string>
+    <string name="action_share_pdf">Share</string>
+    <string name="action_save_pdf">Save PDF</string>
+    <string name="action_print_pdf">Print</string>
+    <string name="action_auto_calc_indices">Auto-calc Indices</string>
+    <string name="action_save_lab_settings">Save Lab Profile</string>
+    <string name="action_reset_lab_settings">Reset to Serum Group Default</string>
+    <string name="section_patient_info">Patient Details</string>
+    <string name="section_primary_hb">Hemoglobin</string>
+    <string name="section_total_count">Total Count</string>
+    <string name="section_differential_wbc">Differential Count of W.B.C</string>
+    <string name="section_other_params">Other Parameters</string>
+    <string name="section_absolute_count">Absolute Count</string>
+    <string name="label_patient_name">Patient Name</string>
+    <string name="label_age">Age (Years)</string>
+    <string name="label_sex">Sex</string>
+    <string name="label_referred_by">Referred By</string>
+    <string name="label_patient_code">Patient Code</string>
+    <string name="label_received_on">Received On</string>
+    <string name="label_reported_on">Reported On</string>
+    <string name="label_auto_calculate_desc">Auto-calculate Hb %, Absolute Counts</string>
+    <string name="status_pdf_saved">PDF saved successfully</string>
+    <string name="status_pdf_error">Could not generate PDF</string>
+    <string name="status_lab_saved">Lab header profile saved</string>
+    <string name="empty_preview_title">PDF Ready in One Tap</string>
+    <string name="empty_preview_subtitle">Enter patient details and CBC values on the first tab, then tap Generate PDF.</string>
+</resources>

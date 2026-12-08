@@ -1,0 +1,179 @@
+{
+  "entities": {
+    "UserWorkspace": {
+      "title": "UserWorkspace",
+      "description": "Stores each authenticated user's active lab workspace ID so all devices signed into the same Google account stay in sync.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase Auth UID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name of the signed-in lab operator."
+        },
+        "activeLabId": {
+          "type": "string",
+          "description": "Currently selected Lab Sync Code (document ID in /labs)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when profile was last updated."
+        }
+      },
+      "required": ["userId", "displayName", "activeLabId", "createdAt", "updatedAt"]
+    },
+    "LabWorkspace": {
+      "title": "LabWorkspace",
+      "description": "Shared pathology lab workspace enabling real-time multi-device sync across staff accounts (up to 10 member UIDs).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the lab workspace creator."
+        },
+        "labName": {
+          "type": "string",
+          "description": "Human-readable name of the diagnostic lab."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Bounded list (1 to 10) of Firebase Auth UIDs authorized to sync this lab's reports."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when lab workspace was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when lab workspace was last updated."
+        }
+      },
+      "required": ["ownerId", "labName", "memberUids", "createdAt", "updatedAt"]
+    },
+    "LabReport": {
+      "title": "LabReport",
+      "description": "Diagnostic pathology report document synced across all devices in the lab workspace.",
+      "type": "object",
+      "properties": {
+        "labId": {
+          "type": "string",
+          "description": "Parent LabWorkspace document ID."
+        },
+        "createdByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the operator who created the report."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Denormalized bounded list (1 to 10) of authorized lab member UIDs for zero-lookup secure list queries."
+        },
+        "patientName": {
+          "type": "string",
+          "description": "Patient full name."
+        },
+        "patientNameLower": {
+          "type": "string",
+          "description": "Lowercase patient name for fast search."
+        },
+        "age": {
+          "type": "string",
+          "description": "Patient age string."
+        },
+        "sex": {
+          "type": "string",
+          "description": "Patient sex (Male, Female, Other)."
+        },
+        "referredBy": {
+          "type": "string",
+          "description": "Referring doctor display name."
+        },
+        "referredByNormalized": {
+          "type": "string",
+          "description": "Normalized referring doctor name for doctor-wise grouping."
+        },
+        "patientCode": {
+          "type": "string",
+          "description": "Lab patient / sample reference code."
+        },
+        "receivedOn": {
+          "type": "string",
+          "description": "Sample received date (dd/MM/yyyy)."
+        },
+        "reportedOn": {
+          "type": "string",
+          "description": "Report date (dd/MM/yyyy)."
+        },
+        "reportDateIso": {
+          "type": "string",
+          "description": "ISO date (yyyy-MM-dd) derived from reportedOn for chronological sorting and date-range filtering."
+        },
+        "panels": {
+          "type": "array",
+          "description": "Active TestPanelId names included in this report."
+        },
+        "values": {
+          "type": "object",
+          "description": "Map of lab test parameter IDs to entered string values."
+        },
+        "abnormalCount": {
+          "type": "integer",
+          "description": "Count of flagged abnormal test parameters."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when report was first saved."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when report was last modified."
+        }
+      },
+      "required": [
+        "labId",
+        "createdByUid",
+        "memberUids",
+        "patientName",
+        "patientNameLower",
+        "age",
+        "sex",
+        "referredBy",
+        "referredByNormalized",
+        "patientCode",
+        "receivedOn",
+        "reportedOn",
+        "reportDateIso",
+        "panels",
+        "values",
+        "abnormalCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserWorkspace" },
+      "description": "Per-user active lab workspace reference isolated strictly to owner UID."
+    },
+    "/labs/{labId}": {
+      "schema": { "$ref": "#/entities/LabWorkspace" },
+      "description": "Shared diagnostic lab workspaces keyed by Lab Sync Code."
+    },
+    "/lab_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/LabReport" },
+      "description": "Synced diagnostic patient reports scoped to lab member UIDs."
+    }
+  }
+}

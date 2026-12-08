@@ -1,0 +1,6 @@
+{
+  "name": "CBC Lab PDF",
+  "description": "Fast Complete Blood Count (CBC) diagnostic lab report entry and A4 PDF generator matching clinical pathology format.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

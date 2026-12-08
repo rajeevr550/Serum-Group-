@@ -1,0 +1,760 @@
+package com.example.ui
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.LabPreferencesRepository
+import com.example.data.LabReportsRepository
+import com.example.model.CbcCalculator
+import com.example.model.CbcReportInput
+import com.example.model.DateFilterPreset
+import com.example.model.DoctorReportSummary
+import com.example.model.LabProfile
+import com.example.model.LabWorkspaceDoc
+import com.example.model.ReportQueryHelper
+import com.example.model.ReportsViewMode
+import com.example.model.SyncedLabReport
+import com.example.model.TestPanelId
+import com.example.pdf.CbcPdfGenerator
+import com.example.pdf.PdfActionsHelper
+import com.example.pdf.RegisterPdfGenerator
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+enum class AppTab {
+    ENTRY,
+    REPORTS,
+    PREVIEW,
+    LAB_SETTINGS
+}
+
+sealed interface PreviewTarget {
+    data object CurrentPatientForm : PreviewTarget
+    data class SavedPatient(val report: SyncedLabReport) : PreviewTarget
+    data class DateWiseRegister(val periodLabel: String, val reports: List<SyncedLabReport>) : PreviewTarget
+    data class DoctorWiseRegister(
+        val doctorName: String,
+        val periodLabel: String,
+        val reports: List<SyncedLabReport>
+    ) : PreviewTarget
+    data class AllDoctorsRegister(
+        val periodLabel: String,
+        val summaries: List<DoctorReportSummary>
+    ) : PreviewTarget
+}
+
+data class CbcUiState(
+    val selectedTab: AppTab = AppTab.ENTRY,
+    val selectedPanel: TestPanelId = TestPanelId.CBC,
+    val reportInput: CbcReportInput = CbcReportInput(),
+    val editingReportId: String? = null,
+    val labProfile: LabProfile = LabProfile(),
+    val autoCalcEnabled: Boolean = true,
+    val generatedPdfFile: File? = null,
+    val previewPages: List<Bitmap> = emptyList(),
+    val previewTarget: PreviewTarget = PreviewTarget.CurrentPatientForm,
+    val isGeneratingPdf: Boolean = false,
+    val isSyncingReport: Boolean = false,
+    val snackbarMessage: String? = null,
+    // Cloud Sync & Register State (precomputed derived lists for 60fps UI)
+    val userDisplayName: String = "",
+    val userEmail: String = "",
+    val activeLab: LabWorkspaceDoc? = null,
+    val userLabs: List<LabWorkspaceDoc> = emptyList(),
+    val allLabReports: List<SyncedLabReport> = emptyList(),
+    val todayReportsCount: Int = 0,
+    val filteredReports: List<SyncedLabReport> = emptyList(),
+    val doctorSummaries: List<DoctorReportSummary> = emptyList(),
+    val doctorSuggestions: List<String> = emptyList(),
+    val periodLabel: String = "All Dates",
+    val isLoadingReports: Boolean = true,
+    val isJoiningLab: Boolean = false,
+    val reportsError: String? = null,
+    val searchQuery: String = "",
+    val reportsViewMode: ReportsViewMode = ReportsViewMode.DATE_WISE,
+    val dateFilterPreset: DateFilterPreset = DateFilterPreset.ALL,
+    val singleDateIso: String = ReportQueryHelper.todayIsoDate(),
+    val rangeStartIso: String = ReportQueryHelper.todayIsoDate(),
+    val rangeEndIso: String = ReportQueryHelper.todayIsoDate(),
+    val selectedDoctorKey: String? = null,
+    val selectedDoctorDisplayName: String? = null
+)
+
+class CbcViewModel(
+    private val appContext: Context,
+    private val preferencesRepository: LabPreferencesRepository,
+    private val reportsRepository: LabReportsRepository,
+    private val currentUserId: String,
+    currentUserName: String,
+    currentUserEmail: String
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(
+        CbcUiState(
+            userDisplayName = currentUserName,
+            userEmail = currentUserEmail
+        )
+    )
+    val uiState: StateFlow<CbcUiState> = _uiState.asStateFlow()
+
+    private var activeLabIdFromUserDoc: String? = null
+    private var latestRawReports: List<SyncedLabReport> = emptyList()
+    private var latestLabs: List<LabWorkspaceDoc> = emptyList()
+    private var previewRenderJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            preferencesRepository.labProfileFlow.collect { profile ->
+                _uiState.update { it.copy(labProfile = profile) }
+            }
+        }
+        viewModelScope.launch {
+            preferencesRepository.autoCalcEnabledFlow.collect { enabled ->
+                _uiState.update { it.copy(autoCalcEnabled = enabled) }
+            }
+        }
+
+        if (currentUserId.isNotBlank()) {
+            initializeWorkspaceAndSync(currentUserName)
+        }
+    }
+
+    private fun initializeWorkspaceAndSync(displayName: String) {
+        viewModelScope.launch {
+            val ready = reportsRepository.ensureWorkspaceReady(
+                displayName = displayName,
+                defaultLabName = _uiState.value.labProfile.labName
+            )
+            ready.onSuccess { lab ->
+                activeLabIdFromUserDoc = lab.id
+                _uiState.update { it.copy(activeLab = lab, reportsError = null) }
+                recomputeScopedReports()
+            }.onFailure { err ->
+                Log.w(TAG, "Workspace setup failed", err)
+                _uiState.update {
+                    it.copy(
+                        isLoadingReports = false,
+                        reportsError = err.localizedMessage ?: "Failed to connect to cloud sync"
+                    )
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            reportsRepository.observeUserWorkspace(currentUserId)
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    Log.w(TAG, "Error observing user workspace", firestoreError ?: error)
+                }
+                .collect { userDoc ->
+                    if (userDoc != null && userDoc.activeLabId.isNotBlank()) {
+                        activeLabIdFromUserDoc = userDoc.activeLabId
+                        recomputeScopedReports()
+                    }
+                }
+        }
+
+        viewModelScope.launch {
+            reportsRepository.observeUserLabs(currentUserId)
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val root = firestoreError ?: error
+                    Log.w(TAG, "Error observing labs", root)
+                    _uiState.update {
+                        it.copy(reportsError = root.localizedMessage ?: "Failed to sync lab workspace")
+                    }
+                }
+                .collect { labs ->
+                    latestLabs = labs
+                    recomputeScopedReports()
+                    maybeBackfillMembers()
+                }
+        }
+
+        viewModelScope.launch {
+            reportsRepository.observeReports(currentUserId)
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val root = firestoreError ?: error
+                    Log.w(TAG, "Error observing lab reports", root)
+                    _uiState.update {
+                        it.copy(
+                            isLoadingReports = false,
+                            reportsError = root.localizedMessage ?: "Failed to sync reports"
+                        )
+                    }
+                }
+                .collect { reports ->
+                    latestRawReports = reports
+                    _uiState.update { it.copy(isLoadingReports = false, reportsError = null) }
+                    recomputeScopedReports()
+                    maybeBackfillMembers()
+                }
+        }
+    }
+
+    private fun recomputeScopedReports() {
+        val state = _uiState.value
+        val currentActiveId = activeLabIdFromUserDoc ?: state.activeLab?.id
+        val resolvedLab = latestLabs.firstOrNull { it.id == currentActiveId }
+            ?: latestLabs.firstOrNull()
+            ?: state.activeLab
+        val targetLabId = resolvedLab?.id
+        val scopedReports = if (targetLabId != null) {
+            latestRawReports.filter { it.labId == targetLabId }
+        } else {
+            latestRawReports
+        }
+        val todayIso = ReportQueryHelper.todayIsoDate()
+        val todayCount = scopedReports.count { it.reportDateIso == todayIso }
+        val suggestions = ReportQueryHelper.distinctDoctorSuggestions(scopedReports)
+
+        _uiState.update { s ->
+            applyDerivedFilters(
+                s.copy(
+                    activeLab = resolvedLab,
+                    userLabs = latestLabs,
+                    allLabReports = scopedReports,
+                    todayReportsCount = todayCount,
+                    doctorSuggestions = suggestions
+                )
+            )
+        }
+    }
+
+    private fun applyDerivedFilters(state: CbcUiState): CbcUiState {
+        val (start, end) = ReportQueryHelper.resolveDateRange(
+            preset = state.dateFilterPreset,
+            singleDateIso = state.singleDateIso,
+            rangeStartIso = state.rangeStartIso,
+            rangeEndIso = state.rangeEndIso
+        )
+        val period = ReportQueryHelper.describePeriod(state.dateFilterPreset, start, end)
+        val filtered = ReportQueryHelper.filterReports(
+            reports = state.allLabReports,
+            searchQuery = state.searchQuery,
+            selectedDoctorKey = state.selectedDoctorKey,
+            startDateIso = start,
+            endDateIso = end
+        )
+        val doctorSource = ReportQueryHelper.filterReports(
+            reports = state.allLabReports,
+            searchQuery = state.searchQuery,
+            selectedDoctorKey = null,
+            startDateIso = start,
+            endDateIso = end
+        )
+        val doctors = ReportQueryHelper.groupByDoctor(doctorSource)
+        return state.copy(
+            periodLabel = period,
+            filteredReports = filtered,
+            doctorSummaries = doctors
+        )
+    }
+
+    private fun maybeBackfillMembers() {
+        val lab = _uiState.value.activeLab ?: return
+        if (lab.memberUids.size <= 1) return
+        val needsSync = latestRawReports.any { r ->
+            r.labId == lab.id && !r.memberUids.containsAll(lab.memberUids)
+        }
+        if (needsSync) {
+            viewModelScope.launch {
+                reportsRepository.syncMembersToExistingReports(lab, latestRawReports)
+            }
+        }
+    }
+
+    fun selectTab(tab: AppTab) {
+        _uiState.update { it.copy(selectedTab = tab) }
+    }
+
+    fun selectPanel(panelId: TestPanelId) {
+        _uiState.update { it.copy(selectedPanel = panelId) }
+    }
+
+    fun updatePatientInfo(transform: (CbcReportInput) -> CbcReportInput) {
+        _uiState.update { state ->
+            state.copy(reportInput = transform(state.reportInput))
+        }
+    }
+
+    fun generateNextPatientCode() {
+        val state = _uiState.value
+        val dayStr = SimpleDateFormat("dd", Locale.US).format(Date())
+        val monthStr = SimpleDateFormat("MM", Locale.US).format(Date())
+        val nextSeq = (state.todayReportsCount + 1).toString().padStart(2, '0')
+        val code = "$dayStr/$monthStr/LAB$nextSeq"
+        _uiState.update {
+            it.copy(reportInput = it.reportInput.copy(patientCode = code))
+        }
+    }
+
+    fun updateTestValue(testId: String, newValue: String) {
+        _uiState.update { state ->
+            val nextMap = state.reportInput.values.toMutableMap()
+            if (newValue.isEmpty()) {
+                nextMap.remove(testId)
+            } else {
+                nextMap[testId] = newValue
+            }
+            val finalMap = if (state.autoCalcEnabled) {
+                CbcCalculator.applyAutoCalculations(nextMap, changedId = testId)
+            } else {
+                nextMap
+            }
+            state.copy(reportInput = state.reportInput.copy(values = finalMap))
+        }
+    }
+
+    fun toggleAutoCalculate(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setAutoCalculate(enabled)
+        }
+        if (enabled) {
+            _uiState.update { state ->
+                val synced = CbcCalculator.applyAutoCalculations(state.reportInput.values, changedId = null)
+                state.copy(reportInput = state.reportInput.copy(values = synced))
+            }
+        }
+    }
+
+    fun autoCalculateIndices() {
+        _uiState.update { state ->
+            val vals = state.reportInput.values.toMutableMap()
+            val hb = vals["hb"].orEmpty()
+            val rbc = vals["rbc"].orEmpty()
+            val hct = vals["hct"].orEmpty()
+            val mcv = CbcCalculator.calculateMcv(hct, rbc)
+            val mch = CbcCalculator.calculateMch(hb, rbc)
+            val mchc = CbcCalculator.calculateMchc(hb, hct)
+            if (mcv.isNotEmpty()) vals["mcv"] = mcv
+            if (mch.isNotEmpty()) vals["mch"] = mch
+            if (mchc.isNotEmpty()) vals["mchc"] = mchc
+            state.copy(
+                reportInput = state.reportInput.copy(values = vals),
+                snackbarMessage = "Updated MCV, MCH, MCHC from Hb, RBC & HCT"
+            )
+        }
+    }
+
+    fun loadSampleForCurrentPanel() {
+        _uiState.update { state ->
+            val current = state.reportInput
+            val samplePatient = CbcCalculator.sampleReport()
+            val panelSample = CbcCalculator.sampleForPanel(state.selectedPanel)
+            val mergedValues = current.values.toMutableMap().apply { putAll(panelSample) }
+            val updatedInput = current.copy(
+                patientName = current.patientName.ifBlank { samplePatient.patientName },
+                age = current.age.ifBlank { samplePatient.age },
+                sex = current.sex.ifBlank { samplePatient.sex },
+                referredBy = current.referredBy.ifBlank { samplePatient.referredBy },
+                patientCode = current.patientCode.ifBlank { samplePatient.patientCode },
+                values = mergedValues
+            )
+            state.copy(
+                reportInput = updatedInput,
+                snackbarMessage = "${state.selectedPanel.shortTitle} sample loaded"
+            )
+        }
+    }
+
+    fun clearValues() {
+        _uiState.update {
+            it.copy(
+                reportInput = CbcReportInput(),
+                editingReportId = null,
+                generatedPdfFile = null,
+                previewPages = emptyList(),
+                previewTarget = PreviewTarget.CurrentPatientForm,
+                selectedTab = AppTab.ENTRY,
+                snackbarMessage = "Ready for new patient"
+            )
+        }
+    }
+
+    /**
+     * Generates the A4 PDF immediately (non-blocking) and syncs to Firestore in parallel
+     * so preview opens in ~100ms even on slow mobile networks.
+     */
+    fun generatePdf(switchToPreview: Boolean = true, saveToCloud: Boolean = true) {
+        val currentState = _uiState.value
+        val inputSnapshot = currentState.reportInput
+        val profileSnapshot = currentState.labProfile
+        val existingIdSnapshot = currentState.editingReportId
+
+        // Launch non-blocking cloud sync in parallel
+        if (saveToCloud) {
+            viewModelScope.launch {
+                _uiState.update { it.copy(isSyncingReport = true) }
+                val lab = _uiState.value.activeLab ?: reportsRepository.ensureWorkspaceReady(
+                    displayName = _uiState.value.userDisplayName,
+                    defaultLabName = profileSnapshot.labName
+                ).getOrNull()
+
+                if (lab != null) {
+                    val saveResult = reportsRepository.saveReport(
+                        lab = lab,
+                        input = inputSnapshot,
+                        existingReportId = existingIdSnapshot
+                    )
+                    saveResult.onSuccess { docId ->
+                        _uiState.update {
+                            it.copy(
+                                isSyncingReport = false,
+                                editingReportId = docId,
+                                snackbarMessage = "Saved & synced across all devices"
+                            )
+                        }
+                    }.onFailure { err ->
+                        _uiState.update {
+                            it.copy(
+                                isSyncingReport = false,
+                                snackbarMessage = "PDF ready (sync pending: ${err.localizedMessage ?: "offline"})"
+                            )
+                        }
+                    }
+                } else {
+                    _uiState.update { it.copy(isSyncingReport = false) }
+                }
+            }
+        }
+
+        // Render PDF immediately without waiting for network
+        renderPreviewTarget(PreviewTarget.CurrentPatientForm, switchToPreview = switchToPreview)
+    }
+
+    fun openSavedReportPdf(report: SyncedLabReport) {
+        renderPreviewTarget(PreviewTarget.SavedPatient(report), switchToPreview = true)
+    }
+
+    fun editSavedReport(report: SyncedLabReport) {
+        val firstPanel = report.panels.firstOrNull()?.let { raw ->
+            TestPanelId.entries.firstOrNull { it.name == raw }
+        } ?: TestPanelId.CBC
+        _uiState.update {
+            it.copy(
+                reportInput = report.toCbcReportInput(),
+                editingReportId = report.id,
+                selectedPanel = firstPanel,
+                selectedTab = AppTab.ENTRY,
+                snackbarMessage = "Editing ${report.patientName}"
+            )
+        }
+    }
+
+    fun deleteSavedReport(report: SyncedLabReport) {
+        viewModelScope.launch {
+            val res = reportsRepository.deleteReport(report.id)
+            _uiState.update { state ->
+                val clearEdit = state.editingReportId == report.id
+                state.copy(
+                    editingReportId = if (clearEdit) null else state.editingReportId,
+                    snackbarMessage = if (res.isSuccess) {
+                        "Deleted ${report.patientName}'s report"
+                    } else {
+                        res.exceptionOrNull()?.localizedMessage ?: "Could not delete report"
+                    }
+                )
+            }
+        }
+    }
+
+    fun exportDateWiseRegisterPdf() {
+        val state = _uiState.value
+        val target = PreviewTarget.DateWiseRegister(
+            periodLabel = state.periodLabel,
+            reports = state.filteredReports
+        )
+        renderPreviewTarget(target, switchToPreview = true)
+    }
+
+    fun exportDoctorWiseRegisterPdf(doctorName: String, reports: List<SyncedLabReport>) {
+        val state = _uiState.value
+        val target = PreviewTarget.DoctorWiseRegister(
+            doctorName = doctorName,
+            periodLabel = state.periodLabel,
+            reports = reports
+        )
+        renderPreviewTarget(target, switchToPreview = true)
+    }
+
+    fun exportAllDoctorsSummaryPdf() {
+        val state = _uiState.value
+        val target = PreviewTarget.AllDoctorsRegister(
+            periodLabel = state.periodLabel,
+            summaries = state.doctorSummaries
+        )
+        renderPreviewTarget(target, switchToPreview = true)
+    }
+
+    private fun renderPreviewTarget(target: PreviewTarget, switchToPreview: Boolean) {
+        previewRenderJob?.cancel()
+        val currentState = _uiState.value
+
+        previewRenderJob = viewModelScope.launch {
+            _uiState.update { it.copy(isGeneratingPdf = true) }
+            val result = runCatching {
+                val pdfFile = withContext(Dispatchers.IO) {
+                    when (target) {
+                        is PreviewTarget.CurrentPatientForm -> CbcPdfGenerator.generatePdfFile(
+                            context = appContext,
+                            input = currentState.reportInput,
+                            profile = currentState.labProfile
+                        )
+                        is PreviewTarget.SavedPatient -> CbcPdfGenerator.generatePdfFile(
+                            context = appContext,
+                            input = target.report.toCbcReportInput(),
+                            profile = currentState.labProfile
+                        )
+                        is PreviewTarget.DateWiseRegister -> RegisterPdfGenerator.generateDateWisePdf(
+                            context = appContext,
+                            reports = target.reports,
+                            periodLabel = target.periodLabel,
+                            profile = currentState.labProfile
+                        )
+                        is PreviewTarget.DoctorWiseRegister -> RegisterPdfGenerator.generateDoctorWisePdf(
+                            context = appContext,
+                            doctorName = target.doctorName,
+                            reports = target.reports,
+                            periodLabel = target.periodLabel,
+                            profile = currentState.labProfile
+                        )
+                        is PreviewTarget.AllDoctorsRegister -> RegisterPdfGenerator.generateAllDoctorsSummaryPdf(
+                            context = appContext,
+                            doctorSummaries = target.summaries,
+                            periodLabel = target.periodLabel,
+                            profile = currentState.labProfile
+                        )
+                    }
+                }
+                val pages = PdfActionsHelper.renderPdfPreviewPages(pdfFile)
+                pdfFile to pages
+            }
+
+            result.fold(
+                onSuccess = { (file, pages) ->
+                    _uiState.update {
+                        it.copy(
+                            isGeneratingPdf = false,
+                            generatedPdfFile = file,
+                            previewPages = pages,
+                            previewTarget = target,
+                            selectedTab = if (switchToPreview) AppTab.PREVIEW else it.selectedTab
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    if (err is CancellationException) throw err
+                    _uiState.update {
+                        it.copy(
+                            isGeneratingPdf = false,
+                            snackbarMessage = err.localizedMessage ?: "Failed to generate PDF"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    // --- Reports Register Filter Actions (instant memoized state update) ---
+    fun updateSearchQuery(query: String) {
+        _uiState.update { applyDerivedFilters(it.copy(searchQuery = query)) }
+    }
+
+    fun selectReportsViewMode(mode: ReportsViewMode) {
+        _uiState.update { it.copy(reportsViewMode = mode) }
+    }
+
+    fun selectDateFilterPreset(preset: DateFilterPreset) {
+        _uiState.update { applyDerivedFilters(it.copy(dateFilterPreset = preset)) }
+    }
+
+    fun selectSingleDateIso(isoDate: String) {
+        _uiState.update {
+            applyDerivedFilters(
+                it.copy(
+                    dateFilterPreset = DateFilterPreset.SINGLE_DATE,
+                    singleDateIso = isoDate
+                )
+            )
+        }
+    }
+
+    fun selectDateRangeIso(startIso: String, endIso: String) {
+        _uiState.update {
+            applyDerivedFilters(
+                it.copy(
+                    dateFilterPreset = DateFilterPreset.CUSTOM_RANGE,
+                    rangeStartIso = startIso,
+                    rangeEndIso = endIso
+                )
+            )
+        }
+    }
+
+    fun selectDoctorFilter(normalizedKey: String?, displayName: String?) {
+        _uiState.update {
+            applyDerivedFilters(
+                it.copy(
+                    selectedDoctorKey = normalizedKey,
+                    selectedDoctorDisplayName = displayName
+                )
+            )
+        }
+    }
+
+    // --- Multi-Device Shared Lab Sync Actions ---
+    fun joinLabByCode(rawCode: String) {
+        if (_uiState.value.isJoiningLab) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isJoiningLab = true) }
+            val result = reportsRepository.joinLabByCode(rawCode)
+            result.fold(
+                onSuccess = { joinedLab ->
+                    activeLabIdFromUserDoc = joinedLab.id
+                    _uiState.update {
+                        it.copy(
+                            isJoiningLab = false,
+                            activeLab = joinedLab,
+                            snackbarMessage = "Connected to Lab ${joinedLab.id}!"
+                        )
+                    }
+                    recomputeScopedReports()
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isJoiningLab = false,
+                            snackbarMessage = err.localizedMessage ?: "Could not join lab"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun switchActiveLab(labId: String) {
+        viewModelScope.launch {
+            val res = reportsRepository.switchActiveLab(labId)
+            res.onSuccess {
+                activeLabIdFromUserDoc = labId
+                recomputeScopedReports()
+                _uiState.update { it.copy(snackbarMessage = "Switched to lab $labId") }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(snackbarMessage = err.localizedMessage ?: "Could not switch lab")
+                }
+            }
+        }
+    }
+
+    fun notifyCopiedLabCode(code: String) {
+        _uiState.update { it.copy(snackbarMessage = "Copied Lab Code: $code") }
+    }
+
+    fun savePdfToUri(targetUri: Uri) {
+        val file = _uiState.value.generatedPdfFile ?: return
+        viewModelScope.launch {
+            val ok = PdfActionsHelper.copyPdfToUri(
+                context = appContext,
+                sourceFile = file,
+                targetUri = targetUri
+            )
+            _uiState.update {
+                it.copy(
+                    snackbarMessage = if (ok) "PDF saved successfully" else "Could not save PDF"
+                )
+            }
+        }
+    }
+
+    fun shareCurrentPdf() {
+        val file = _uiState.value.generatedPdfFile ?: return
+        PdfActionsHelper.sharePdf(appContext, file)
+    }
+
+    fun toggleShowHeader(show: Boolean) {
+        val updatedProfile = _uiState.value.labProfile.copy(showHeader = show)
+        _uiState.update { it.copy(labProfile = updatedProfile) }
+        viewModelScope.launch { preferencesRepository.setShowHeader(show) }
+        if (_uiState.value.generatedPdfFile != null) {
+            renderPreviewTarget(_uiState.value.previewTarget, switchToPreview = false)
+        }
+    }
+
+    fun toggleShowFooter(show: Boolean) {
+        val updatedProfile = _uiState.value.labProfile.copy(showFooter = show)
+        _uiState.update { it.copy(labProfile = updatedProfile) }
+        viewModelScope.launch { preferencesRepository.setShowFooter(show) }
+        if (_uiState.value.generatedPdfFile != null) {
+            renderPreviewTarget(_uiState.value.previewTarget, switchToPreview = false)
+        }
+    }
+
+    fun toggleShowSignature(show: Boolean) {
+        val updatedProfile = _uiState.value.labProfile.copy(showSignature = show)
+        _uiState.update { it.copy(labProfile = updatedProfile) }
+        viewModelScope.launch { preferencesRepository.setShowSignature(show) }
+        if (_uiState.value.generatedPdfFile != null) {
+            renderPreviewTarget(_uiState.value.previewTarget, switchToPreview = false)
+        }
+    }
+
+    fun saveLabProfile(profile: LabProfile) {
+        viewModelScope.launch {
+            preferencesRepository.saveLabProfile(profile)
+            _uiState.update {
+                it.copy(
+                    labProfile = profile,
+                    snackbarMessage = "Lab header profile saved"
+                )
+            }
+        }
+    }
+
+    fun resetLabProfile() {
+        viewModelScope.launch {
+            preferencesRepository.resetLabProfile()
+            _uiState.update {
+                it.copy(
+                    labProfile = LabProfile(),
+                    snackbarMessage = "Reset to Serum Group default header"
+                )
+            }
+        }
+    }
+
+    fun consumeSnackbar() {
+        _uiState.update { it.copy(snackbarMessage = null) }
+    }
+
+    private companion object {
+        const val TAG = "CbcViewModel"
+    }
+}
