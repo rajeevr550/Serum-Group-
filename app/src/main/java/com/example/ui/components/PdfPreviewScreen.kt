@@ -93,6 +93,7 @@ fun PdfPreviewScreen(
     showHeader: Boolean,
     showFooter: Boolean,
     showSignature: Boolean,
+    isGeneratingPdf: Boolean = false,
     isSyncingReport: Boolean = false,
     onToggleShowHeader: (Boolean) -> Unit,
     onToggleShowFooter: (Boolean) -> Unit,
@@ -112,6 +113,29 @@ fun PdfPreviewScreen(
         if (uri != null) {
             onSaveToUri(uri)
         }
+    }
+
+    if (isGeneratingPdf && (pdfFile == null || previewPages.isEmpty())) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                Text(
+                    text = "Preparing A4 PDF Preview...",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        return
     }
 
     if (pdfFile == null || previewPages.isEmpty()) {

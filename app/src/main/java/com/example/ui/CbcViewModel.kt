@@ -404,6 +404,7 @@ class CbcViewModel(
      */
     fun generatePdf(switchToPreview: Boolean = true, saveToCloud: Boolean = true) {
         val currentState = _uiState.value
+        if (currentState.isGeneratingPdf) return
         val inputSnapshot = currentState.reportInput
         val profileSnapshot = currentState.labProfile
         val existingIdSnapshot = currentState.editingReportId
@@ -518,7 +519,12 @@ class CbcViewModel(
         val currentState = _uiState.value
 
         previewRenderJob = viewModelScope.launch {
-            _uiState.update { it.copy(isGeneratingPdf = true) }
+            _uiState.update {
+                it.copy(
+                    isGeneratingPdf = true,
+                    selectedTab = if (switchToPreview) AppTab.PREVIEW else it.selectedTab
+                )
+            }
             val result = runCatching {
                 val pdfFile = withContext(Dispatchers.IO) {
                     when (target) {

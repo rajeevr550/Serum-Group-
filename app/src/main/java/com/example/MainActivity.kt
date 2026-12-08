@@ -435,6 +435,7 @@ fun AuthenticatedLabApp(user: FirebaseUser) {
                                 showHeader = uiState.labProfile.showHeader,
                                 showFooter = uiState.labProfile.showFooter,
                                 showSignature = uiState.labProfile.showSignature,
+                                isGeneratingPdf = uiState.isGeneratingPdf,
                                 isSyncingReport = uiState.isSyncingReport,
                                 onToggleShowHeader = viewModel::toggleShowHeader,
                                 onToggleShowFooter = viewModel::toggleShowFooter,
