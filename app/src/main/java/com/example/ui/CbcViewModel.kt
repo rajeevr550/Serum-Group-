@@ -99,7 +99,7 @@ data class CbcUiState(
 class CbcViewModel(
     private val appContext: Context,
     private val preferencesRepository: LabPreferencesRepository,
-    private val reportsRepository: LabReportsRepository,
+    private val reportsRepository: LabReportsRepository?,
     private val currentUserId: String,
     currentUserName: String,
     currentUserEmail: String
@@ -130,14 +130,23 @@ class CbcViewModel(
             }
         }
 
-        if (currentUserId.isNotBlank()) {
-            initializeWorkspaceAndSync(currentUserName)
+        if (currentUserId.isNotBlank() && reportsRepository != null) {
+            initializeWorkspaceAndSync(currentUserName, reportsRepository)
+        } else {
+            _uiState.update {
+                it.copy(
+                    isLoadingReports = false,
+                    reportsError = if (reportsRepository == null) {
+                        "Local PDF Mode: 3-device cloud sync ke liye GitHub Secrets mein GOOGLE_SERVICES_JSON add karke APK rebuild karein."
+                    } else null
+                )
+            }
         }
     }
 
-    private fun initializeWorkspaceAndSync(displayName: String) {
+    private fun initializeWorkspaceAndSync(displayName: String, repo: LabReportsRepository) {
         viewModelScope.launch {
-            val ready = reportsRepository.ensureWorkspaceReady(
+            val ready = repo.ensureWorkspaceReady(
                 displayName = displayName,
                 defaultLabName = _uiState.value.labProfile.labName
             )
@@ -157,7 +166,7 @@ class CbcViewModel(
         }
 
         viewModelScope.launch {
-            reportsRepository.observeUserWorkspace(currentUserId)
+            repo.observeUserWorkspace(currentUserId)
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }
                         .filterIsInstance<FirebaseFirestoreException>()
@@ -174,7 +183,7 @@ class CbcViewModel(
         }
 
         viewModelScope.launch {
-            reportsRepository.observeUserLabs(currentUserId)
+            repo.observeUserLabs(currentUserId)
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }
                         .filterIsInstance<FirebaseFirestoreException>()
@@ -194,7 +203,7 @@ class CbcViewModel(
         }
 
         viewModelScope.launch {
-            reportsRepository.observeReports(currentUserId)
+            repo.observeReports(currentUserId)
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }
                         .filterIsInstance<FirebaseFirestoreException>()
@@ -278,6 +287,7 @@ class CbcViewModel(
     }
 
     private fun maybeBackfillMembers() {
+        val repo = reportsRepository ?: return
         val lab = _uiState.value.activeLab ?: return
         if (lab.memberUids.size <= 1) return
         val needsSync = latestRawReports.any { r ->
@@ -285,7 +295,7 @@ class CbcViewModel(
         }
         if (needsSync) {
             viewModelScope.launch {
-                reportsRepository.syncMembersToExistingReports(lab, latestRawReports)
+                repo.syncMembersToExistingReports(lab, latestRawReports)
             }
         }
     }
@@ -409,17 +419,18 @@ class CbcViewModel(
         val profileSnapshot = currentState.labProfile
         val existingIdSnapshot = currentState.editingReportId
 
-        // Launch non-blocking cloud sync in parallel
-        if (saveToCloud) {
+        // Launch non-blocking cloud sync in parallel when cloud repo is available
+        val repo = reportsRepository
+        if (saveToCloud && repo != null) {
             viewModelScope.launch {
                 _uiState.update { it.copy(isSyncingReport = true) }
-                val lab = _uiState.value.activeLab ?: reportsRepository.ensureWorkspaceReady(
+                val lab = _uiState.value.activeLab ?: repo.ensureWorkspaceReady(
                     displayName = _uiState.value.userDisplayName,
                     defaultLabName = profileSnapshot.labName
                 ).getOrNull()
 
                 if (lab != null) {
-                    val saveResult = reportsRepository.saveReport(
+                    val saveResult = repo.saveReport(
                         lab = lab,
                         input = inputSnapshot,
                         existingReportId = existingIdSnapshot
@@ -470,8 +481,9 @@ class CbcViewModel(
     }
 
     fun deleteSavedReport(report: SyncedLabReport) {
+        val repo = reportsRepository ?: return
         viewModelScope.launch {
-            val res = reportsRepository.deleteReport(report.id)
+            val res = repo.deleteReport(report.id)
             _uiState.update { state ->
                 val clearEdit = state.editingReportId == report.id
                 state.copy(
@@ -637,10 +649,16 @@ class CbcViewModel(
 
     // --- Multi-Device Shared Lab Sync Actions ---
     fun joinLabByCode(rawCode: String) {
+        val repo = reportsRepository ?: run {
+            _uiState.update {
+                it.copy(snackbarMessage = "Cloud sync not configured in this APK build.")
+            }
+            return
+        }
         if (_uiState.value.isJoiningLab) return
         viewModelScope.launch {
             _uiState.update { it.copy(isJoiningLab = true) }
-            val result = reportsRepository.joinLabByCode(rawCode)
+            val result = repo.joinLabByCode(rawCode)
             result.fold(
                 onSuccess = { joinedLab ->
                     activeLabIdFromUserDoc = joinedLab.id
@@ -666,8 +684,9 @@ class CbcViewModel(
     }
 
     fun switchActiveLab(labId: String) {
+        val repo = reportsRepository ?: return
         viewModelScope.launch {
-            val res = reportsRepository.switchActiveLab(labId)
+            val res = repo.switchActiveLab(labId)
             res.onSuccess {
                 activeLabIdFromUserDoc = labId
                 recomputeScopedReports()

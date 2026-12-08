@@ -92,6 +92,7 @@ import com.example.ui.theme.CbcReportTheme
 import com.example.ui.theme.NormalTeal
 import com.example.ui.theme.NormalTealContainer
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
@@ -110,7 +111,27 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun AppRoot(auth: FirebaseAuth = Firebase.auth) {
+fun AppRoot(authOverride: FirebaseAuth? = null) {
+    val context = LocalContext.current
+    val auth: FirebaseAuth? = remember(authOverride, context) {
+        authOverride ?: runCatching {
+            if (FirebaseApp.getApps(context).isEmpty()) {
+                FirebaseApp.initializeApp(context)
+            }
+            if (FirebaseApp.getApps(context).isNotEmpty()) {
+                Firebase.auth
+            } else {
+                null
+            }
+        }.getOrNull()
+    }
+
+    if (auth == null) {
+        // Safe fallback when APK was built without google-services.json: opens immediately in Local PDF Mode
+        AuthenticatedLabApp(user = null)
+        return
+    }
+
     val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
     val user = currentUser
 
@@ -125,27 +146,34 @@ fun AppRoot(auth: FirebaseAuth = Firebase.auth) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AuthenticatedLabApp(user: FirebaseUser) {
+fun AuthenticatedLabApp(user: FirebaseUser?) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
     val viewModel: CbcViewModel = viewModel(
-        key = user.uid,
+        key = user?.uid ?: "local_offline_lab",
         factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY]) {
                     "APPLICATION_KEY missing from CreationExtras"
                 }
-                val databaseId = app.getString(R.string.firestore_database_id)
-                val db = FirebaseFirestore.getInstance(databaseId)
+                val reportsRepo = if (user != null) {
+                    runCatching {
+                        val databaseId = app.getString(R.string.firestore_database_id)
+                        val db = FirebaseFirestore.getInstance(databaseId)
+                        LabReportsRepository(db)
+                    }.getOrNull()
+                } else {
+                    null
+                }
                 CbcViewModel(
                     appContext = app.applicationContext,
                     preferencesRepository = LabPreferencesRepository(app.applicationContext),
-                    reportsRepository = LabReportsRepository(db),
-                    currentUserId = user.uid,
-                    currentUserName = user.displayName.orEmpty(),
-                    currentUserEmail = user.email.orEmpty()
+                    reportsRepository = reportsRepo,
+                    currentUserId = user?.uid.orEmpty(),
+                    currentUserName = user?.displayName.orEmpty(),
+                    currentUserEmail = user?.email.orEmpty()
                 )
             }
         }
@@ -269,7 +297,7 @@ fun AuthenticatedLabApp(user: FirebaseUser) {
                                             .background(NormalTeal)
                                     )
                                     Text(
-                                        text = "Live",
+                                        text = if (user != null) "Live" else "Local",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = NormalTeal
@@ -459,7 +487,11 @@ fun AuthenticatedLabApp(user: FirebaseUser) {
                                 onJoinLabCode = viewModel::joinLabByCode,
                                 onSwitchLab = viewModel::switchActiveLab,
                                 onCopiedLabCode = viewModel::notifyCopiedLabCode,
-                                onSignOut = { signOutUser(credentialManager, scope) },
+                                onSignOut = {
+                                    if (user != null) {
+                                        signOutUser(credentialManager, scope)
+                                    }
+                                },
                                 onSaveProfile = viewModel::saveLabProfile,
                                 onResetProfile = viewModel::resetLabProfile
                             )
