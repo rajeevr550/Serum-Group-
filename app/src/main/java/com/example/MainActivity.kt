@@ -487,6 +487,9 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
                                 onOpenReportBillPdf = { report ->
                                     viewModel.generateBillReceiptPdf(report.toCbcReportInput())
                                 },
+                                onShareReportSummary = { report ->
+                                    viewModel.shareReportSummaryOnWhatsApp(report)
+                                },
                                 onCycleReportStatus = viewModel::quickCycleSavedReportStatus,
                                 onEditReport = viewModel::editSavedReport,
                                 onDeleteReport = viewModel::deleteSavedReport,
@@ -518,6 +521,7 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
                                 onSaveToUri = viewModel::savePdfToUri,
                                 onSharePdf = viewModel::shareCurrentPdf,
                                 onShareWhatsApp = viewModel::shareCurrentPdfOnWhatsApp,
+                                onShareWhatsAppSummary = { viewModel.shareCurrentSummaryOnWhatsApp() },
                                 onOpenBillReceipt = when (val target = uiState.previewTarget) {
                                     is com.example.ui.PreviewTarget.CurrentPatientForm -> ({ viewModel.generateBillReceiptPdf() })
                                     is com.example.ui.PreviewTarget.SavedPatient -> ({ viewModel.generateBillReceiptPdf(target.report.toCbcReportInput()) })

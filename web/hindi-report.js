@@ -1,5 +1,20 @@
 // Instant, offline, medically accurate Hindi (Devanagari) translator for pathology reports
-// and cash receipts — exact parity with Android LabReportHindiTranslator.kt.
+// and cash receipts — exact parity with Android LabReportHindiTranslator.kt & WhatsAppSummaryBuilder.kt.
+import {
+  ALL_TESTS,
+  PANELS,
+  WIDAL_ANTIGENS,
+  WIDAL_DILUTIONS,
+  activePanelsFor,
+  evaluateTest,
+  getBillingInfo,
+  getCustomTests,
+  getRemarks,
+  getReportStatus,
+  reportStatusLabel,
+  widalCellsFor,
+  widalOverallResult
+} from './catalog.js?v=20261211l';
 
 export const PANEL_HEADINGS_HI = {
   CBC: '**  सम्पूर्ण रक्त गणना जांच रिपोर्ट (CBC)  **',
@@ -456,3 +471,222 @@ export function paymentModeHi(raw, hindi) {
   if (low === 'online') return 'ऑनलाइन';
   return raw;
 }
+
+export function reportStatusHi(code, fallback, hindi) {
+  if (!hindi) return fallback;
+  const clean = String(code || '').trim().toUpperCase();
+  if (clean === 'PENDING') return 'लंबित (Pending)';
+  if (clean === 'DELIVERED') return 'डिलीवर (Delivered)';
+  return 'तैयार (Ready)';
+}
+
+const PRIORITY_HIGHLIGHT_IDS = [
+  'hb', 'plt', 'wbc', 'rbc',
+  'fbs', 'ppbs', 'rbs', 'hba1c',
+  'sgpt', 'sgot', 'bili_total', 'sgpt_only', 'sgot_only',
+  'creatinine', 'urea', 'uric_acid',
+  'tsh', 'chol_total', 'triglycerides',
+  'malaria_mp', 'dengue_ns1', 'widal_result',
+  'blood_group', 'rh_factor', 'upt', 'crp'
+];
+
+const WIDAL_ANTIGEN_ID_SET = new Set(WIDAL_ANTIGENS.map(a => a.id));
+
+function getPositiveWidalTitres(values) {
+  const positiveAntigens = [];
+  WIDAL_ANTIGENS.forEach(a => {
+    const raw = String(values[a.id] || '').trim();
+    if (!raw) return;
+    const cells = widalCellsFor(raw);
+    const lastPosIdx = cells.lastIndexOf(true);
+    if (lastPosIdx >= 2) {
+      const cleanAntigen = a.label.replace(/"/g, '').replace(/\s+/g, ' ').trim();
+      positiveAntigens.push(`${cleanAntigen} ${WIDAL_DILUTIONS[lastPosIdx]}`);
+    }
+  });
+  return positiveAntigens;
+}
+
+function buildWidalSummaryLine(values, hindi) {
+  const widalOverall = String(values.widal_result || '').trim();
+  const anyMatrix = WIDAL_ANTIGENS.some(a => String(values[a.id] || '').trim());
+  if (!widalOverall && !anyMatrix) return null;
+  const resolved = widalOverall || widalOverallResult(values);
+  const resultLabel = resultTextHi(resolved, hindi);
+  const positiveAntigens = getPositiveWidalTitres(values);
+  if (hindi) {
+    return positiveAntigens.length > 0
+      ? `विडाल (Widal): *${resultLabel}* (${positiveAntigens.join(', ')})`
+      : `विडाल (Widal): *${resultLabel}*`;
+  }
+  return positiveAntigens.length > 0
+    ? `Widal Test: *${resultLabel}* (${positiveAntigens.join(', ')})`
+    : `Widal Test: *${resultLabel}*`;
+}
+
+export function buildWhatsAppSummaryText(input, profile = {}, hindi = Boolean(profile?.reportInHindi)) {
+  const rep = input || {};
+  const values = rep.values || {};
+  const labName = (profile.labName || 'SERUM GROUP').trim() || 'SERUM GROUP';
+  const patientName = (rep.patientName || '').trim() || (hindi ? 'मरीज' : 'Patient');
+  const patientCode = (rep.patientCode || '').trim() || '--';
+  const dateText = (rep.reportedOn || rep.receivedOn || '').trim() || '--';
+  const ageSex = ageSexHi(rep.age, rep.sex || 'Male', hindi);
+  const statusCode = getReportStatus(values);
+  const statusText = reportStatusHi(statusCode, reportStatusLabel(statusCode), hindi);
+
+  const activePanels = activePanelsFor(values).map(pid => PANELS.find(p => p.id === pid)?.shortTitle || pid);
+  const customTests = getCustomTests(values);
+  if (customTests.length > 0) {
+    activePanels.push(hindi ? `+${customTests.length} अन्य` : `+${customTests.length} Custom`);
+  }
+  const panelsText = activePanels.join(', ') || (hindi ? 'पैथोलॉजी जांच' : 'Pathology Report');
+
+  const allEntries = [];
+  ALL_TESTS.forEach(def => {
+    if (WIDAL_ANTIGEN_ID_SET.has(def.id)) return;
+    const raw = String(values[def.id] || '').trim();
+    if (!raw) return;
+    const ev = evaluateTest(def, raw, rep.sex || 'Male', rep.age || '');
+    const label = testLabelHi(def.id, def.label, hindi);
+    let result = resultTextHi(raw, hindi);
+    if (def.id === 'widal_result') {
+      const titres = getPositiveWidalTitres(values);
+      if (titres.length > 0) result = `${result} — ${titres.join(', ')}`;
+    }
+    let suffix = '';
+    if (ev.flag === 'HIGH') suffix = hindi ? '↑ अधिक' : '↑ High';
+    else if (ev.flag === 'LOW') suffix = hindi ? '↓ कम' : '↓ Low';
+    else if (ev.red) suffix = hindi ? 'ध्यान दें' : 'Abnormal';
+    allEntries.push({
+      id: def.id,
+      label,
+      result,
+      unit: def.unit || '',
+      isFlagged: Boolean(ev.red),
+      suffix
+    });
+  });
+
+  customTests.forEach(ct => {
+    const result = resultTextHi(ct.result, hindi);
+    let suffix = '';
+    if (ct.flag === 'HIGH') suffix = hindi ? '↑ अधिक' : '↑ High';
+    else if (ct.flag === 'LOW') suffix = hindi ? '↓ कम' : '↓ Low';
+    else if (ct.red) suffix = hindi ? 'ध्यान दें' : 'Abnormal';
+    allEntries.push({
+      id: ct.key,
+      label: ct.name,
+      result,
+      unit: ct.unit || '',
+      isFlagged: Boolean(ct.red),
+      suffix
+    });
+  });
+
+  const flagged = allEntries.filter(e => e.isFlagged);
+  const widalSummary = buildWidalSummaryLine(values, hindi);
+
+  const lines = [];
+  lines.push(`*${labName}*`);
+  if (hindi) {
+    lines.push(`📄 *लैब रिपोर्ट सारांश* • ${statusText}`);
+    lines.push(`👤 मरीज: *${patientName.toUpperCase()}* (${ageSex})`);
+    lines.push(`🆔 कोड: ${patientCode} | 📅 तारीख: ${dateText}`);
+    if ((rep.referredBy || '').trim()) lines.push(`🩺 डॉक्टर: ${rep.referredBy.trim()}`);
+    lines.push(`🧪 जांच: ${panelsText}`);
+  } else {
+    lines.push(`📄 *Lab Report Summary* • ${statusText}`);
+    lines.push(`👤 Patient: *${patientName.toUpperCase()}* (${ageSex})`);
+    lines.push(`🆔 Code: ${patientCode} | 📅 Date: ${dateText}`);
+    if ((rep.referredBy || '').trim()) lines.push(`🩺 Ref. By: ${rep.referredBy.trim()}`);
+    lines.push(`🧪 Panels: ${panelsText}`);
+  }
+
+  if (flagged.length > 0) {
+    lines.push('');
+    lines.push(
+      hindi
+        ? `⚠️ *मुख्य / असामान्य परिणाम (${flagged.length}):*`
+        : `⚠️ *Flagged / Attention Values (${flagged.length}):*`
+    );
+    flagged.slice(0, 10).forEach(entry => {
+      const unitPart = entry.unit ? ` ${entry.unit}` : '';
+      const suffixPart = entry.suffix ? ` (${entry.suffix})` : '';
+      lines.push(`🔴 *${entry.label}*: ${entry.result}${unitPart}${suffixPart}`);
+    });
+    if (flagged.length > 10) {
+      const extra = flagged.length - 10;
+      lines.push(
+        hindi
+          ? `...और ${extra} अन्य मान पूर्ण PDF रिपोर्ट में देखें।`
+          : `...+${extra} more flagged values in the full PDF report.`
+      );
+    }
+  } else if (allEntries.length > 0 || widalSummary) {
+    lines.push('');
+    lines.push(
+      hindi
+        ? '✅ *सभी जांचे सामान्य सीमा में हैं।*'
+        : '✅ *All tested parameters are within normal range.*'
+    );
+    const highlights = [];
+    PRIORITY_HIGHLIGHT_IDS.forEach(pid => {
+      if (highlights.length < 4) {
+        const hit = allEntries.find(e => e.id === pid);
+        if (hit) highlights.push(hit);
+      }
+    });
+    allEntries.forEach(entry => {
+      if (highlights.length < 4 && !highlights.some(h => h.id === entry.id)) {
+        highlights.push(entry);
+      }
+    });
+    highlights.forEach(entry => {
+      const unitPart = entry.unit ? ` ${entry.unit}` : '';
+      lines.push(`• ${entry.label}: *${entry.result}*${unitPart}`);
+    });
+  }
+
+  if (widalSummary && !flagged.some(e => /widal|विडाल/i.test(e.label))) {
+    lines.push(`• ${widalSummary}`);
+  }
+
+  const remarks = remarksTextHi(getRemarks(values), hindi);
+  if (remarks) {
+    lines.push('');
+    lines.push(`${hindi ? '📝 *नोट:*' : '📝 *Note:*'} ${remarks}`);
+  }
+
+  const billing = getBillingInfo(values);
+  if (billing.isConfigured) {
+    const modeText = paymentModeHi(billing.paymentMode, hindi);
+    lines.push('');
+    if (billing.dueAmount > 0) {
+      lines.push(
+        hindi
+          ? `💰 बिल: ₹${billing.netAmount} | जमा: ₹${billing.paidAmount} | *बकाया: ₹${billing.dueAmount}*`
+          : `💰 Bill: ₹${billing.netAmount} | Paid: ₹${billing.paidAmount} | *Balance Due: ₹${billing.dueAmount}*`
+      );
+    } else {
+      lines.push(
+        hindi
+          ? `💰 भुगतान पूर्ण: ₹${billing.paidAmount} (${modeText})`
+          : `💰 Paid in Full: ₹${billing.paidAmount} (${modeText})`
+      );
+    }
+  }
+
+  lines.push('');
+  lines.push(
+    hindi
+      ? 'कृपया पूर्ण PDF रिपोर्ट के साथ चिकित्सक से परामर्श लें।'
+      : 'Please consult your physician with the full PDF report.'
+  );
+  if ((profile.mobile || '').trim()) {
+    lines.push(`📞 ${profile.mobile.trim()}`);
+  }
+
+  return lines.join('\n').trim();
+}
+

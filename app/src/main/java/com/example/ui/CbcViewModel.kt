@@ -1035,6 +1035,42 @@ class CbcViewModel(
         )
     }
 
+    fun shareCurrentSummaryOnWhatsApp(hindiOverride: Boolean? = null) {
+        val state = _uiState.value
+        val activeInput = when (val target = state.previewTarget) {
+            is PreviewTarget.SavedPatient -> target.report.toCbcReportInput()
+            is PreviewTarget.PatientBillReceipt -> target.input
+            else -> state.reportInput
+        }
+        val hindi = hindiOverride ?: state.labProfile.reportInHindi
+        val summary = com.example.model.WhatsAppSummaryBuilder.buildSummary(
+            input = activeInput,
+            profile = state.labProfile,
+            hindi = hindi
+        )
+        PdfActionsHelper.shareWhatsAppSummaryText(
+            context = appContext,
+            patientPhone = activeInput.patientPhone,
+            summaryText = summary
+        )
+    }
+
+    fun shareReportSummaryOnWhatsApp(report: SyncedLabReport, hindiOverride: Boolean? = null) {
+        val state = _uiState.value
+        val input = report.toCbcReportInput()
+        val hindi = hindiOverride ?: state.labProfile.reportInHindi
+        val summary = com.example.model.WhatsAppSummaryBuilder.buildSummary(
+            input = input,
+            profile = state.labProfile,
+            hindi = hindi
+        )
+        PdfActionsHelper.shareWhatsAppSummaryText(
+            context = appContext,
+            patientPhone = input.patientPhone,
+            summaryText = summary
+        )
+    }
+
     fun saveLogoImage(uri: Uri) {
         viewModelScope.launch {
             val savedPath = withContext(Dispatchers.IO) {

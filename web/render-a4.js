@@ -15,7 +15,7 @@ import {
   resolveTestDefinition,
   widalCellsFor,
   widalOverallResult
-} from './catalog.js?v=20261211k';
+} from './catalog.js?v=20261211l';
 import {
   ageSexHi,
   collectionNoteHi,
@@ -32,8 +32,8 @@ import {
   technicianLabelHi,
   testLabelHi,
   widalAntigenHi
-} from './hindi-report.js?v=20261211k';
-import { buildQrSvg } from './qr-code.js?v=20261211k';
+} from './hindi-report.js?v=20261211l';
+import { buildQrSvg } from './qr-code.js?v=20261211l';
 
 function el(tag, className, text) {
   const node = document.createElement(tag);

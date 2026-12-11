@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Summarize
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -110,6 +111,7 @@ fun PdfPreviewScreen(
     onSaveToUri: (android.net.Uri) -> Unit,
     onSharePdf: () -> Unit,
     onShareWhatsApp: () -> Unit = onSharePdf,
+    onShareWhatsAppSummary: (() -> Unit)? = null,
     onOpenBillReceipt: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -448,6 +450,41 @@ fun PdfPreviewScreen(
                         ),
                         modifier = Modifier.testTag("preview_toggle_sign")
                     )
+
+                    if (onShareWhatsAppSummary != null) {
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onShareWhatsAppSummary()
+                            },
+                            shape = RoundedCornerShape(18.dp),
+                            label = {
+                                Text(
+                                    text = if (reportInHindi) "WA सारांश" else "WA Summary",
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Summarize,
+                                    contentDescription = "Share WhatsApp Smart Summary",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = NormalTealContainer,
+                                labelColor = NormalTeal,
+                                iconColor = NormalTeal
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = false,
+                                borderColor = NormalTeal.copy(alpha = 0.4f)
+                            ),
+                            modifier = Modifier.testTag("preview_whatsapp_summary")
+                        )
+                    }
 
                     if (onOpenBillReceipt != null) {
                         FilterChip(

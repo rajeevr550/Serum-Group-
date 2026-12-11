@@ -47,7 +47,7 @@ import {
   withPatientPhone,
   withRemarks,
   withReportStatus
-} from './catalog.js?v=20261211k';
+} from './catalog.js?v=20261211l';
 import {
   checkRedirectSignInError,
   deleteSyncedReport,
@@ -62,22 +62,27 @@ import {
   subscribeUserLabs,
   subscribeUserWorkspace,
   switchActiveLab
-} from './firebase-sync.js?v=20261211k';
+} from './firebase-sync.js?v=20261211l';
 import {
   buildBillReceiptA4Sheet,
   buildMonthlyDoctorReferralA4Sheet,
   buildPatientA4Sheet,
   buildRegisterA4Sheet
-} from './render-a4.js?v=20261211k';
+} from './render-a4.js?v=20261211l';
+import { buildWhatsAppSummaryText } from './hindi-report.js?v=20261211l';
 
 const MEDIRX_URL = 'https://rajeevr550.github.io/MediRx-/';
 
 const PROFILE_KEY = 'cbc_lab_web_profile_v1';
 const PENDING_LAB_CODE_KEY = 'cbc_pending_lab_join_code_v1';
+const OFFLINE_QUEUE_KEY = 'cbc_offline_sync_queue_v1';
+const OFFLINE_CACHE_KEY = 'cbc_offline_reports_cache_v1';
 
 const state = {
   user: null,
   offlineMode: false,
+  isOnline: typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
+  isFlushingQueue: false,
   activeTab: 'entry',
   selectedPanel: 'CBC',
   autoCalc: true,
@@ -86,6 +91,8 @@ const state = {
   activeLabIdPref: null,
   userLabs: [],
   allReports: [],
+  cachedCloudReports: loadCachedCloudReports(),
+  offlineQueue: loadOfflineQueue(),
   reportsMode: 'DATE_WISE',
   datePreset: 'ALL',
   statusFilter: '',
@@ -143,6 +150,191 @@ function persistProfile() {
   localStorage.setItem(PROFILE_KEY, JSON.stringify(state.profile));
 }
 
+function loadOfflineQueue() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(OFFLINE_QUEUE_KEY) || '[]');
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+}
+
+function persistOfflineQueue() {
+  try {
+    localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(state.offlineQueue));
+  } catch (_) {}
+}
+
+function loadCachedCloudReports() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(OFFLINE_CACHE_KEY) || '[]');
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+}
+
+function persistCachedCloudReports(reports) {
+  try {
+    const plain = (reports || []).slice(0, 350).map(r => ({
+      id: r.id,
+      labId: r.labId || '',
+      patientName: r.patientName || '',
+      patientNameLower: r.patientNameLower || '',
+      age: r.age || '',
+      sex: r.sex || 'Male',
+      referredBy: r.referredBy || '',
+      referredByNormalized: r.referredByNormalized || '',
+      patientCode: r.patientCode || '',
+      receivedOn: r.receivedOn || '',
+      reportedOn: r.reportedOn || '',
+      reportDateIso: r.reportDateIso || '',
+      panels: Array.isArray(r.panels) ? r.panels : [],
+      values: r.values || {},
+      abnormalCount: r.abnormalCount || 0,
+      createdAtMs: r.createdAt?.toMillis ? r.createdAt.toMillis() : (r.createdAtMs || Date.now())
+    }));
+    state.cachedCloudReports = plain;
+    localStorage.setItem(OFFLINE_CACHE_KEY, JSON.stringify(plain));
+  } catch (_) {}
+}
+
+function isLocalTempId(id) {
+  return String(id || '').startsWith('LOCAL_');
+}
+
+function buildLocalQueuedReportRecord(item) {
+  const snap = item.snapshot || {};
+  const vals = snap.values || {};
+  const dateIso = ddMMyyyyToIso(snap.reportedOn || snap.receivedOn || '');
+  return {
+    id: item.targetReportId || item.localId,
+    labId: item.labId || state.activeLab?.id || 'LOCAL',
+    patientName: (snap.patientName || '').trim() || 'Unnamed Patient',
+    patientNameLower: ((snap.patientName || '').trim() || 'Unnamed Patient').toLowerCase(),
+    age: snap.age || '',
+    sex: snap.sex || 'Male',
+    referredBy: snap.referredBy || '',
+    referredByNormalized: normalizeDoctorName(snap.referredBy),
+    patientCode: snap.patientCode || '',
+    receivedOn: snap.receivedOn || '',
+    reportedOn: snap.reportedOn || '',
+    reportDateIso: dateIso,
+    panels: activePanelsFor(vals),
+    values: { ...vals },
+    abnormalCount: countAbnormalFlags(vals, snap.sex || 'Male', snap.age || ''),
+    createdAtMs: item.updatedAtMs || Date.now(),
+    _pendingSync: true
+  };
+}
+
+function queueReportUpsert(snapshot, targetReportId = null, labId = state.activeLab?.id || 'LOCAL') {
+  const safeId = targetReportId || `LOCAL_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const entry = {
+    localId: isLocalTempId(safeId) ? safeId : `QUEUE_${safeId}`,
+    targetReportId: safeId,
+    labId: labId || 'LOCAL',
+    action: 'UPSERT',
+    snapshot: {
+      patientName: snapshot.patientName || '',
+      age: snapshot.age || '',
+      sex: snapshot.sex || 'Male',
+      referredBy: snapshot.referredBy || '',
+      patientCode: snapshot.patientCode || '',
+      receivedOn: snapshot.receivedOn || '',
+      reportedOn: snapshot.reportedOn || '',
+      values: { ...(snapshot.values || {}) }
+    },
+    updatedAtMs: Date.now()
+  };
+
+  const idx = state.offlineQueue.findIndex(
+    q => q.action === 'UPSERT' && (q.targetReportId === safeId || q.localId === safeId)
+  );
+  if (idx >= 0) state.offlineQueue[idx] = entry;
+  else state.offlineQueue.unshift(entry);
+  persistOfflineQueue();
+  refreshAutoPatientCodeIfUntouched();
+  renderHeaderAndSettings();
+  renderReportsTab();
+  return safeId;
+}
+
+function queueReportDelete(reportId) {
+  // Remove any pending upsert for this local or cloud id first
+  state.offlineQueue = state.offlineQueue.filter(
+    q => !(q.action === 'UPSERT' && (q.targetReportId === reportId || q.localId === reportId))
+  );
+  if (!isLocalTempId(reportId)) {
+    state.offlineQueue.push({
+      localId: `DEL_${reportId}`,
+      targetReportId: reportId,
+      labId: state.activeLab?.id || 'LOCAL',
+      action: 'DELETE',
+      updatedAtMs: Date.now()
+    });
+  }
+  state.cachedCloudReports = state.cachedCloudReports.filter(r => r.id !== reportId);
+  persistCachedCloudReports(state.cachedCloudReports);
+  persistOfflineQueue();
+  renderHeaderAndSettings();
+  renderReportsTab();
+}
+
+async function flushOfflineSyncQueue(showFeedback = false) {
+  if (state.isFlushingQueue) return;
+  if (!state.isOnline || !state.user || state.offlineQueue.length === 0) return;
+
+  state.isFlushingQueue = true;
+  renderHeaderAndSettings();
+  let syncedCount = 0;
+
+  try {
+    const lab = state.activeLab || await ensureWorkspaceReady(state.user, state.profile.labName);
+    state.activeLab = lab;
+
+    while (state.offlineQueue.length > 0 && state.isOnline && state.user) {
+      const item = state.offlineQueue[0];
+      if (item.action === 'DELETE') {
+        if (!isLocalTempId(item.targetReportId)) {
+          await deleteSyncedReport(item.targetReportId);
+        }
+        state.offlineQueue.shift();
+        persistOfflineQueue();
+        syncedCount++;
+      } else {
+        const targetLab = state.userLabs.find(l => l.id === item.labId) || lab;
+        const existingCloudId = isLocalTempId(item.targetReportId) ? null : item.targetReportId;
+        const cloudId = await saveSyncedReport(state.user, targetLab, item.snapshot, existingCloudId);
+        if (existingCloudId == null && state.editingReportId === item.targetReportId) {
+          state.editingReportId = cloudId;
+        }
+        // Remap any subsequent queued entries that referenced the temporary local ID
+        state.offlineQueue.forEach((other, idx) => {
+          if (idx > 0 && other.targetReportId === item.targetReportId) {
+            other.targetReportId = cloudId;
+          }
+        });
+        state.offlineQueue.shift();
+        persistOfflineQueue();
+        syncedCount++;
+      }
+    }
+
+    if (syncedCount > 0 && showFeedback) {
+      showToast(`Auto-synced ${syncedCount} offline report${syncedCount === 1 ? '' : 's'} across devices!`);
+    }
+  } catch (err) {
+    if (showFeedback) {
+      showToast(`Sync paused (${state.offlineQueue.length} pending): ${err?.message || 'Check connection'}`);
+    }
+  } finally {
+    state.isFlushingQueue = false;
+    renderHeaderAndSettings();
+    renderReportsTab();
+  }
+}
+
 const $ = id => document.getElementById(id);
 let toastTimer = null;
 function showToast(msg) {
@@ -191,6 +383,7 @@ function startCloudListeners(user) {
         }
       }
       renderHeaderAndSettings();
+      flushOfflineSyncQueue(true);
     })
     .catch(err => showToast(`Sync setup note: ${err.message || 'Check connection'}`));
 
@@ -205,6 +398,7 @@ function startCloudListeners(user) {
     }),
     subscribeLabReports(user.uid, reports => {
       state.allReports = reports;
+      persistCachedCloudReports(reports);
       refreshAutoPatientCodeIfUntouched();
       updateDoctorSuggestions();
       renderReturningPatientBanner();
@@ -348,6 +542,9 @@ function renderToggleButtons() {
     btn.classList.toggle('btn-outline', !hindiActive);
     btn.setAttribute('aria-pressed', hindiActive ? 'true' : 'false');
   });
+  document.querySelectorAll('.wa-summary-btn').forEach(btn => {
+    btn.textContent = hindiActive ? 'WA सारांश' : 'WA Summary';
+  });
 }
 
 function renderHeaderAndSettings() {
@@ -355,12 +552,46 @@ function renderHeaderAndSettings() {
   $('topbar-lab-sub').textContent = state.profile.centreSubtitle || 'Desktop Pathology Workstation';
   const pill = $('sync-status-pill');
   const pillText = $('sync-status-text');
-  if (state.user) {
-    pill.classList.remove('offline');
+  const queueCount = state.offlineQueue.length;
+  pill.classList.remove('offline', 'pending-queue');
+
+  if (!state.isOnline) {
+    pill.classList.add('offline');
+    pillText.textContent = queueCount > 0 ? `Offline • ${queueCount}` : 'Offline';
+  } else if (state.isFlushingQueue) {
+    pill.classList.add('pending-queue');
+    pillText.textContent = `Syncing ${queueCount}...`;
+  } else if (queueCount > 0) {
+    pill.classList.add('pending-queue');
+    pillText.textContent = state.user ? `Pending ${queueCount}` : `Local ${queueCount}`;
+  } else if (state.user) {
     pillText.textContent = state.activeLab ? `Live • ${state.activeLab.id}` : 'Live Sync';
   } else {
     pill.classList.add('offline');
     pillText.textContent = 'Local Mode';
+  }
+
+  const syncBtn = $('btn-sync-queue');
+  const syncCountEl = $('sync-queue-count');
+  if (syncBtn && syncCountEl) {
+    syncCountEl.textContent = String(queueCount);
+    syncBtn.classList.toggle('hidden', queueCount === 0 || !state.user || !state.isOnline);
+  }
+
+  const queueBanner = $('offline-sync-banner');
+  const queueLabel = $('offline-queue-label');
+  const bannerBtn = $('btn-banner-sync-now');
+  if (queueBanner && queueLabel && bannerBtn) {
+    queueBanner.classList.toggle('hidden', queueCount === 0);
+    if (queueCount > 0) {
+      queueLabel.textContent = !state.isOnline
+        ? `📴 ${queueCount} report${queueCount === 1 ? '' : 's'} saved offline — will auto-sync as soon as internet reconnects.`
+        : state.user
+          ? `⏳ ${queueCount} offline report${queueCount === 1 ? '' : 's'} ready to sync across your lab devices.`
+          : `💾 ${queueCount} report${queueCount === 1 ? '' : 's'} saved locally. Sign in with Google anytime to cloud sync.`;
+      bannerBtn.textContent = state.user ? (state.isOnline ? 'Sync Now' : 'Waiting...') : 'Sign In & Sync';
+      bannerBtn.disabled = !state.isOnline && Boolean(state.user);
+    }
   }
 
   const badge = $('nav-reports-badge');
@@ -370,7 +601,7 @@ function renderHeaderAndSettings() {
 
   $('account-info').textContent = state.user
     ? `Signed in as ${state.user.displayName || 'Lab User'} (${state.user.email || ''})`
-    : 'Currently in Local Desktop Print Mode. Sign in with Google to sync with your 3 Android devices.';
+    : 'Currently in Local Offline Mode. Reports save locally and auto-sync after Google Sign-In.';
   $('active-lab-code').textContent = state.activeLab?.id || 'Not connected';
   $('btn-signout').classList.toggle('hidden', !state.user);
   $('btn-settings-signin').classList.toggle('hidden', !!state.user);
@@ -1001,8 +1232,37 @@ function printCurrentPreview(builderFn) {
 }
 
 function getActiveLabReports() {
-  if (!state.activeLab) return state.allReports;
-  return state.allReports.filter(r => r.labId === state.activeLab.id);
+  const source = state.allReports.length > 0 ? state.allReports : state.cachedCloudReports;
+  const activeLabId = state.activeLab?.id || null;
+  const base = activeLabId
+    ? source.filter(r => !r.labId || r.labId === activeLabId || r.labId === 'LOCAL')
+    : source;
+
+  const deletedIds = new Set(
+    state.offlineQueue.filter(q => q.action === 'DELETE').map(q => q.targetReportId)
+  );
+  const byId = new Map();
+  base.forEach(r => {
+    if (r && r.id && !deletedIds.has(r.id)) {
+      byId.set(r.id, r);
+    }
+  });
+  state.offlineQueue.forEach(item => {
+    if (item.action === 'UPSERT') {
+      const rec = buildLocalQueuedReportRecord(item);
+      if (!activeLabId || rec.labId === activeLabId || rec.labId === 'LOCAL') {
+        byId.set(rec.id, rec);
+      }
+    }
+  });
+
+  return Array.from(byId.values()).sort((a, b) => {
+    const dateCmp = String(b.reportDateIso || '').localeCompare(String(a.reportDateIso || ''));
+    if (dateCmp !== 0) return dateCmp;
+    const tA = a.createdAt?.toMillis ? a.createdAt.toMillis() : (a.createdAtMs || 0);
+    const tB = b.createdAt?.toMillis ? b.createdAt.toMillis() : (b.createdAtMs || 0);
+    return tB - tA;
+  });
 }
 
 function monthRangeIso(offsetMonths = 0) {
@@ -1119,7 +1379,9 @@ function renderReportsTab() {
     empty.style.textAlign = 'center';
     empty.style.padding = '36px';
     empty.style.color = 'var(--ink-muted)';
-    empty.textContent = state.user ? 'No reports found for this filter.' : 'Sign in with Google from Lab Setup to view synced reports across all devices.';
+    empty.textContent = state.user
+      ? 'No reports found for this filter.'
+      : 'No local reports yet. Save a report from Entry, or sign in with Google to view synced reports.';
     list.appendChild(empty);
     return;
   }
@@ -1183,6 +1445,13 @@ function renderReportsTab() {
     title.style.gap = '6px';
     title.appendChild(document.createTextNode((rep.patientName || '').toUpperCase()));
 
+    if (rep._pendingSync) {
+      const syncPill = document.createElement('span');
+      syncPill.className = 'pending-sync-badge';
+      syncPill.textContent = 'Pending Sync';
+      title.appendChild(syncPill);
+    }
+
     const statusBtn = document.createElement('button');
     statusBtn.type = 'button';
     statusBtn.className = `status-pill ${repStatus.toLowerCase()}`;
@@ -1192,21 +1461,24 @@ function renderReportsTab() {
       const nextSt = nextReportStatus(repStatus);
       const updatedValues = withReportStatus(rep.values || {}, nextSt);
       rep.values = updatedValues;
-      renderReportsTab();
-      if (state.user && state.activeLab) {
+      const repInput = {
+        patientName: rep.patientName || '', age: rep.age || '', sex: rep.sex || 'Male',
+        referredBy: rep.referredBy || '', patientCode: rep.patientCode || '',
+        receivedOn: rep.receivedOn || '', reportedOn: rep.reportedOn || '',
+        values: updatedValues
+      };
+      if (state.user && state.activeLab && state.isOnline && !isLocalTempId(rep.id)) {
         try {
-          const repInput = {
-            patientName: rep.patientName || '', age: rep.age || '', sex: rep.sex || 'Male',
-            referredBy: rep.referredBy || '', patientCode: rep.patientCode || '',
-            receivedOn: rep.receivedOn || '', reportedOn: rep.reportedOn || '',
-            values: updatedValues
-          };
           await saveSyncedReport(state.user, state.activeLab, repInput, rep.id);
+          renderReportsTab();
           showToast(`Status updated to ${reportStatusLabel(nextSt)}`);
-        } catch (err) {
-          showToast(`Could not sync status: ${err.message}`);
+          return;
+        } catch (_) {
+          // Fall back cleanly to offline queue below
         }
       }
+      queueReportUpsert(repInput, rep.id, rep.labId || state.activeLab?.id || 'LOCAL');
+      showToast(`Status set to ${reportStatusLabel(nextSt)} (queued for sync)`);
     };
     title.appendChild(statusBtn);
 
@@ -1261,6 +1533,12 @@ function renderReportsTab() {
     billBtn.textContent = 'Bill';
     billBtn.onclick = () => openBillReceiptPreview(buildRepInput());
 
+    const waBtn = document.createElement('button');
+    waBtn.className = 'btn btn-wa-summary btn-sm';
+    waBtn.textContent = state.profile.reportInHindi ? 'WA सारांश' : 'WA Summary';
+    waBtn.title = 'Send smart test & billing summary on WhatsApp';
+    waBtn.onclick = () => openWhatsAppSummary(buildRepInput());
+
     const editBtn = document.createElement('button');
     editBtn.className = 'btn btn-outline btn-sm';
     editBtn.textContent = 'Edit';
@@ -1280,13 +1558,23 @@ function renderReportsTab() {
     delBtn.className = 'btn btn-danger btn-sm';
     delBtn.textContent = 'Delete';
     delBtn.onclick = async () => {
-      if (!confirm(`Delete ${rep.patientName}'s report from all devices?`)) return;
-      await deleteSyncedReport(rep.id);
-      showToast('Report deleted across all devices');
+      if (!confirm(`Delete ${rep.patientName}'s report from register?`)) return;
+      if (state.user && state.isOnline && !isLocalTempId(rep.id)) {
+        try {
+          await deleteSyncedReport(rep.id);
+          showToast('Report deleted across all devices');
+          return;
+        } catch (_) {
+          // Fall through to offline delete queue
+        }
+      }
+      queueReportDelete(rep.id);
+      showToast('Deleted locally (will sync deletion when online)');
     };
 
     actions.appendChild(openBtn);
     actions.appendChild(billBtn);
+    actions.appendChild(waBtn);
     actions.appendChild(editBtn);
     actions.appendChild(delBtn);
 
@@ -1319,6 +1607,22 @@ function openWhatsAppShare(targetInput) {
     : `https://wa.me/?text=${encodeURIComponent(msg)}`;
   window.open(url, '_blank', 'noopener,noreferrer');
   showToast(phone ? `Opening WhatsApp for +${phone} (attach saved PDF)` : 'Opening WhatsApp (select patient & attach saved PDF)');
+}
+
+function openWhatsAppSummary(targetInput, forceHindi = null) {
+  const rep = targetInput || state.input;
+  const hindi = forceHindi == null ? Boolean(state.profile.reportInHindi) : Boolean(forceHindi);
+  const phone = normalizeWhatsAppPhone(getPatientPhone(rep.values));
+  const msg = buildWhatsAppSummaryText(rep, state.profile, hindi);
+  const url = phone
+    ? `https://wa.me/${encodeURIComponent(phone)}?text=${encodeURIComponent(msg)}`
+    : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+  window.open(url, '_blank', 'noopener,noreferrer');
+  showToast(
+    phone
+      ? `WhatsApp ${hindi ? 'Hindi' : 'English'} Summary opened for +${phone}`
+      : `WhatsApp ${hindi ? 'Hindi' : 'English'} Summary ready — choose patient`
+  );
 }
 
 // Wire Event Handlers
@@ -1586,19 +1890,30 @@ $('btn-save-preview').onclick = async () => {
   state.previewNodeBuilder = () => buildPatientA4Sheet(snapshot, state.profile);
   switchTab('preview');
 
-  if (state.user) {
+  if (state.user && state.isOnline) {
     try {
       const lab = state.activeLab || await ensureWorkspaceReady(state.user, state.profile.labName);
       state.activeLab = lab;
-      const docId = await saveSyncedReport(state.user, lab, snapshot, state.editingReportId);
+      const existingCloudId = isLocalTempId(state.editingReportId) ? null : state.editingReportId;
+      const docId = await saveSyncedReport(state.user, lab, snapshot, existingCloudId);
       state.editingReportId = docId;
       showToast('Saved & synced across all 3 devices!');
+      return;
     } catch (err) {
-      showToast(`Preview ready (cloud sync error: ${err.message})`);
+      const queuedId = queueReportUpsert(snapshot, state.editingReportId, state.activeLab?.id || 'LOCAL');
+      state.editingReportId = queuedId;
+      showToast(`Saved offline (auto-sync queued): ${err?.message || 'Offline'}`);
+      return;
     }
-  } else {
-    showToast('A4 Preview ready — click Print / Save PDF');
   }
+
+  const savedLocalId = queueReportUpsert(snapshot, state.editingReportId, state.activeLab?.id || 'LOCAL');
+  state.editingReportId = savedLocalId;
+  showToast(
+    state.user
+      ? 'Saved offline — will auto-sync as soon as internet reconnects!'
+      : 'Saved to Local Register — click Print / Save PDF or Sign in to sync!'
+  );
 };
 
 document.querySelectorAll('.toggle-hindi-btn').forEach(b => b.onclick = () => {
@@ -1607,6 +1922,7 @@ document.querySelectorAll('.toggle-hindi-btn').forEach(b => b.onclick = () => {
   renderToggleButtons();
   renderEntrySummaryAndLiveA4();
   renderFullPreview();
+  renderReportsTab();
   showToast(state.profile.reportInHindi ? 'रिपोर्ट हिंदी में बदल गई (Hindi Mode)' : 'Report switched to English');
 });
 document.querySelectorAll('.toggle-header-btn').forEach(b => b.onclick = () => {
@@ -1621,6 +1937,8 @@ document.querySelectorAll('.toggle-sign-btn').forEach(b => b.onclick = () => {
 
 $('btn-quick-bill').onclick = () => openBillReceiptPreview({ ...state.input, values: { ...state.input.values } });
 $('btn-full-bill').onclick = () => openBillReceiptPreview(state.previewReportInput || { ...state.input, values: { ...state.input.values } });
+$('btn-quick-wa-summary').onclick = () => openWhatsAppSummary(state.input);
+$('btn-full-wa-summary').onclick = () => openWhatsAppSummary(state.previewReportInput || state.input);
 $('btn-quick-whatsapp').onclick = () => openWhatsAppShare(state.input);
 $('btn-full-whatsapp').onclick = () => openWhatsAppShare(state.previewReportInput || state.input);
 $('btn-quick-print').onclick = () => printCurrentPreview(() => buildPatientA4Sheet(state.input, state.profile));
@@ -1818,6 +2136,102 @@ $('btn-reset-rates').onclick = () => {
   showToast('Panel rates reset to defaults');
 };
 
+// PWA Install Prompt & Service Worker Registration + Online/Offline Auto-Sync
+let deferredInstallPrompt = null;
+const isIosSafari = /iphone|ipad|ipod/i.test(navigator.userAgent || '') && !window.navigator.standalone;
+const isStandaloneApp = Boolean(
+  window.matchMedia?.('(display-mode: standalone)')?.matches || window.navigator.standalone
+);
+
+function updatePwaInstallButtons() {
+  const canInstall = Boolean(deferredInstallPrompt) || (isIosSafari && !isStandaloneApp);
+  document.querySelectorAll('.install-app-btn').forEach(btn => {
+    btn.classList.toggle('hidden', !canInstall || isStandaloneApp);
+  });
+  const statusEl = $('pwa-install-status');
+  if (statusEl) {
+    if (isStandaloneApp) {
+      statusEl.textContent = '✓ Installed as App (Works offline + auto-syncs online)';
+    } else if (deferredInstallPrompt) {
+      statusEl.textContent = 'Ready to install on Home Screen / Desktop for instant offline launch.';
+    } else if (isIosSafari) {
+      statusEl.textContent = 'iPhone/iPad: Tap Share (⬆️) → "Add to Home Screen" to install.';
+    } else {
+      statusEl.textContent = 'Offline shell caching active. Use browser menu → Install App if supported.';
+    }
+  }
+}
+
+document.querySelectorAll('.install-app-btn').forEach(btn => {
+  btn.onclick = async () => {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      try {
+        const res = await deferredInstallPrompt.userChoice;
+        if (res?.outcome === 'accepted') {
+          showToast('Installing CBC Lab PDF app...');
+        }
+      } catch (_) {}
+      deferredInstallPrompt = null;
+      updatePwaInstallButtons();
+    } else if (isIosSafari) {
+      showToast('iPhone/iPad: Tap Share (⬆️) then choose "Add to Home Screen"');
+    }
+  };
+});
+
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  updatePwaInstallButtons();
+});
+
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  updatePwaInstallButtons();
+  showToast('CBC Lab PDF installed on Home Screen!');
+});
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+  });
+}
+
+const syncNowAction = () => {
+  if (!state.user) {
+    switchTab('settings');
+    showToast('Sign in with Google to sync your saved offline reports');
+    return;
+  }
+  if (!state.isOnline) {
+    showToast('Still offline — will auto-sync as soon as internet reconnects');
+    return;
+  }
+  flushOfflineSyncQueue(true);
+};
+if ($('btn-sync-queue')) $('btn-sync-queue').onclick = syncNowAction;
+if ($('btn-banner-sync-now')) $('btn-banner-sync-now').onclick = syncNowAction;
+
+window.addEventListener('online', () => {
+  state.isOnline = true;
+  renderHeaderAndSettings();
+  if (state.user && state.offlineQueue.length > 0) {
+    showToast('Back online! Auto-syncing offline reports...');
+    flushOfflineSyncQueue(true);
+  } else {
+    showToast('Internet connected');
+  }
+});
+
+window.addEventListener('offline', () => {
+  state.isOnline = false;
+  renderHeaderAndSettings();
+  showToast('Offline Mode — reports save locally & auto-sync when online');
+});
+
+updatePwaInstallButtons();
+
 // Responsive mobile navigation & A4 auto-fit listeners
 let resizeFitTimer = null;
 function handleViewportResize() {
@@ -1848,5 +2262,6 @@ subscribeAuth(user => {
     state.activeLab = null;
     $('auth-screen').classList.remove('hidden');
     $('app-shell').classList.add('hidden');
+    updatePwaInstallButtons();
   }
 });

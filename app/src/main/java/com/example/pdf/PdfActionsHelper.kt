@@ -113,6 +113,58 @@ object PdfActionsHelper {
         context.startActivity(chooser)
     }
 
+    fun shareWhatsAppSummaryText(
+        context: Context,
+        patientPhone: String,
+        summaryText: String
+    ) {
+        val digits = com.example.model.ReportExtrasCodec.normalizeWhatsAppPhone(patientPhone)
+        val candidates = listOf("com.whatsapp", "com.whatsapp.w4b")
+
+        if (digits.length >= 10) {
+            val encodedText = Uri.encode(summaryText)
+            val waUri = Uri.parse("https://api.whatsapp.com/send?phone=$digits&text=$encodedText")
+            for (pkg in candidates) {
+                val viewIntent = Intent(Intent.ACTION_VIEW, waUri).apply {
+                    setPackage(pkg)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                if (viewIntent.resolveActivity(context.packageManager) != null) {
+                    runCatching {
+                        context.startActivity(viewIntent)
+                        return
+                    }
+                }
+            }
+        }
+
+        for (pkg in candidates) {
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                setPackage(pkg)
+                putExtra(Intent.EXTRA_TEXT, summaryText)
+                if (digits.length >= 10) {
+                    putExtra("jid", "$digits@s.whatsapp.net")
+                }
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (sendIntent.resolveActivity(context.packageManager) != null) {
+                runCatching {
+                    context.startActivity(sendIntent)
+                    return
+                }
+            }
+        }
+
+        val fallback = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, summaryText)
+        }
+        val chooser = Intent.createChooser(fallback, "Share Lab Report Summary")
+        chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(chooser)
+    }
+
     suspend fun copyPdfToUri(context: Context, sourceFile: File, targetUri: Uri): Boolean =
         withContext(Dispatchers.IO) {
             runCatching {

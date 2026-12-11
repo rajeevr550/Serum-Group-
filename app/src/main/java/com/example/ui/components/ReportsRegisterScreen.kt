@@ -52,11 +52,13 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -135,6 +137,7 @@ fun ReportsRegisterScreen(
     onSelectDoctorFilter: (String?, String?) -> Unit,
     onOpenReportPdf: (SyncedLabReport) -> Unit,
     onOpenReportBillPdf: (SyncedLabReport) -> Unit = {},
+    onShareReportSummary: (SyncedLabReport) -> Unit = {},
     onCycleReportStatus: (SyncedLabReport) -> Unit = {},
     onEditReport: (SyncedLabReport) -> Unit,
     onDeleteReport: (SyncedLabReport) -> Unit,
@@ -827,6 +830,7 @@ fun ReportsRegisterScreen(
                                 report = report,
                                 onOpenPdf = { onOpenReportPdf(report) },
                                 onOpenBillPdf = { onOpenReportBillPdf(report) },
+                                onShareWhatsAppSummary = { onShareReportSummary(report) },
                                 onCycleStatus = { onCycleReportStatus(report) },
                                 onEdit = { onEditReport(report) },
                                 onDelete = { reportPendingDelete = report },
@@ -966,6 +970,7 @@ private fun SavedReportCard(
     report: SyncedLabReport,
     onOpenPdf: () -> Unit,
     onOpenBillPdf: () -> Unit,
+    onShareWhatsAppSummary: () -> Unit,
     onCycleStatus: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -1173,23 +1178,27 @@ private fun SavedReportCard(
                     Button(
                         onClick = onOpenPdf,
                         shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                        modifier = Modifier.weight(1.1f)
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .weight(1.0f)
+                            .height(44.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.PictureAsPdf,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text("PDF", style = MaterialTheme.typography.labelMedium)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("PDF", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                     }
 
                     FilledTonalButton(
                         onClick = onOpenBillPdf,
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                        modifier = Modifier.weight(0.95f)
+                        modifier = Modifier
+                            .weight(0.9f)
+                            .height(44.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.ReceiptLong,
@@ -1197,22 +1206,45 @@ private fun SavedReportCard(
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Bill", style = MaterialTheme.typography.labelMedium)
+                        Text("Bill", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                     }
 
-                    OutlinedButton(
-                        onClick = onEdit,
+                    FilledTonalButton(
+                        onClick = onShareWhatsAppSummary,
                         shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = NormalTealContainer,
+                            contentColor = NormalTeal
+                        ),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                        modifier = Modifier.weight(0.9f)
+                        modifier = Modifier
+                            .weight(0.95f)
+                            .height(44.dp)
+                            .testTag("whatsapp_summary_${report.id}")
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Edit,
+                            imageVector = Icons.Rounded.Summarize,
                             contentDescription = null,
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Edit", style = MaterialTheme.typography.labelMedium)
+                        Text("WA", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+
+                    FilledTonalIconButton(
+                        onClick = onEdit,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = "Edit report",
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
 
                     IconButton(

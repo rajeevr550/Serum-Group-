@@ -4,8 +4,15 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#841C3C" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="CBC Lab PDF" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <title>CBC Lab PDF — Desktop &amp; Mobile Web</title>
-  <link rel="stylesheet" href="./styles.css?v=20261211k" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <link rel="stylesheet" href="./styles.css?v=20261211l" />
 </head>
 <body>
   <!-- Sign-In Screen -->
@@ -55,6 +62,9 @@
         <button id="btn-offline-mode" class="btn btn-outline" style="width: 100%;">
           Continue in Local Desktop Print Mode
         </button>
+        <button id="btn-auth-install-app" class="btn btn-tonal install-app-btn hidden" style="width: 100%;">
+          📲 Install App (Add to Home Screen)
+        </button>
       </div>
     </div>
   </section>
@@ -95,6 +105,8 @@
       </nav>
 
       <div class="topbar-right">
+        <button id="btn-install-app" class="btn btn-tonal btn-sm install-app-btn hidden" title="Install App (Add to Home Screen)">📲 <span class="hide-mobile">Install App</span></button>
+        <button id="btn-sync-queue" class="btn btn-amber btn-sm hidden" title="Offline reports waiting to sync">↻ Sync (<span id="sync-queue-count">0</span>)</button>
         <span id="sync-status-pill" class="sync-pill"><span class="sync-dot"></span><span id="sync-status-text">Live</span></span>
         <button id="btn-new-report" class="btn btn-tonal btn-sm">+ New<span class="hide-mobile"> Report</span></button>
       </div>
@@ -290,6 +302,7 @@
               <button class="btn btn-outline btn-sm toggle-footer-btn">Footer</button>
               <button class="btn btn-outline btn-sm toggle-sign-btn">Sign</button>
               <button id="btn-quick-bill" class="btn btn-tonal btn-sm">Bill PDF</button>
+              <button id="btn-quick-wa-summary" class="btn btn-wa-summary btn-sm wa-summary-btn" title="Send Hindi / English WhatsApp Smart Summary">WA Summary</button>
               <button id="btn-quick-whatsapp" class="btn btn-whatsapp btn-sm whatsapp-share-btn">WhatsApp</button>
               <button id="btn-quick-print" class="btn btn-primary btn-sm">Print / Save PDF</button>
             </div>
@@ -358,6 +371,11 @@
           </div>
         </div>
 
+        <div id="offline-sync-banner" class="offline-queue-banner hidden">
+          <span id="offline-queue-label"></span>
+          <button type="button" id="btn-banner-sync-now" class="btn btn-primary btn-sm">Sync Now</button>
+        </div>
+
         <div id="reports-list" class="report-list"></div>
       </section>
 
@@ -376,6 +394,7 @@
               <button class="btn btn-outline btn-sm toggle-sign-btn">Sign</button>
               <button id="btn-full-bill" class="btn btn-tonal btn-sm">Bill PDF</button>
               <button id="btn-back-entry" class="btn btn-outline btn-sm">Edit Values</button>
+              <button id="btn-full-wa-summary" class="btn btn-wa-summary btn-sm wa-summary-btn" title="Send Hindi / English WhatsApp Smart Summary">WA Summary</button>
               <button id="btn-full-whatsapp" class="btn btn-whatsapp btn-sm whatsapp-share-btn">WhatsApp</button>
               <button id="btn-full-print" class="btn btn-primary">Print / Save PDF</button>
             </div>
@@ -430,10 +449,12 @@
               <button id="btn-join-lab" class="btn btn-primary btn-sm">Join</button>
             </div>
             <div id="user-labs-chips" class="panel-strip"></div>
-            <div style="display:flex; gap:8px; margin-top:8px;">
+            <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
               <button id="btn-settings-signin" class="btn btn-primary btn-sm hidden">Sign in with Google</button>
               <button id="btn-signout" class="btn btn-danger btn-sm hidden">Sign Out</button>
+              <button id="btn-settings-install-app" class="btn btn-tonal btn-sm install-app-btn hidden">📲 Install App (Home Screen)</button>
             </div>
+            <div id="pwa-install-status" style="font-size:11.5px; color:var(--ink-muted); margin-top:8px;"></div>
           </div>
 
           <div class="card">
@@ -498,6 +519,6 @@
   <div id="print-stage"></div>
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=20261211k"></script>
+  <script type="module" src="./app.js?v=20261211l"></script>
 </body>
 </html>
