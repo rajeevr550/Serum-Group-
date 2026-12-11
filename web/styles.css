@@ -26,10 +26,42 @@
 html, body {
   margin: 0;
   padding: 0;
+  max-width: 100%;
+  overflow-x: clip;
   background: var(--bg);
   color: var(--ink);
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+
+.nav-ico {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+
+.entry-quick-btns {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.widal-scroll-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.a4-scale-frame {
+  position: relative;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.a4-scale-frame > .a4-sheet {
+  transform-origin: top left;
 }
 
 .hidden {
@@ -296,9 +328,22 @@ html, body {
   align-items: start;
 }
 
+.entry-split > *,
+.grid-2 > *,
+.grid-3 > *,
+.card,
+.field,
+.test-row > * {
+  min-width: 0;
+}
+
 @media (max-width: 1080px) {
   .entry-split {
     grid-template-columns: 1fr;
+  }
+
+  .preview-sticky {
+    position: static;
   }
 }
 
@@ -308,6 +353,7 @@ html, body {
   border-radius: var(--radius);
   box-shadow: var(--shadow);
   padding: 16px;
+  max-width: 100%;
 }
 
 .card-title {
@@ -975,6 +1021,7 @@ html, body {
   #print-stage .a4-sheet {
     width: 210mm !important;
     min-height: 296mm !important;
+    transform: none !important;
     box-shadow: none !important;
     margin: 0 !important;
     padding: 10mm 13mm 10mm !important;
@@ -1345,5 +1392,381 @@ html, body {
   border: 0;
   display: block;
 }
+
+/* =========================================================
+   MOBILE APP-LIKE RESPONSIVE VIEW (Phones & Small Tablets)
+   ========================================================= */
+@media (max-width: 768px) {
+  .hide-mobile {
+    display: none !important;
+  }
+
+  /* Compact Single-Row Mobile Header */
+  .topbar {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+
+  .brand-wrap {
+    gap: 8px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .brand-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    font-size: 15px;
+    flex-shrink: 0;
+  }
+
+  .brand-title {
+    font-size: 14.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .brand-sub {
+    font-size: 10.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .topbar-right {
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .sync-pill {
+    padding: 4px 8px;
+    font-size: 11px;
+    max-width: 118px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Fixed Native-Style Bottom Navigation Bar */
+  .nav-tabs {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 70;
+    background: rgba(255, 255, 255, 0.97);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-top: 1px solid var(--border);
+    box-shadow: 0 -4px 18px rgba(26, 22, 24, 0.08);
+    border-radius: 0;
+    padding: 4px 4px calc(6px + env(safe-area-inset-bottom));
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 2px;
+  }
+
+  .nav-btn {
+    position: relative;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 3px;
+    padding: 6px 2px;
+    min-height: 52px;
+    border-radius: 10px;
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+
+  .nav-btn.active {
+    background: var(--burgundy-soft);
+    color: var(--burgundy);
+    box-shadow: none;
+  }
+
+  .nav-ico {
+    width: 20px;
+    height: 20px;
+  }
+
+  .nav-btn .badge-count {
+    position: absolute;
+    top: 3px;
+    right: calc(50% - 22px);
+    font-size: 9.5px;
+    padding: 1px 5px;
+    line-height: 1.2;
+  }
+
+  /* Main Content Area with Safe Bottom Space for Nav Bar */
+  .main-wrap {
+    padding: 10px 10px calc(86px + env(safe-area-inset-bottom));
+  }
+
+  .card {
+    padding: 12px;
+    border-radius: 14px;
+  }
+
+  .card-title {
+    flex-wrap: wrap;
+    font-size: 14px;
+    margin-bottom: 10px;
+  }
+
+  .entry-head-bar {
+    gap: 8px;
+  }
+
+  .entry-quick-btns {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  /* Horizontal Single-Row Swipeable Panel Strip (like Android app) */
+  .panel-strip {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 4px;
+    margin-bottom: 12px;
+  }
+
+  .panel-strip::-webkit-scrollbar,
+  .pkg-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .panel-strip .chip {
+    flex: 0 0 auto;
+    padding: 8px 13px;
+    font-size: 12.5px;
+  }
+
+  .pkg-card {
+    min-width: 148px;
+    padding: 8px 10px;
+  }
+
+  /* Touch-Friendly Patient Form Grids */
+  .patient-name-age-row {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .patient-name-field {
+    grid-column: 1 / -1;
+  }
+
+  .dates-pair-row {
+    grid-template-columns: 1fr 1fr !important;
+  }
+
+  .input, .select {
+    font-size: 15px;
+    padding: 10px 11px;
+    min-height: 42px;
+  }
+
+  .btn {
+    min-height: 40px;
+    font-size: 13.5px;
+  }
+
+  .btn-sm {
+    min-height: 36px;
+    padding: 6px 11px;
+    font-size: 12.5px;
+  }
+
+  /* Parameter Entry Rows */
+  .test-row {
+    grid-template-columns: minmax(0, 1fr) 114px;
+    gap: 8px;
+    padding: 8px 6px;
+  }
+
+  .test-label {
+    font-size: 13.5px;
+  }
+
+  .test-meta {
+    font-size: 11px;
+    line-height: 1.3;
+  }
+
+  .test-input {
+    padding: 8px 9px;
+    font-size: 14.5px;
+    min-height: 40px;
+  }
+
+  .mini-chip {
+    padding: 6px 11px;
+    font-size: 12px;
+  }
+
+  /* Widal Grid Compact Mobile Sizing */
+  .widal-grid th,
+  .widal-grid td {
+    padding: 5px 2px;
+    font-size: 11px;
+  }
+
+  .widal-cell-btn {
+    padding: 8px 2px;
+    font-size: 11.5px;
+    min-width: 38px;
+  }
+
+  /* Prominent Full-Width Entry Save Action */
+  .entry-actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  #btn-save-preview {
+    width: 100%;
+    min-height: 46px;
+    font-size: 15px;
+  }
+
+  /* Preview Toolbar & Scaled A4 Container */
+  .preview-toolbar {
+    gap: 8px;
+  }
+
+  .preview-toolbar > div {
+    width: 100%;
+  }
+
+  .a4-canvas-wrap {
+    padding: 10px 6px;
+    border-radius: 12px;
+    overflow: hidden;
+    align-items: flex-start;
+  }
+
+  .entry-split .a4-sheet {
+    width: 210mm;
+    min-height: 296mm;
+    padding: 10mm 13mm 10mm;
+    font-size: 12px;
+  }
+
+  .entry-split .a4-header {
+    min-height: 26mm;
+    margin-bottom: 3.5mm;
+  }
+
+  .entry-split .a4-sign-row {
+    min-height: 21mm;
+  }
+
+  .entry-split .a4-footer-bar {
+    min-height: 16mm;
+  }
+
+  /* Reports Register Mobile Layout */
+  .kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .kpi-card {
+    padding: 11px 12px;
+  }
+
+  .kpi-value {
+    font-size: 22px;
+  }
+
+  .toolbar-row {
+    gap: 8px;
+  }
+
+  #reports-search {
+    max-width: 100% !important;
+    width: 100%;
+  }
+
+  #date-presets {
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    width: 100%;
+    padding-bottom: 2px;
+  }
+
+  #date-presets::-webkit-scrollbar {
+    display: none;
+  }
+
+  #date-presets .chip {
+    flex: 0 0 auto;
+  }
+
+  #filter-start-date,
+  #filter-end-date {
+    flex: 1 1 44%;
+    min-width: 130px;
+  }
+
+  .report-item {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  /* MediRx Full Mobile Height */
+  .medirx-shell-card {
+    padding: 10px;
+  }
+
+  .medirx-frame-wrap {
+    height: calc(100dvh - 196px);
+    min-height: 460px;
+  }
+
+  /* Lab Setup Mobile */
+  .rates-grid {
+    grid-template-columns: 1fr;
+    max-height: 300px;
+  }
+
+  /* Auth Screen Mobile */
+  .auth-screen {
+    padding: 12px;
+    align-items: start;
+  }
+
+  .auth-hero {
+    padding: 20px 16px;
+  }
+
+  .auth-hero h1 {
+    font-size: 20px;
+  }
+
+  .auth-body {
+    padding: 16px;
+  }
+
+  /* Toast positioned cleanly above Bottom Navigation Bar */
+  .toast {
+    left: 12px;
+    right: 12px;
+    bottom: calc(74px + env(safe-area-inset-bottom));
+    text-align: center;
+  }
+}
+
 
 

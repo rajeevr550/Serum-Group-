@@ -2,9 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>CBC Lab PDF — Desktop Web &amp; 3-Device Cloud Sync</title>
-  <link rel="stylesheet" href="./styles.css?v=20261211j" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#841C3C" />
+  <title>CBC Lab PDF — Desktop &amp; Mobile Web</title>
+  <link rel="stylesheet" href="./styles.css?v=20261211k" />
 </head>
 <body>
   <!-- Sign-In Screen -->
@@ -70,16 +71,32 @@
       </div>
 
       <nav class="nav-tabs" aria-label="Primary Navigation">
-        <button class="nav-btn active" data-tab="entry">Enter Values</button>
-        <button class="nav-btn" data-tab="reports">Reports <span id="nav-reports-badge" class="badge-count hidden">0</span></button>
-        <button class="nav-btn" data-tab="preview">PDF Preview</button>
-        <button class="nav-btn" data-tab="medirx">MediRx</button>
-        <button class="nav-btn" data-tab="settings">Lab Setup</button>
+        <button class="nav-btn active" data-tab="entry">
+          <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+          <span class="nav-lbl" data-short="Entry">Enter Values</span>
+        </button>
+        <button class="nav-btn" data-tab="reports">
+          <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6"/><path d="M9 16h4"/></svg>
+          <span class="nav-lbl" data-short="Reports">Reports</span>
+          <span id="nav-reports-badge" class="badge-count hidden">0</span>
+        </button>
+        <button class="nav-btn" data-tab="preview">
+          <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          <span class="nav-lbl" data-short="PDF">PDF Preview</span>
+        </button>
+        <button class="nav-btn" data-tab="medirx">
+          <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><line x1="8.5" y1="8.5" x2="15.5" y2="15.5"/></svg>
+          <span class="nav-lbl" data-short="MediRx">MediRx</span>
+        </button>
+        <button class="nav-btn" data-tab="settings">
+          <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span class="nav-lbl" data-short="Setup">Lab Setup</span>
+        </button>
       </nav>
 
       <div class="topbar-right">
         <span id="sync-status-pill" class="sync-pill"><span class="sync-dot"></span><span id="sync-status-text">Live</span></span>
-        <button id="btn-new-report" class="btn btn-tonal btn-sm">+ New Report</button>
+        <button id="btn-new-report" class="btn btn-tonal btn-sm">+ New<span class="hide-mobile"> Report</span></button>
       </div>
     </header>
 
@@ -87,9 +104,10 @@
       <!-- TAB 1: ENTRY + LIVE DESKTOP A4 SPLIT -->
       <section id="tab-entry" class="entry-split">
         <div class="card">
-          <div class="card-title">
+          <div class="card-title entry-head-bar">
             <span>Test Panels &amp; Patient Entry</span>
-            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <div class="entry-quick-btns">
+              <button type="button" class="btn btn-outline btn-sm toggle-hindi-btn" title="1-click Hindi / English Report">हिंदी</button>
               <button id="btn-load-sample" class="btn btn-outline btn-sm">Sample</button>
               <button id="btn-clear-form" class="btn btn-outline btn-sm">Clear</button>
               <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:600; color:var(--ink-muted); cursor:pointer;">
@@ -111,14 +129,14 @@
 
           <!-- Patient Details -->
           <div style="display:grid; gap:10px; padding-bottom:12px; border-bottom:1px solid var(--border); margin-bottom:12px;">
-            <div class="grid-3">
-              <div class="field">
+            <div class="grid-3 patient-name-age-row">
+              <div class="field patient-name-field">
                 <label for="in-patient-name">Patient Name</label>
                 <input id="in-patient-name" class="input" placeholder="e.g. BISHEMBER KUMAR" />
               </div>
               <div class="field">
                 <label for="in-age">Age (Years)</label>
-                <input id="in-age" class="input" placeholder="32" />
+                <input id="in-age" class="input" inputmode="numeric" placeholder="32" />
               </div>
               <div class="field">
                 <label for="in-sex">Sex</label>
@@ -149,11 +167,11 @@
               <div id="range-category-pill" class="range-pill">✓ Auto Normal Range: Male</div>
               <div class="field" style="flex:1; min-width:210px;">
                 <label for="in-patient-phone">Patient Mobile (WhatsApp — Optional)</label>
-                <input id="in-patient-phone" class="input" type="tel" placeholder="10-digit WhatsApp No. (e.g. 9876543210)" />
+                <input id="in-patient-phone" class="input" type="tel" inputmode="tel" placeholder="10-digit WhatsApp No. (e.g. 9876543210)" />
               </div>
             </div>
 
-            <div class="grid-2">
+            <div class="grid-2 dates-pair-row">
               <div class="field">
                 <label for="in-received-on">Received On (DD/MM/YYYY)</label>
                 <input id="in-received-on" class="input" />
@@ -480,6 +498,6 @@
   <div id="print-stage"></div>
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=20261211j"></script>
+  <script type="module" src="./app.js?v=20261211k"></script>
 </body>
 </html>

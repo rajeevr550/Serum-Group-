@@ -47,7 +47,7 @@ import {
   withPatientPhone,
   withRemarks,
   withReportStatus
-} from './catalog.js?v=20261211j';
+} from './catalog.js?v=20261211k';
 import {
   checkRedirectSignInError,
   deleteSyncedReport,
@@ -62,13 +62,13 @@ import {
   subscribeUserLabs,
   subscribeUserWorkspace,
   switchActiveLab
-} from './firebase-sync.js?v=20261211j';
+} from './firebase-sync.js?v=20261211k';
 import {
   buildBillReceiptA4Sheet,
   buildMonthlyDoctorReferralA4Sheet,
   buildPatientA4Sheet,
   buildRegisterA4Sheet
-} from './render-a4.js?v=20261211j';
+} from './render-a4.js?v=20261211k';
 
 const MEDIRX_URL = 'https://rajeevr550.github.io/MediRx-/';
 
@@ -247,6 +247,69 @@ function ensureMediRxLoaded(forceReload = false) {
   }
 }
 
+function syncResponsiveNavLabels() {
+  const isMobile = window.innerWidth <= 768;
+  document.querySelectorAll('.nav-btn .nav-lbl').forEach(span => {
+    if (!span.dataset.full) span.dataset.full = span.textContent || '';
+    span.textContent = isMobile && span.dataset.short ? span.dataset.short : span.dataset.full;
+  });
+}
+
+function fitA4Frame(container) {
+  if (!container) return;
+  const frame = container.querySelector('.a4-scale-frame');
+  const sheet = frame ? frame.querySelector('.a4-sheet') : null;
+  if (!frame || !sheet) return;
+
+  // Desktop split-screen live preview stays fluid 100% inside right pane
+  if (container.id === 'live-a4-container' && window.innerWidth > 768) {
+    sheet.style.transform = 'none';
+    frame.style.width = '100%';
+    frame.style.height = 'auto';
+    return;
+  }
+
+  const cs = window.getComputedStyle(container);
+  const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+  const availW = container.clientWidth - padX;
+  if (availW <= 0) return;
+
+  // Temporarily reset transform to measure natural 210mm A4 width/height
+  sheet.style.transform = 'none';
+  frame.style.width = '';
+  frame.style.height = '';
+  const sheetW = sheet.offsetWidth;
+  const sheetH = sheet.offsetHeight;
+  if (sheetW <= 0 || sheetH <= 0) return;
+
+  if (availW < sheetW - 2) {
+    const scale = Math.max(0.32, Math.min(1, availW / sheetW));
+    sheet.style.transform = `scale(${scale})`;
+    frame.style.width = `${Math.floor(sheetW * scale)}px`;
+    frame.style.height = `${Math.ceil(sheetH * scale)}px`;
+  } else {
+    sheet.style.transform = 'none';
+    frame.style.width = `${sheetW}px`;
+    frame.style.height = 'auto';
+  }
+}
+
+function fitVisibleA4Sheets() {
+  requestAnimationFrame(() => {
+    fitA4Frame($('live-a4-container'));
+    fitA4Frame($('full-a4-container'));
+  });
+}
+
+function mountScaledA4Sheet(container, sheet) {
+  if (!container) return;
+  const frame = document.createElement('div');
+  frame.className = 'a4-scale-frame';
+  frame.appendChild(sheet);
+  container.replaceChildren(frame);
+  requestAnimationFrame(() => fitA4Frame(container));
+}
+
 function switchTab(tab) {
   state.activeTab = tab;
   ['entry', 'reports', 'preview', 'medirx', 'settings'].forEach(t => {
@@ -255,10 +318,14 @@ function switchTab(tab) {
   document.querySelectorAll('.nav-btn').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.tab === tab);
   });
+  if (tab === 'entry') fitVisibleA4Sheets();
   if (tab === 'reports') renderReportsTab();
   if (tab === 'preview') renderFullPreview();
   if (tab === 'medirx') ensureMediRxLoaded(false);
   if (tab === 'settings') renderHeaderAndSettings();
+  if (window.innerWidth <= 768) {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
 }
 
 function renderToggleButtons() {
@@ -793,7 +860,10 @@ function renderEntryForm() {
       });
       tbl.appendChild(tr);
     });
-    container.appendChild(tbl);
+    const widalWrap = document.createElement('div');
+    widalWrap.className = 'widal-scroll-wrap';
+    widalWrap.appendChild(tbl);
+    container.appendChild(widalWrap);
   } else {
     const tests = q
       ? ALL_TESTS.filter(t => {
@@ -914,13 +984,13 @@ function renderEntrySummaryAndLiveA4() {
       : `${count} test${count === 1 ? '' : 's'} (${panels.length} panel${panels.length === 1 ? '' : 's'})${flags > 0 ? ` • ${flags} flagged` : ''}`;
 
   const live = $('live-a4-container');
-  live.replaceChildren(buildPatientA4Sheet(state.input, state.profile));
+  mountScaledA4Sheet(live, buildPatientA4Sheet(state.input, state.profile));
 }
 
 function renderFullPreview() {
   const builder = state.previewNodeBuilder || (() => buildPatientA4Sheet(state.input, state.profile));
   const full = $('full-a4-container');
-  full.replaceChildren(builder());
+  mountScaledA4Sheet(full, builder());
 }
 
 function printCurrentPreview(builderFn) {
@@ -1748,6 +1818,17 @@ $('btn-reset-rates').onclick = () => {
   showToast('Panel rates reset to defaults');
 };
 
+// Responsive mobile navigation & A4 auto-fit listeners
+let resizeFitTimer = null;
+function handleViewportResize() {
+  syncResponsiveNavLabels();
+  if (resizeFitTimer) clearTimeout(resizeFitTimer);
+  resizeFitTimer = setTimeout(() => fitVisibleA4Sheets(), 60);
+}
+window.addEventListener('resize', handleViewportResize, { passive: true });
+window.addEventListener('orientationchange', handleViewportResize, { passive: true });
+syncResponsiveNavLabels();
+
 // Boot auth state listener
 checkRedirectSignInError().then(err => { if (err) showAuthError(err); });
 subscribeAuth(user => {
@@ -1756,6 +1837,7 @@ subscribeAuth(user => {
     state.offlineMode = false;
     $('auth-screen').classList.add('hidden');
     $('app-shell').classList.remove('hidden');
+    syncResponsiveNavLabels();
     renderHeaderAndSettings();
     renderEntryForm();
     startCloudListeners(user);
