@@ -16,7 +16,8 @@ enum class TestPanelId(
     val reportHeading: String
 ) {
     CBC("CBC", "**  REPORT  OF  COMPLETE  BLOOD  COUNT  (CBC)"),
-    LFT("LFT (SGPT/SGOT)", "**  REPORT  OF  LIVER  FUNCTION  TEST  (LFT)"),
+    LFT("LFT", "**  REPORT  OF  LIVER  FUNCTION  TEST  (LFT)"),
+    SGPT_SGOT("SGPT / SGOT", "**  REPORT  OF  SGPT  /  SGOT  (LIVER  ENZYMES)"),
     KFT("KFT / RFT", "**  REPORT  OF  KIDNEY  FUNCTION  TEST  (KFT / RFT)"),
     SUGAR("Blood Sugar", "**  REPORT  OF  BLOOD  SUGAR  /  DIABETES  PROFILE"),
     LIPID("Lipid Profile", "**  REPORT  OF  LIPID  PROFILE"),
@@ -68,8 +69,8 @@ data class LabProfile(
     val wishLine: String = "We wish a good health : : BIJAY JANCH GHAR, Sultanganj (Bhagalpur)",
     val collectionNote: String = "Sample Collected Inside the Lab",
     val technicianLabel: String = "Lab Technician",
-    val centerDoctorName: String = "Dr. Mirgendra Kumar",
-    val centerDoctorQualification: String = "M.B.B.S. (Ranchi)",
+    val centerDoctorName: String = "",
+    val centerDoctorQualification: String = "",
     val rightDoctorName: String = "Dr. Mrigendra Kumar",
     val rightDoctorQualification: String = "MBBS (Ranchi)",
     val rightDoctorReg: String = "Reg.No - 21265",
@@ -565,6 +566,39 @@ object LabTestCatalog {
             min = 1.0,
             max = 2.2,
             autoHint = "Auto: Albumin / Globulin"
+        ),
+
+        // 3B. STANDALONE SGPT / SGOT (LIVER ENZYMES)
+        LabTestDefinition(
+            id = "sgpt_only",
+            panelId = TestPanelId.SGPT_SGOT,
+            groupHeading = "LIVER ENZYMES",
+            label = "SGPT (ALT)",
+            unit = "U/L",
+            normalRangeText = "0 - 45 U/L",
+            min = 0.0,
+            max = 45.0
+        ),
+        LabTestDefinition(
+            id = "sgot_only",
+            panelId = TestPanelId.SGPT_SGOT,
+            groupHeading = "LIVER ENZYMES",
+            label = "SGOT (AST)",
+            unit = "U/L",
+            normalRangeText = "0 - 40 U/L",
+            min = 0.0,
+            max = 40.0
+        ),
+        LabTestDefinition(
+            id = "sgot_sgpt_ratio_only",
+            panelId = TestPanelId.SGPT_SGOT,
+            groupHeading = "LIVER ENZYMES",
+            label = "SGOT / SGPT Ratio",
+            unit = "",
+            normalRangeText = "0.8 - 1.5",
+            min = 0.8,
+            max = 1.5,
+            autoHint = "Auto: SGOT / SGPT"
         ),
 
         // 4. KIDNEY FUNCTION TEST (KFT / RFT)
@@ -2127,12 +2161,19 @@ object CbcCalculator {
             }
         }
 
-        // LFT auto-calculations
+        // LFT & standalone SGPT/SGOT auto-calculations
         if (changedId == null || changedId == "sgot" || changedId == "sgpt") {
             val sgot = mutable["sgot"]?.toDoubleOrNull()
             val sgpt = mutable["sgpt"]?.toDoubleOrNull()
             if (sgot != null && sgpt != null && sgpt > 0.0) {
                 mutable["sgot_sgpt_ratio"] = String.format(Locale.US, "%.2f", sgot / sgpt)
+            }
+        }
+        if (changedId == null || changedId == "sgot_only" || changedId == "sgpt_only") {
+            val sgot = mutable["sgot_only"]?.toDoubleOrNull()
+            val sgpt = mutable["sgpt_only"]?.toDoubleOrNull()
+            if (sgot != null && sgpt != null && sgpt > 0.0) {
+                mutable["sgot_sgpt_ratio_only"] = String.format(Locale.US, "%.2f", sgot / sgpt)
             }
         }
         if (changedId == null || changedId == "bili_total" || changedId == "bili_direct") {
@@ -2275,6 +2316,11 @@ object CbcCalculator {
             "albumin" to "4.2",
             "globulin" to "2.90",
             "ag_ratio" to "1.45"
+        )
+        TestPanelId.SGPT_SGOT -> mapOf(
+            "sgpt_only" to "38",
+            "sgot_only" to "34",
+            "sgot_sgpt_ratio_only" to "0.89"
         )
         TestPanelId.KFT -> mapOf(
             "urea" to "28",

@@ -727,15 +727,6 @@ object CbcPdfGenerator {
         }
         canvas.drawText(profile.technicianLabel, 304f, 710f, techPaint)
 
-        val centerDocPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = COLOR_INK
-            textSize = 9.0f
-            typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
-            textAlign = Paint.Align.CENTER
-        }
-        canvas.drawText(profile.centerDoctorName, 265f, 731f, centerDocPaint)
-        canvas.drawText(profile.centerDoctorQualification, 265f, 741f, centerDocPaint)
-
         // Right: Doctor block + Technician
         val rightDocPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_BLUE_TEXT

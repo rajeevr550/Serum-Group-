@@ -2,7 +2,8 @@
 
 export const PANELS = [
   { id: 'CBC', shortTitle: 'CBC', reportHeading: '**  REPORT  OF  COMPLETE  BLOOD  COUNT  (CBC)' },
-  { id: 'LFT', shortTitle: 'LFT (SGPT/SGOT)', reportHeading: '**  REPORT  OF  LIVER  FUNCTION  TEST  (LFT)' },
+  { id: 'LFT', shortTitle: 'LFT', reportHeading: '**  REPORT  OF  LIVER  FUNCTION  TEST  (LFT)' },
+  { id: 'SGPT_SGOT', shortTitle: 'SGPT / SGOT', reportHeading: '**  REPORT  OF  SGPT  /  SGOT  (LIVER  ENZYMES)' },
   { id: 'KFT', shortTitle: 'KFT / RFT', reportHeading: '**  REPORT  OF  KIDNEY  FUNCTION  TEST  (KFT / RFT)' },
   { id: 'SUGAR', shortTitle: 'Blood Sugar', reportHeading: '**  REPORT  OF  BLOOD  SUGAR  /  DIABETES  PROFILE' },
   { id: 'LIPID', shortTitle: 'Lipid Profile', reportHeading: '**  REPORT  OF  LIPID  PROFILE' },
@@ -43,8 +44,8 @@ export const DEFAULT_LAB_PROFILE = {
   wishLine: 'We wish a good health : : BIJAY JANCH GHAR, Sultanganj (Bhagalpur)',
   collectionNote: 'Sample Collected Inside the Lab',
   technicianLabel: 'Lab Technician',
-  centerDoctorName: 'Dr. Mirgendra Kumar',
-  centerDoctorQualification: 'M.B.B.S. (Ranchi)',
+  centerDoctorName: '',
+  centerDoctorQualification: '',
   rightDoctorName: 'Dr. Mrigendra Kumar',
   rightDoctorQualification: 'MBBS (Ranchi)',
   rightDoctorReg: 'Reg.No - 21265',
@@ -107,6 +108,11 @@ export const ALL_TESTS = [
   { id: 'albumin', panelId: 'LFT', group: 'SERUM PROTEINS', label: 'Albumin', unit: 'g/dl', normal: '3.5 - 5.2 g/dl', min: 3.5, max: 5.2 },
   { id: 'globulin', panelId: 'LFT', group: 'SERUM PROTEINS', label: 'Globulin', unit: 'g/dl', normal: '2.0 - 3.5 g/dl', min: 2.0, max: 3.5, autoHint: 'Auto: Protein - Albumin' },
   { id: 'ag_ratio', panelId: 'LFT', group: 'SERUM PROTEINS', label: 'A / G Ratio', unit: '', normal: '1.0 - 2.2', min: 1.0, max: 2.2, autoHint: 'Auto: Albumin / Globulin' },
+
+  // Standalone SGPT / SGOT
+  { id: 'sgpt_only', panelId: 'SGPT_SGOT', group: 'LIVER ENZYMES', label: 'SGPT (ALT)', unit: 'U/L', normal: '0 - 45 U/L', min: 0, max: 45 },
+  { id: 'sgot_only', panelId: 'SGPT_SGOT', group: 'LIVER ENZYMES', label: 'SGOT (AST)', unit: 'U/L', normal: '0 - 40 U/L', min: 0, max: 40 },
+  { id: 'sgot_sgpt_ratio_only', panelId: 'SGPT_SGOT', group: 'LIVER ENZYMES', label: 'SGOT / SGPT Ratio', unit: '', normal: '0.8 - 1.5', min: 0.8, max: 1.5, autoHint: 'Auto: SGOT / SGPT' },
 
   // KFT / RFT
   { id: 'urea', panelId: 'KFT', group: 'RENAL PROFILE', label: 'Blood Urea', unit: 'mg/dl', normal: '15 - 45 mg/dl', min: 15, max: 45 },
@@ -391,6 +397,10 @@ export function applyAutoCalculations(values, changedId) {
     const sgot = num('sgot'), sgpt = num('sgpt');
     if (sgot != null && sgpt != null && sgpt > 0) next.sgot_sgpt_ratio = (sgot / sgpt).toFixed(2);
   }
+  if (changedId === 'sgot_only' || changedId === 'sgpt_only') {
+    const sgot = num('sgot_only'), sgpt = num('sgpt_only');
+    if (sgot != null && sgpt != null && sgpt > 0) next.sgot_sgpt_ratio_only = (sgot / sgpt).toFixed(2);
+  }
   if (changedId === 'bili_total' || changedId === 'bili_direct') {
     const t = num('bili_total'), d = num('bili_direct');
     if (t != null && d != null && t >= d) next.bili_indirect = (t - d).toFixed(2);
@@ -499,6 +509,13 @@ export function sampleForPanel(panelId) {
       patientName: 'BISHEMBER KUMAR', age: '32', sex: 'Male',
       referredBy: 'Dr. MANISH KUMAR', patientCode: '140/26/MU01',
       values: { sgpt: '38', sgot: '34', sgot_sgpt_ratio: '0.89', alp: '96', ggt: '28', bili_total: '0.9', bili_direct: '0.2', bili_indirect: '0.70', total_protein: '7.1', albumin: '4.2', globulin: '2.90', ag_ratio: '1.45' }
+    };
+  }
+  if (panelId === 'SGPT_SGOT') {
+    return {
+      patientName: 'BISHEMBER KUMAR', age: '32', sex: 'Male',
+      referredBy: 'Dr. MANISH KUMAR', patientCode: '140/26/MU01',
+      values: { sgpt_only: '38', sgot_only: '34', sgot_sgpt_ratio_only: '0.89' }
     };
   }
   if (panelId === 'WIDAL') {

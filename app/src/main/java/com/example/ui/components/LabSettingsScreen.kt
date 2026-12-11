@@ -308,10 +308,6 @@ fun LabSettingsScreen(
                 SettingsGroupCard(title = "Doctors & Signatures") {
                     SettingField("Sample Collection Note", draft.collectionNote) { draft = draft.copy(collectionNote = it) }
                     SettingField("Center Signature Label", draft.technicianLabel) { draft = draft.copy(technicianLabel = it) }
-                    SettingField("Center Doctor Name", draft.centerDoctorName) { draft = draft.copy(centerDoctorName = it) }
-                    SettingField("Center Doctor Qualification", draft.centerDoctorQualification) {
-                        draft = draft.copy(centerDoctorQualification = it)
-                    }
                     SettingField("Right Doctor Name", draft.rightDoctorName) { draft = draft.copy(rightDoctorName = it) }
                     SettingField("Right Doctor Qualification", draft.rightDoctorQualification) {
                         draft = draft.copy(rightDoctorQualification = it)

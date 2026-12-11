@@ -8,7 +8,7 @@ import {
   evaluateTest,
   widalCellsFor,
   widalOverallResult
-} from './catalog.js?v=20261211d';
+} from './catalog.js?v=20261211f';
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -46,8 +46,6 @@ function buildFooterAndSign(profile) {
 
   const c2 = el('div');
   c2.appendChild(el('div', '', profile.technicianLabel || '\u00A0'));
-  c2.appendChild(el('div', 'a4-val-bold', profile.centerDoctorName || '\u00A0'));
-  c2.appendChild(el('div', '', profile.centerDoctorQualification || '\u00A0'));
   signRow.appendChild(c2);
 
   const c3 = el('div');

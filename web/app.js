@@ -20,7 +20,7 @@ import {
   toggleWidalCell,
   widalCellsFor,
   widalOverallResult
-} from './catalog.js?v=20261211d';
+} from './catalog.js?v=20261211f';
 import {
   checkRedirectSignInError,
   deleteSyncedReport,
@@ -35,8 +35,8 @@ import {
   subscribeUserLabs,
   subscribeUserWorkspace,
   switchActiveLab
-} from './firebase-sync.js?v=20261211d';
-import { buildPatientA4Sheet, buildRegisterA4Sheet } from './render-a4.js?v=20261211d';
+} from './firebase-sync.js?v=20261211f';
+import { buildPatientA4Sheet, buildRegisterA4Sheet } from './render-a4.js?v=20261211f';
 
 const PROFILE_KEY = 'cbc_lab_web_profile_v1';
 const PENDING_LAB_CODE_KEY = 'cbc_pending_lab_join_code_v1';
@@ -273,7 +273,6 @@ function renderHeaderAndSettings() {
   $('set-subtitle').value = state.profile.centreSubtitle;
   $('set-address').value = state.profile.address;
   $('set-mobile').value = state.profile.mobile;
-  $('set-doc-center').value = state.profile.centerDoctorName;
   $('set-doc-right').value = state.profile.rightDoctorName;
   renderToggleButtons();
 }
@@ -970,7 +969,6 @@ $('btn-save-settings').onclick = () => {
   state.profile.centreSubtitle = $('set-subtitle').value.trim();
   state.profile.address = $('set-address').value.trim();
   state.profile.mobile = $('set-mobile').value.trim();
-  state.profile.centerDoctorName = $('set-doc-center').value.trim();
   state.profile.rightDoctorName = $('set-doc-right').value.trim();
   persistProfile();
   renderHeaderAndSettings();
