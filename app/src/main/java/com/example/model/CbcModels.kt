@@ -17,16 +17,26 @@ enum class TestPanelId(
 ) {
     CBC("CBC", "**  REPORT  OF  COMPLETE  BLOOD  COUNT  (CBC)"),
     LFT("LFT (SGPT/SGOT)", "**  REPORT  OF  LIVER  FUNCTION  TEST  (LFT)"),
-    SUGAR("Sugar", "**  REPORT  OF  BLOOD  SUGAR  /  DIABETES  PROFILE"),
-    KFT("KFT & Electrolytes", "**  REPORT  OF  KIDNEY  FUNCTION  TEST  (KFT / RFT)"),
-    LIPID("Lipid", "**  REPORT  OF  LIPID  PROFILE"),
-    THYROID("Thyroid & Hormones", "**  REPORT  OF  THYROID  &  HORMONE  PROFILE"),
-    FEVER_SEROLOGY("Fever & Serology", "**  REPORT  OF  SEROLOGICAL  EXAMINATION"),
+    KFT("KFT / RFT", "**  REPORT  OF  KIDNEY  FUNCTION  TEST  (KFT / RFT)"),
+    SUGAR("Blood Sugar", "**  REPORT  OF  BLOOD  SUGAR  /  DIABETES  PROFILE"),
+    LIPID("Lipid Profile", "**  REPORT  OF  LIPID  PROFILE"),
+    THYROID("Thyroid", "**  REPORT  OF  THYROID  FUNCTION  TEST  (TFT)"),
     WIDAL("Widal", "**  REPORT  ON  THE  WIDAL  TEST"),
-    VIT_CARDIAC("Vitamins & Cardiac", "**  REPORT  OF  VITAMINS,  IRON  &  CARDIAC  PROFILE"),
+    FEVER_SEROLOGY("Malaria / Dengue", "**  REPORT  OF  FEVER  &  INFECTIOUS  PROFILE"),
+    VIRAL_SEROLOGY("HIV / HBsAg / HCV", "**  REPORT  OF  VIRAL  MARKERS  &  SEROLOGY"),
+    ELECTROLYTES("Electrolytes", "**  REPORT  OF  SERUM  ELECTROLYTES  &  MINERALS"),
+    VIT_CARDIAC("Vitamins & Iron", "**  REPORT  OF  VITAMINS  &  IRON  PROFILE"),
+    CARDIAC("Cardiac & Pancreas", "**  REPORT  OF  CARDIAC  &  PANCREATIC  PROFILE"),
+    HORMONES("Hormones", "**  REPORT  OF  HORMONE  &  FERTILITY  PROFILE"),
+    ARTHRITIS("Arthritis / CRP", "**  REPORT  OF  ARTHRITIS  &  IMMUNOLOGY  PROFILE"),
     URINE("Urine R/E", "**  REPORT  OF  URINE  ROUTINE  &  MICROSCOPY"),
-    STOOL_SEMEN("Stool & Semen", "**  REPORT  OF  STOOL  &  SEMEN  EXAMINATION"),
-    HAEM_COAG("Coag & Blood Grp", "**  REPORT  OF  HAEMATOLOGY  &  COAGULATION")
+    PREGNANCY("Pregnancy / UPT", "**  REPORT  OF  PREGNANCY  &  ANC  EXAMINATION"),
+    STOOL_SEMEN("Stool R/E", "**  REPORT  OF  STOOL  ROUTINE  &  MICROSCOPY"),
+    SEMEN("Semen Analysis", "**  REPORT  OF  SEMEN  ANALYSIS"),
+    HAEM_COAG("Blood Grp & ESR", "**  REPORT  OF  HAEMATOLOGY  &  BLOOD  GROUP"),
+    COAGULATION("PT / INR & Coag", "**  REPORT  OF  COAGULATION  PROFILE"),
+    SPUTUM_CULTURE("Sputum / TB / Culture", "**  REPORT  OF  MICROBIOLOGY,  TB  &  CULTURE"),
+    TUMOR_MARKERS("Tumor Markers", "**  REPORT  OF  TUMOR  MARKERS  PROFILE")
 }
 
 enum class LabInputKind {
@@ -609,9 +619,10 @@ object LabTestCatalog {
             min = 60.0,
             max = 120.0
         ),
+        // 4B. SERUM ELECTROLYTES & MINERALS
         LabTestDefinition(
             id = "sodium",
-            panelId = TestPanelId.KFT,
+            panelId = TestPanelId.ELECTROLYTES,
             groupHeading = "SERUM ELECTROLYTES",
             label = "Serum Sodium (Na+)",
             unit = "mEq/L",
@@ -621,7 +632,7 @@ object LabTestCatalog {
         ),
         LabTestDefinition(
             id = "potassium",
-            panelId = TestPanelId.KFT,
+            panelId = TestPanelId.ELECTROLYTES,
             groupHeading = "SERUM ELECTROLYTES",
             label = "Serum Potassium (K+)",
             unit = "mEq/L",
@@ -631,7 +642,7 @@ object LabTestCatalog {
         ),
         LabTestDefinition(
             id = "chloride",
-            panelId = TestPanelId.KFT,
+            panelId = TestPanelId.ELECTROLYTES,
             groupHeading = "SERUM ELECTROLYTES",
             label = "Serum Chloride (Cl-)",
             unit = "mEq/L",
@@ -640,19 +651,39 @@ object LabTestCatalog {
             max = 107.0
         ),
         LabTestDefinition(
-            id = "calcium",
-            panelId = TestPanelId.KFT,
+            id = "bicarbonate",
+            panelId = TestPanelId.ELECTROLYTES,
             groupHeading = "SERUM ELECTROLYTES",
-            label = "Serum Calcium",
+            label = "Serum Bicarbonate (HCO3)",
+            unit = "mEq/L",
+            normalRangeText = "22 - 29 mEq/L",
+            min = 22.0,
+            max = 29.0
+        ),
+        LabTestDefinition(
+            id = "calcium",
+            panelId = TestPanelId.ELECTROLYTES,
+            groupHeading = "MINERALS",
+            label = "Serum Calcium (Total)",
             unit = "mg/dl",
             normalRangeText = "8.5 - 10.5 mg/dl",
             min = 8.5,
             max = 10.5
         ),
         LabTestDefinition(
+            id = "ionized_calcium",
+            panelId = TestPanelId.ELECTROLYTES,
+            groupHeading = "MINERALS",
+            label = "Ionized Calcium",
+            unit = "mg/dl",
+            normalRangeText = "4.5 - 5.3 mg/dl",
+            min = 4.5,
+            max = 5.3
+        ),
+        LabTestDefinition(
             id = "phosphorus",
-            panelId = TestPanelId.KFT,
-            groupHeading = "SERUM ELECTROLYTES",
+            panelId = TestPanelId.ELECTROLYTES,
+            groupHeading = "MINERALS",
             label = "Serum Phosphorus",
             unit = "mg/dl",
             normalRangeText = "2.5 - 4.5 mg/dl",
@@ -661,8 +692,8 @@ object LabTestCatalog {
         ),
         LabTestDefinition(
             id = "magnesium",
-            panelId = TestPanelId.KFT,
-            groupHeading = "SERUM ELECTROLYTES",
+            panelId = TestPanelId.ELECTROLYTES,
+            groupHeading = "MINERALS",
             label = "Serum Magnesium",
             unit = "mg/dl",
             normalRangeText = "1.7 - 2.4 mg/dl",
@@ -810,10 +841,11 @@ object LabTestCatalog {
             min = 0.0,
             max = 35.0
         ),
+        // 6B. HORMONES & FERTILITY PROFILE
         LabTestDefinition(
             id = "prolactin",
-            panelId = TestPanelId.THYROID,
-            groupHeading = "REPRODUCTIVE & PREGNANCY",
+            panelId = TestPanelId.HORMONES,
+            groupHeading = "REPRODUCTIVE HORMONES",
             label = "Serum Prolactin",
             unit = "ng/ml",
             normalRangeText = "4.0 - 25.0 ng/ml",
@@ -822,8 +854,8 @@ object LabTestCatalog {
         ),
         LabTestDefinition(
             id = "lh",
-            panelId = TestPanelId.THYROID,
-            groupHeading = "REPRODUCTIVE & PREGNANCY",
+            panelId = TestPanelId.HORMONES,
+            groupHeading = "REPRODUCTIVE HORMONES",
             label = "LH (Luteinizing Hormone)",
             unit = "mIU/ml",
             normalRangeText = "1.5 - 12.0 mIU/ml",
@@ -832,8 +864,8 @@ object LabTestCatalog {
         ),
         LabTestDefinition(
             id = "fsh",
-            panelId = TestPanelId.THYROID,
-            groupHeading = "REPRODUCTIVE & PREGNANCY",
+            panelId = TestPanelId.HORMONES,
+            groupHeading = "REPRODUCTIVE HORMONES",
             label = "FSH",
             unit = "mIU/ml",
             normalRangeText = "1.5 - 12.5 mIU/ml",
@@ -841,9 +873,29 @@ object LabTestCatalog {
             max = 12.5
         ),
         LabTestDefinition(
+            id = "estradiol",
+            panelId = TestPanelId.HORMONES,
+            groupHeading = "REPRODUCTIVE HORMONES",
+            label = "Estradiol (E2)",
+            unit = "pg/ml",
+            normalRangeText = "20 - 350 pg/ml",
+            min = 20.0,
+            max = 350.0
+        ),
+        LabTestDefinition(
+            id = "progesterone",
+            panelId = TestPanelId.HORMONES,
+            groupHeading = "REPRODUCTIVE HORMONES",
+            label = "Serum Progesterone",
+            unit = "ng/ml",
+            normalRangeText = "0.2 - 25.0 ng/ml",
+            min = 0.2,
+            max = 25.0
+        ),
+        LabTestDefinition(
             id = "testosterone",
-            panelId = TestPanelId.THYROID,
-            groupHeading = "REPRODUCTIVE & PREGNANCY",
+            panelId = TestPanelId.HORMONES,
+            groupHeading = "REPRODUCTIVE HORMONES",
             label = "Total Testosterone",
             unit = "ng/dl",
             normalRangeText = "250 - 850 ng/dl",
@@ -851,30 +903,63 @@ object LabTestCatalog {
             max = 850.0
         ),
         LabTestDefinition(
-            id = "beta_hcg",
-            panelId = TestPanelId.THYROID,
-            groupHeading = "REPRODUCTIVE & PREGNANCY",
-            label = "Serum Beta-hCG",
-            unit = "mIU/ml",
-            normalRangeText = "0.0 - 5.0 mIU/ml",
-            min = 0.0,
-            max = 5.0
+            id = "amh",
+            panelId = TestPanelId.HORMONES,
+            groupHeading = "FERTILITY & ADRENAL",
+            label = "AMH (Anti-Mullerian Hormone)",
+            unit = "ng/ml",
+            normalRangeText = "1.0 - 4.0 ng/ml",
+            min = 1.0,
+            max = 4.0
         ),
         LabTestDefinition(
+            id = "cortisol",
+            panelId = TestPanelId.HORMONES,
+            groupHeading = "FERTILITY & ADRENAL",
+            label = "Serum Cortisol (Morning)",
+            unit = "ug/dl",
+            normalRangeText = "5.0 - 25.0 ug/dl",
+            min = 5.0,
+            max = 25.0
+        ),
+
+        // 6C. PREGNANCY / UPT PANEL
+        LabTestDefinition(
             id = "upt",
-            panelId = TestPanelId.THYROID,
-            groupHeading = "REPRODUCTIVE & PREGNANCY",
+            panelId = TestPanelId.PREGNANCY,
+            groupHeading = "PREGNANCY SCREENING",
             label = "Urine Pregnancy Test (UPT)",
             normalRangeText = "NEGATIVE",
             inputKind = LabInputKind.QUALITATIVE,
             quickOptions = listOf("NEGATIVE", "POSITIVE", "Weakly Positive"),
             abnormalKeywords = listOf("positive")
         ),
+        LabTestDefinition(
+            id = "beta_hcg",
+            panelId = TestPanelId.PREGNANCY,
+            groupHeading = "PREGNANCY SCREENING",
+            label = "Serum Beta-hCG (Quantitative)",
+            unit = "mIU/ml",
+            normalRangeText = "0.0 - 5.0 mIU/ml",
+            min = 0.0,
+            max = 5.0
+        ),
+        LabTestDefinition(
+            id = "hcg_qualitative",
+            panelId = TestPanelId.PREGNANCY,
+            groupHeading = "PREGNANCY SCREENING",
+            label = "Serum hCG (Card Test)",
+            normalRangeText = "NEGATIVE",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = listOf("NEGATIVE", "POSITIVE"),
+            abnormalKeywords = listOf("positive")
+        ),
 
-        // 7. FEVER & SEROLOGY PANEL
+        // 7. MALARIA / DENGUE / FEVER PANEL
         LabTestDefinition(
             id = "malaria_mp",
             panelId = TestPanelId.FEVER_SEROLOGY,
+            groupHeading = "FEVER PANEL",
             label = "Malaria Antigen Test (Rapid)",
             normalRangeText = "NEGATIVE",
             inputKind = LabInputKind.QUALITATIVE,
@@ -882,8 +967,19 @@ object LabTestCatalog {
             abnormalKeywords = listOf("positive", "detected")
         ),
         LabTestDefinition(
+            id = "malaria_slide",
+            panelId = TestPanelId.FEVER_SEROLOGY,
+            groupHeading = "FEVER PANEL",
+            label = "Malaria Parasite (MP Slide)",
+            normalRangeText = "Not Seen",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = listOf("Not Seen", "P. Vivax Seen", "P. Falciparum Seen"),
+            abnormalKeywords = listOf("vivax", "falciparum", "seen", "positive")
+        ),
+        LabTestDefinition(
             id = "dengue_ns1",
             panelId = TestPanelId.FEVER_SEROLOGY,
+            groupHeading = "FEVER PANEL",
             label = "Dengue NS1 Antigen",
             normalRangeText = "NEGATIVE",
             inputKind = LabInputKind.QUALITATIVE,
@@ -893,6 +989,7 @@ object LabTestCatalog {
         LabTestDefinition(
             id = "dengue_igm_igg",
             panelId = TestPanelId.FEVER_SEROLOGY,
+            groupHeading = "FEVER PANEL",
             label = "Dengue IgG / IgM",
             normalRangeText = "NEGATIVE",
             inputKind = LabInputKind.QUALITATIVE,
@@ -902,6 +999,7 @@ object LabTestCatalog {
         LabTestDefinition(
             id = "typhidot",
             panelId = TestPanelId.FEVER_SEROLOGY,
+            groupHeading = "FEVER PANEL",
             label = "Typhidot (IgM / IgG)",
             normalRangeText = "NEGATIVE",
             inputKind = LabInputKind.QUALITATIVE,
@@ -909,17 +1007,9 @@ object LabTestCatalog {
             abnormalKeywords = listOf("positive")
         ),
         LabTestDefinition(
-            id = "malaria_slide",
-            panelId = TestPanelId.FEVER_SEROLOGY,
-            label = "Malaria Parasite (MP Slide)",
-            normalRangeText = "Not Seen",
-            inputKind = LabInputKind.QUALITATIVE,
-            quickOptions = listOf("Not Seen", "P. Vivax Seen", "P. Falciparum Seen"),
-            abnormalKeywords = listOf("vivax", "falciparum", "seen", "positive")
-        ),
-        LabTestDefinition(
             id = "chikungunya",
             panelId = TestPanelId.FEVER_SEROLOGY,
+            groupHeading = "FEVER PANEL",
             label = "Chikungunya IgM",
             normalRangeText = "NEGATIVE",
             inputKind = LabInputKind.QUALITATIVE,
@@ -929,7 +1019,18 @@ object LabTestCatalog {
         LabTestDefinition(
             id = "scrub_typhus",
             panelId = TestPanelId.FEVER_SEROLOGY,
+            groupHeading = "FEVER PANEL",
             label = "Scrub Typhus Antibody",
+            normalRangeText = "NEGATIVE",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = listOf("NEGATIVE", "POSITIVE"),
+            abnormalKeywords = listOf("positive", "reactive")
+        ),
+        LabTestDefinition(
+            id = "leptospira",
+            panelId = TestPanelId.FEVER_SEROLOGY,
+            groupHeading = "FEVER PANEL",
+            label = "Leptospira IgM",
             normalRangeText = "NEGATIVE",
             inputKind = LabInputKind.QUALITATIVE,
             quickOptions = listOf("NEGATIVE", "POSITIVE"),
@@ -982,59 +1083,11 @@ object LabTestCatalog {
             quickOptions = listOf("NEGATIVE", "1:20", "1:40", "1:80", "1:160", "1:320", "1:640"),
             abnormalKeywords = listOf("1:80", "1:160", "1:320", "1:640", "positive")
         ),
-        LabTestDefinition(
-            id = "crp",
-            panelId = TestPanelId.FEVER_SEROLOGY,
-            groupHeading = "INFLAMMATION & SEROLOGY",
-            label = "CRP (C-Reactive Protein)",
-            unit = "mg/L",
-            normalRangeText = "0.0 - 6.0 mg/L",
-            min = 0.0,
-            max = 6.0
-        ),
-        LabTestDefinition(
-            id = "ra_factor",
-            panelId = TestPanelId.FEVER_SEROLOGY,
-            groupHeading = "INFLAMMATION & SEROLOGY",
-            label = "RA Factor",
-            normalRangeText = "Negative (< 20)",
-            inputKind = LabInputKind.QUALITATIVE,
-            quickOptions = listOf("Negative", "Positive"),
-            abnormalKeywords = listOf("positive", "reactive")
-        ),
-        LabTestDefinition(
-            id = "aso_titre",
-            panelId = TestPanelId.FEVER_SEROLOGY,
-            groupHeading = "INFLAMMATION & SEROLOGY",
-            label = "ASO Titre",
-            unit = "IU/ml",
-            normalRangeText = "0 - 200 IU/ml",
-            min = 0.0,
-            max = 200.0
-        ),
-        LabTestDefinition(
-            id = "hbsag",
-            panelId = TestPanelId.FEVER_SEROLOGY,
-            groupHeading = "VIRAL MARKERS",
-            label = "HBsAg",
-            normalRangeText = "Non-Reactive",
-            inputKind = LabInputKind.QUALITATIVE,
-            quickOptions = listOf("Non-Reactive", "Reactive"),
-            abnormalKeywords = listOf("reactive", "positive")
-        ),
-        LabTestDefinition(
-            id = "hcv",
-            panelId = TestPanelId.FEVER_SEROLOGY,
-            groupHeading = "VIRAL MARKERS",
-            label = "Anti-HCV",
-            normalRangeText = "Non-Reactive",
-            inputKind = LabInputKind.QUALITATIVE,
-            quickOptions = listOf("Non-Reactive", "Reactive"),
-            abnormalKeywords = listOf("reactive", "positive")
-        ),
+
+        // 7C. VIRAL MARKERS & SEROLOGY (HIV / HBsAg / HCV / VDRL)
         LabTestDefinition(
             id = "hiv",
-            panelId = TestPanelId.FEVER_SEROLOGY,
+            panelId = TestPanelId.VIRAL_SEROLOGY,
             groupHeading = "VIRAL MARKERS",
             label = "HIV I & II",
             normalRangeText = "Non-Reactive",
@@ -1043,41 +1096,153 @@ object LabTestCatalog {
             abnormalKeywords = listOf("reactive", "positive")
         ),
         LabTestDefinition(
-            id = "vdrl",
-            panelId = TestPanelId.FEVER_SEROLOGY,
+            id = "hbsag",
+            panelId = TestPanelId.VIRAL_SEROLOGY,
             groupHeading = "VIRAL MARKERS",
-            label = "VDRL",
+            label = "HBsAg (Hepatitis B)",
             normalRangeText = "Non-Reactive",
             inputKind = LabInputKind.QUALITATIVE,
             quickOptions = listOf("Non-Reactive", "Reactive"),
             abnormalKeywords = listOf("reactive", "positive")
         ),
         LabTestDefinition(
-            id = "mantoux",
-            panelId = TestPanelId.FEVER_SEROLOGY,
-            groupHeading = "TB & INFECTIOUS SCREENING",
-            label = "Mantoux / Tuberculin Test",
-            normalRangeText = "Negative (<10 mm)",
+            id = "hcv",
+            panelId = TestPanelId.VIRAL_SEROLOGY,
+            groupHeading = "VIRAL MARKERS",
+            label = "Anti-HCV (Hepatitis C)",
+            normalRangeText = "Non-Reactive",
             inputKind = LabInputKind.QUALITATIVE,
-            quickOptions = listOf("Negative", "Positive (>10 mm)"),
-            abnormalKeywords = listOf("positive")
+            quickOptions = listOf("Non-Reactive", "Reactive"),
+            abnormalKeywords = listOf("reactive", "positive")
         ),
         LabTestDefinition(
-            id = "sputum_afb",
-            panelId = TestPanelId.FEVER_SEROLOGY,
-            groupHeading = "TB & INFECTIOUS SCREENING",
-            label = "Sputum for AFB",
-            normalRangeText = "Not Seen (Negative)",
+            id = "vdrl",
+            panelId = TestPanelId.VIRAL_SEROLOGY,
+            groupHeading = "VIRAL MARKERS",
+            label = "VDRL / Syphilis",
+            normalRangeText = "Non-Reactive",
             inputKind = LabInputKind.QUALITATIVE,
-            quickOptions = listOf("Not Seen (Negative)", "AFB Seen (Positive)"),
-            abnormalKeywords = listOf("positive", "afb seen")
+            quickOptions = listOf("Non-Reactive", "Reactive"),
+            abnormalKeywords = listOf("reactive", "positive")
+        ),
+        LabTestDefinition(
+            id = "hav_igm",
+            panelId = TestPanelId.VIRAL_SEROLOGY,
+            groupHeading = "HEPATITIS & TORCH",
+            label = "Hepatitis A (HAV IgM)",
+            normalRangeText = "Non-Reactive",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = listOf("Non-Reactive", "Reactive"),
+            abnormalKeywords = listOf("reactive", "positive")
+        ),
+        LabTestDefinition(
+            id = "hev_igm",
+            panelId = TestPanelId.VIRAL_SEROLOGY,
+            groupHeading = "HEPATITIS & TORCH",
+            label = "Hepatitis E (HEV IgM)",
+            normalRangeText = "Non-Reactive",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = listOf("Non-Reactive", "Reactive"),
+            abnormalKeywords = listOf("reactive", "positive")
+        ),
+        LabTestDefinition(
+            id = "torch_igm",
+            panelId = TestPanelId.VIRAL_SEROLOGY,
+            groupHeading = "HEPATITIS & TORCH",
+            label = "TORCH Panel (IgM)",
+            normalRangeText = "Negative",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = listOf("Negative", "Positive"),
+            abnormalKeywords = listOf("positive", "reactive")
         ),
 
-        // 7C. VITAMINS, IRON, CARDIAC & PANCREATIC PROFILE
+        // 7D. ARTHRITIS & IMMUNOLOGY (CRP / RA / ASO / ANA)
+        LabTestDefinition(
+            id = "crp",
+            panelId = TestPanelId.ARTHRITIS,
+            groupHeading = "INFLAMMATION & ARTHRITIS",
+            label = "CRP (C-Reactive Protein)",
+            unit = "mg/L",
+            normalRangeText = "0.0 - 6.0 mg/L",
+            min = 0.0,
+            max = 6.0
+        ),
+        LabTestDefinition(
+            id = "hs_crp",
+            panelId = TestPanelId.ARTHRITIS,
+            groupHeading = "INFLAMMATION & ARTHRITIS",
+            label = "hs-CRP (High Sensitivity)",
+            unit = "mg/L",
+            normalRangeText = "0.0 - 3.0 mg/L",
+            min = 0.0,
+            max = 3.0
+        ),
+        LabTestDefinition(
+            id = "ra_factor",
+            panelId = TestPanelId.ARTHRITIS,
+            groupHeading = "INFLAMMATION & ARTHRITIS",
+            label = "RA Factor",
+            normalRangeText = "Negative (< 20)",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = listOf("Negative", "Positive"),
+            abnormalKeywords = listOf("positive", "reactive")
+        ),
+        LabTestDefinition(
+            id = "anti_ccp",
+            panelId = TestPanelId.ARTHRITIS,
+            groupHeading = "INFLAMMATION & ARTHRITIS",
+            label = "Anti-CCP Antibody",
+            unit = "U/ml",
+            normalRangeText = "0 - 20 U/ml",
+            min = 0.0,
+            max = 20.0
+        ),
+        LabTestDefinition(
+            id = "aso_titre",
+            panelId = TestPanelId.ARTHRITIS,
+            groupHeading = "INFLAMMATION & ARTHRITIS",
+            label = "ASO Titre",
+            unit = "IU/ml",
+            normalRangeText = "0 - 200 IU/ml",
+            min = 0.0,
+            max = 200.0
+        ),
+        LabTestDefinition(
+            id = "ana",
+            panelId = TestPanelId.ARTHRITIS,
+            groupHeading = "AUTOIMMUNE & ALLERGY",
+            label = "ANA (Antinuclear Antibody)",
+            normalRangeText = "Negative",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = listOf("Negative", "Positive"),
+            abnormalKeywords = listOf("positive", "reactive")
+        ),
+        LabTestDefinition(
+            id = "ige_total",
+            panelId = TestPanelId.ARTHRITIS,
+            groupHeading = "AUTOIMMUNE & ALLERGY",
+            label = "Total IgE (Allergy)",
+            unit = "IU/ml",
+            normalRangeText = "0 - 150 IU/ml",
+            min = 0.0,
+            max = 150.0
+        ),
+        LabTestDefinition(
+            id = "pth",
+            panelId = TestPanelId.ARTHRITIS,
+            groupHeading = "AUTOIMMUNE & ALLERGY",
+            label = "Parathyroid Hormone (PTH)",
+            unit = "pg/ml",
+            normalRangeText = "15 - 65 pg/ml",
+            min = 15.0,
+            max = 65.0
+        ),
+
+        // 7E. VITAMINS & IRON PROFILE
         LabTestDefinition(
             id = "vit_d",
             panelId = TestPanelId.VIT_CARDIAC,
-            groupHeading = "VITAMINS & IRON PROFILE",
+            groupHeading = "VITAMINS",
             label = "Vitamin D (25-OH)",
             unit = "ng/ml",
             normalRangeText = "30 - 100 ng/ml",
@@ -1087,7 +1252,7 @@ object LabTestCatalog {
         LabTestDefinition(
             id = "vit_b12",
             panelId = TestPanelId.VIT_CARDIAC,
-            groupHeading = "VITAMINS & IRON PROFILE",
+            groupHeading = "VITAMINS",
             label = "Vitamin B12",
             unit = "pg/ml",
             normalRangeText = "200 - 900 pg/ml",
@@ -1097,7 +1262,7 @@ object LabTestCatalog {
         LabTestDefinition(
             id = "folate",
             panelId = TestPanelId.VIT_CARDIAC,
-            groupHeading = "VITAMINS & IRON PROFILE",
+            groupHeading = "VITAMINS",
             label = "Folic Acid (Folate)",
             unit = "ng/ml",
             normalRangeText = "3.0 - 17.0 ng/ml",
@@ -1107,7 +1272,7 @@ object LabTestCatalog {
         LabTestDefinition(
             id = "serum_iron",
             panelId = TestPanelId.VIT_CARDIAC,
-            groupHeading = "VITAMINS & IRON PROFILE",
+            groupHeading = "IRON STUDIES",
             label = "Serum Iron",
             unit = "ug/dl",
             normalRangeText = "50 - 170 ug/dl",
@@ -1117,7 +1282,7 @@ object LabTestCatalog {
         LabTestDefinition(
             id = "tibc",
             panelId = TestPanelId.VIT_CARDIAC,
-            groupHeading = "VITAMINS & IRON PROFILE",
+            groupHeading = "IRON STUDIES",
             label = "TIBC",
             unit = "ug/dl",
             normalRangeText = "250 - 450 ug/dl",
@@ -1127,7 +1292,7 @@ object LabTestCatalog {
         LabTestDefinition(
             id = "ferritin",
             panelId = TestPanelId.VIT_CARDIAC,
-            groupHeading = "VITAMINS & IRON PROFILE",
+            groupHeading = "IRON STUDIES",
             label = "Serum Ferritin",
             unit = "ng/ml",
             normalRangeText = "20 - 250 ng/ml",
@@ -1137,7 +1302,7 @@ object LabTestCatalog {
         LabTestDefinition(
             id = "transferrin_sat",
             panelId = TestPanelId.VIT_CARDIAC,
-            groupHeading = "VITAMINS & IRON PROFILE",
+            groupHeading = "IRON STUDIES",
             label = "Transferrin Saturation",
             unit = "%",
             normalRangeText = "20 - 50 %",
@@ -1145,10 +1310,92 @@ object LabTestCatalog {
             max = 50.0,
             autoHint = "Auto: Iron / TIBC × 100"
         ),
+
+        // 7F. CARDIAC & PANCREATIC PROFILE
+        LabTestDefinition(
+            id = "troponin_i",
+            panelId = TestPanelId.CARDIAC,
+            groupHeading = "CARDIAC MARKERS",
+            label = "Troponin-I (Rapid)",
+            normalRangeText = "NEGATIVE",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = listOf("NEGATIVE", "POSITIVE"),
+            abnormalKeywords = listOf("positive")
+        ),
+        LabTestDefinition(
+            id = "troponin_t",
+            panelId = TestPanelId.CARDIAC,
+            groupHeading = "CARDIAC MARKERS",
+            label = "Troponin-T (hs-cTnT)",
+            unit = "ng/L",
+            normalRangeText = "0 - 14 ng/L",
+            min = 0.0,
+            max = 14.0
+        ),
+        LabTestDefinition(
+            id = "cpk_mb",
+            panelId = TestPanelId.CARDIAC,
+            groupHeading = "CARDIAC MARKERS",
+            label = "CPK-MB",
+            unit = "U/L",
+            normalRangeText = "0 - 25 U/L",
+            min = 0.0,
+            max = 25.0
+        ),
+        LabTestDefinition(
+            id = "cpk_total",
+            panelId = TestPanelId.CARDIAC,
+            groupHeading = "CARDIAC MARKERS",
+            label = "CPK Total",
+            unit = "U/L",
+            normalRangeText = "24 - 195 U/L",
+            min = 24.0,
+            max = 195.0
+        ),
+        LabTestDefinition(
+            id = "ldh",
+            panelId = TestPanelId.CARDIAC,
+            groupHeading = "CARDIAC MARKERS",
+            label = "Serum LDH",
+            unit = "U/L",
+            normalRangeText = "135 - 225 U/L",
+            min = 135.0,
+            max = 225.0
+        ),
+        LabTestDefinition(
+            id = "nt_probnp",
+            panelId = TestPanelId.CARDIAC,
+            groupHeading = "CARDIAC MARKERS",
+            label = "NT-proBNP",
+            unit = "pg/ml",
+            normalRangeText = "0 - 125 pg/ml",
+            min = 0.0,
+            max = 125.0
+        ),
+        LabTestDefinition(
+            id = "homocysteine",
+            panelId = TestPanelId.CARDIAC,
+            groupHeading = "CARDIAC MARKERS",
+            label = "Serum Homocysteine",
+            unit = "umol/L",
+            normalRangeText = "5.0 - 15.0 umol/L",
+            min = 5.0,
+            max = 15.0
+        ),
+        LabTestDefinition(
+            id = "d_dimer",
+            panelId = TestPanelId.CARDIAC,
+            groupHeading = "CARDIAC MARKERS",
+            label = "D-Dimer",
+            unit = "ng/ml",
+            normalRangeText = "0 - 500 ng/ml",
+            min = 0.0,
+            max = 500.0
+        ),
         LabTestDefinition(
             id = "amylase",
-            panelId = TestPanelId.VIT_CARDIAC,
-            groupHeading = "CARDIAC & PANCREATIC ENZYMES",
+            panelId = TestPanelId.CARDIAC,
+            groupHeading = "PANCREATIC ENZYMES",
             label = "Serum Amylase",
             unit = "U/L",
             normalRangeText = "28 - 100 U/L",
@@ -1157,73 +1404,13 @@ object LabTestCatalog {
         ),
         LabTestDefinition(
             id = "lipase",
-            panelId = TestPanelId.VIT_CARDIAC,
-            groupHeading = "CARDIAC & PANCREATIC ENZYMES",
+            panelId = TestPanelId.CARDIAC,
+            groupHeading = "PANCREATIC ENZYMES",
             label = "Serum Lipase",
             unit = "U/L",
             normalRangeText = "0 - 60 U/L",
             min = 0.0,
             max = 60.0
-        ),
-        LabTestDefinition(
-            id = "cpk_total",
-            panelId = TestPanelId.VIT_CARDIAC,
-            groupHeading = "CARDIAC & PANCREATIC ENZYMES",
-            label = "CPK Total",
-            unit = "U/L",
-            normalRangeText = "24 - 195 U/L",
-            min = 24.0,
-            max = 195.0
-        ),
-        LabTestDefinition(
-            id = "cpk_mb",
-            panelId = TestPanelId.VIT_CARDIAC,
-            groupHeading = "CARDIAC & PANCREATIC ENZYMES",
-            label = "CPK-MB",
-            unit = "U/L",
-            normalRangeText = "0 - 25 U/L",
-            min = 0.0,
-            max = 25.0
-        ),
-        LabTestDefinition(
-            id = "ldh",
-            panelId = TestPanelId.VIT_CARDIAC,
-            groupHeading = "CARDIAC & PANCREATIC ENZYMES",
-            label = "Serum LDH",
-            unit = "U/L",
-            normalRangeText = "135 - 225 U/L",
-            min = 135.0,
-            max = 225.0
-        ),
-        LabTestDefinition(
-            id = "troponin_i",
-            panelId = TestPanelId.VIT_CARDIAC,
-            groupHeading = "CARDIAC & PANCREATIC ENZYMES",
-            label = "Troponin-I (Rapid)",
-            normalRangeText = "NEGATIVE",
-            inputKind = LabInputKind.QUALITATIVE,
-            quickOptions = listOf("NEGATIVE", "POSITIVE"),
-            abnormalKeywords = listOf("positive")
-        ),
-        LabTestDefinition(
-            id = "d_dimer",
-            panelId = TestPanelId.VIT_CARDIAC,
-            groupHeading = "CARDIAC & PANCREATIC ENZYMES",
-            label = "D-Dimer",
-            unit = "ng/ml",
-            normalRangeText = "0 - 500 ng/ml",
-            min = 0.0,
-            max = 500.0
-        ),
-        LabTestDefinition(
-            id = "psa_total",
-            panelId = TestPanelId.VIT_CARDIAC,
-            groupHeading = "CARDIAC & PANCREATIC ENZYMES",
-            label = "Total PSA",
-            unit = "ng/ml",
-            normalRangeText = "0.0 - 4.0 ng/ml",
-            min = 0.0,
-            max = 4.0
         ),
 
         // 8. URINE ROUTINE & MICROSCOPY (URINE R/E)
@@ -1385,8 +1572,18 @@ object LabTestCatalog {
             quickOptions = listOf("No Growth", "E. coli Grown", "Klebsiella Grown"),
             abnormalKeywords = listOf("grown", "positive")
         ),
+        LabTestDefinition(
+            id = "urine_microalbumin",
+            panelId = TestPanelId.URINE,
+            groupHeading = "CHEMICAL EXAMINATION",
+            label = "Urine Microalbumin",
+            unit = "mg/L",
+            normalRangeText = "0 - 30 mg/L",
+            min = 0.0,
+            max = 30.0
+        ),
 
-        // 8B. STOOL & SEMEN EXAMINATION
+        // 8B. STOOL ROUTINE & MICROSCOPY
         LabTestDefinition(
             id = "stool_colour",
             panelId = TestPanelId.STOOL_SEMEN,
@@ -1428,6 +1625,16 @@ object LabTestCatalog {
             abnormalKeywords = listOf("positive")
         ),
         LabTestDefinition(
+            id = "stool_reducing_sub",
+            panelId = TestPanelId.STOOL_SEMEN,
+            groupHeading = "STOOL ROUTINE & MICROSCOPY",
+            label = "Reducing Substances",
+            normalRangeText = "Negative",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = listOf("Negative", "Positive"),
+            abnormalKeywords = listOf("positive")
+        ),
+        LabTestDefinition(
             id = "stool_pus_cells",
             panelId = TestPanelId.STOOL_SEMEN,
             groupHeading = "STOOL ROUTINE & MICROSCOPY",
@@ -1457,9 +1664,11 @@ object LabTestCatalog {
             quickOptions = listOf("Not Seen", "E. histolytica Seen", "Giardia Seen"),
             abnormalKeywords = listOf("histolytica", "giardia", "positive")
         ),
+
+        // 8C. SEMEN ANALYSIS
         LabTestDefinition(
             id = "semen_volume",
-            panelId = TestPanelId.STOOL_SEMEN,
+            panelId = TestPanelId.SEMEN,
             groupHeading = "SEMEN ANALYSIS",
             label = "Semen Volume",
             unit = "ml",
@@ -1469,7 +1678,7 @@ object LabTestCatalog {
         ),
         LabTestDefinition(
             id = "semen_ph",
-            panelId = TestPanelId.STOOL_SEMEN,
+            panelId = TestPanelId.SEMEN,
             groupHeading = "SEMEN ANALYSIS",
             label = "Semen pH",
             unit = "",
@@ -1479,7 +1688,7 @@ object LabTestCatalog {
         ),
         LabTestDefinition(
             id = "semen_liquefaction",
-            panelId = TestPanelId.STOOL_SEMEN,
+            panelId = TestPanelId.SEMEN,
             groupHeading = "SEMEN ANALYSIS",
             label = "Liquefaction Time",
             unit = "min",
@@ -1489,7 +1698,7 @@ object LabTestCatalog {
         ),
         LabTestDefinition(
             id = "semen_count",
-            panelId = TestPanelId.STOOL_SEMEN,
+            panelId = TestPanelId.SEMEN,
             groupHeading = "SEMEN ANALYSIS",
             label = "Sperm Count",
             unit = "mill/ml",
@@ -1499,7 +1708,7 @@ object LabTestCatalog {
         ),
         LabTestDefinition(
             id = "semen_motility",
-            panelId = TestPanelId.STOOL_SEMEN,
+            panelId = TestPanelId.SEMEN,
             groupHeading = "SEMEN ANALYSIS",
             label = "Active Motility",
             unit = "%",
@@ -1508,8 +1717,18 @@ object LabTestCatalog {
             max = 100.0
         ),
         LabTestDefinition(
+            id = "semen_vitality",
+            panelId = TestPanelId.SEMEN,
+            groupHeading = "SEMEN ANALYSIS",
+            label = "Sperm Vitality",
+            unit = "%",
+            normalRangeText = "58 - 100 %",
+            min = 58.0,
+            max = 100.0
+        ),
+        LabTestDefinition(
             id = "semen_morphology",
-            panelId = TestPanelId.STOOL_SEMEN,
+            panelId = TestPanelId.SEMEN,
             groupHeading = "SEMEN ANALYSIS",
             label = "Normal Morphology",
             unit = "%",
@@ -1519,7 +1738,7 @@ object LabTestCatalog {
         ),
         LabTestDefinition(
             id = "semen_pus_cells",
-            panelId = TestPanelId.STOOL_SEMEN,
+            panelId = TestPanelId.SEMEN,
             groupHeading = "SEMEN ANALYSIS",
             label = "Semen Pus Cells",
             unit = "/hpf",
@@ -1528,21 +1747,11 @@ object LabTestCatalog {
             max = 5.0
         ),
 
-        // 9. HAEMATOLOGY & COAGULATION (ESR, Blood Group, BT, CT, PT/INR, aPTT, Coombs)
-        LabTestDefinition(
-            id = "esr",
-            panelId = TestPanelId.HAEM_COAG,
-            groupHeading = "HAEMATOLOGY EXTRA",
-            label = "ESR (Westergren)",
-            unit = "mm/1st hr",
-            normalRangeText = "0 - 20 mm/1st hr",
-            min = 0.0,
-            max = 20.0
-        ),
+        // 9. BLOOD GROUP & ESR / HAEMATOLOGY EXTRA
         LabTestDefinition(
             id = "blood_group",
             panelId = TestPanelId.HAEM_COAG,
-            groupHeading = "HAEMATOLOGY EXTRA",
+            groupHeading = "BLOOD GROUP & ESR",
             label = "Blood Group (ABO)",
             normalRangeText = "-",
             inputKind = LabInputKind.QUALITATIVE,
@@ -1551,16 +1760,36 @@ object LabTestCatalog {
         LabTestDefinition(
             id = "rh_factor",
             panelId = TestPanelId.HAEM_COAG,
-            groupHeading = "HAEMATOLOGY EXTRA",
+            groupHeading = "BLOOD GROUP & ESR",
             label = "Rh Factor",
             normalRangeText = "-",
             inputKind = LabInputKind.QUALITATIVE,
             quickOptions = listOf("Positive", "Negative")
         ),
         LabTestDefinition(
+            id = "esr",
+            panelId = TestPanelId.HAEM_COAG,
+            groupHeading = "BLOOD GROUP & ESR",
+            label = "ESR (Westergren)",
+            unit = "mm/1st hr",
+            normalRangeText = "0 - 20 mm/1st hr",
+            min = 0.0,
+            max = 20.0
+        ),
+        LabTestDefinition(
+            id = "g6pd",
+            panelId = TestPanelId.HAEM_COAG,
+            groupHeading = "SPECIAL HAEMATOLOGY",
+            label = "G6PD Screening",
+            normalRangeText = "Normal",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = listOf("Normal", "Deficient"),
+            abnormalKeywords = listOf("deficient", "abnormal")
+        ),
+        LabTestDefinition(
             id = "sickling_test",
             panelId = TestPanelId.HAEM_COAG,
-            groupHeading = "HAEMATOLOGY EXTRA",
+            groupHeading = "SPECIAL HAEMATOLOGY",
             label = "Sickling Test",
             normalRangeText = "Negative",
             inputKind = LabInputKind.QUALITATIVE,
@@ -1570,7 +1799,7 @@ object LabTestCatalog {
         LabTestDefinition(
             id = "coombs_direct",
             panelId = TestPanelId.HAEM_COAG,
-            groupHeading = "HAEMATOLOGY EXTRA",
+            groupHeading = "SPECIAL HAEMATOLOGY",
             label = "Direct Coombs Test (DCT)",
             normalRangeText = "Negative",
             inputKind = LabInputKind.QUALITATIVE,
@@ -1580,16 +1809,18 @@ object LabTestCatalog {
         LabTestDefinition(
             id = "coombs_indirect",
             panelId = TestPanelId.HAEM_COAG,
-            groupHeading = "HAEMATOLOGY EXTRA",
+            groupHeading = "SPECIAL HAEMATOLOGY",
             label = "Indirect Coombs Test (ICT)",
             normalRangeText = "Negative",
             inputKind = LabInputKind.QUALITATIVE,
             quickOptions = listOf("Negative", "Positive"),
             abnormalKeywords = listOf("positive")
         ),
+
+        // 10. COAGULATION PROFILE (PT / INR / BT / CT / aPTT)
         LabTestDefinition(
             id = "bleeding_time",
-            panelId = TestPanelId.HAEM_COAG,
+            panelId = TestPanelId.COAGULATION,
             groupHeading = "COAGULATION PROFILE",
             label = "Bleeding Time (BT)",
             unit = "min",
@@ -1599,7 +1830,7 @@ object LabTestCatalog {
         ),
         LabTestDefinition(
             id = "clotting_time",
-            panelId = TestPanelId.HAEM_COAG,
+            panelId = TestPanelId.COAGULATION,
             groupHeading = "COAGULATION PROFILE",
             label = "Clotting Time (CT)",
             unit = "min",
@@ -1609,7 +1840,7 @@ object LabTestCatalog {
         ),
         LabTestDefinition(
             id = "pt_sec",
-            panelId = TestPanelId.HAEM_COAG,
+            panelId = TestPanelId.COAGULATION,
             groupHeading = "COAGULATION PROFILE",
             label = "Prothrombin Time (PT)",
             unit = "sec",
@@ -1619,7 +1850,7 @@ object LabTestCatalog {
         ),
         LabTestDefinition(
             id = "inr",
-            panelId = TestPanelId.HAEM_COAG,
+            panelId = TestPanelId.COAGULATION,
             groupHeading = "COAGULATION PROFILE",
             label = "INR",
             unit = "",
@@ -1629,13 +1860,157 @@ object LabTestCatalog {
         ),
         LabTestDefinition(
             id = "aptt",
-            panelId = TestPanelId.HAEM_COAG,
+            panelId = TestPanelId.COAGULATION,
             groupHeading = "COAGULATION PROFILE",
             label = "aPTT",
             unit = "sec",
             normalRangeText = "25 - 36 sec",
             min = 25.0,
             max = 36.0
+        ),
+        LabTestDefinition(
+            id = "fibrinogen",
+            panelId = TestPanelId.COAGULATION,
+            groupHeading = "COAGULATION PROFILE",
+            label = "Serum Fibrinogen",
+            unit = "mg/dl",
+            normalRangeText = "200 - 400 mg/dl",
+            min = 200.0,
+            max = 400.0
+        ),
+
+        // 11. SPUTUM / TB / CULTURE & MICROBIOLOGY
+        LabTestDefinition(
+            id = "sputum_afb",
+            panelId = TestPanelId.SPUTUM_CULTURE,
+            groupHeading = "TB SCREENING",
+            label = "Sputum for AFB (ZN Stain)",
+            normalRangeText = "Not Seen (Negative)",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = listOf("Not Seen (Negative)", "AFB Seen (Positive)"),
+            abnormalKeywords = listOf("positive", "afb seen")
+        ),
+        LabTestDefinition(
+            id = "mantoux",
+            panelId = TestPanelId.SPUTUM_CULTURE,
+            groupHeading = "TB SCREENING",
+            label = "Mantoux / Tuberculin Test",
+            normalRangeText = "Negative (<10 mm)",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = listOf("Negative", "Positive (>10 mm)"),
+            abnormalKeywords = listOf("positive")
+        ),
+        LabTestDefinition(
+            id = "tb_gold",
+            panelId = TestPanelId.SPUTUM_CULTURE,
+            groupHeading = "TB SCREENING",
+            label = "TB Gold / GeneXpert (CBNAAT)",
+            normalRangeText = "Not Detected",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = listOf("Not Detected", "MTB Detected"),
+            abnormalKeywords = listOf("detected", "positive")
+        ),
+        LabTestDefinition(
+            id = "gram_stain",
+            panelId = TestPanelId.SPUTUM_CULTURE,
+            groupHeading = "CULTURE & STAINING",
+            label = "Gram Stain",
+            normalRangeText = "No Organism Seen",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = listOf("No Organism Seen", "Gram +ve Cocci Seen", "Gram -ve Bacilli Seen"),
+            abnormalKeywords = listOf("cocci", "bacilli", "positive")
+        ),
+        LabTestDefinition(
+            id = "pus_culture",
+            panelId = TestPanelId.SPUTUM_CULTURE,
+            groupHeading = "CULTURE & STAINING",
+            label = "Pus / Swab Culture & Sensitivity",
+            normalRangeText = "No Growth",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = listOf("No Growth", "Staph. aureus Grown", "Pseudomonas Grown"),
+            abnormalKeywords = listOf("grown", "positive")
+        ),
+        LabTestDefinition(
+            id = "blood_culture",
+            panelId = TestPanelId.SPUTUM_CULTURE,
+            groupHeading = "CULTURE & STAINING",
+            label = "Blood Culture & Sensitivity",
+            normalRangeText = "No Growth after 48 hrs",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = listOf("No Growth after 48 hrs", "Growth Seen"),
+            abnormalKeywords = listOf("growth seen", "positive")
+        ),
+        LabTestDefinition(
+            id = "throat_swab",
+            panelId = TestPanelId.SPUTUM_CULTURE,
+            groupHeading = "CULTURE & STAINING",
+            label = "Throat Swab Culture",
+            normalRangeText = "Normal Flora",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = listOf("Normal Flora", "Streptococcus Grown"),
+            abnormalKeywords = listOf("grown", "positive")
+        ),
+
+        // 12. TUMOR MARKERS
+        LabTestDefinition(
+            id = "psa_total",
+            panelId = TestPanelId.TUMOR_MARKERS,
+            groupHeading = "TUMOR MARKERS",
+            label = "Total PSA",
+            unit = "ng/ml",
+            normalRangeText = "0.0 - 4.0 ng/ml",
+            min = 0.0,
+            max = 4.0
+        ),
+        LabTestDefinition(
+            id = "free_psa",
+            panelId = TestPanelId.TUMOR_MARKERS,
+            groupHeading = "TUMOR MARKERS",
+            label = "Free PSA",
+            unit = "ng/ml",
+            normalRangeText = "0.0 - 1.0 ng/ml",
+            min = 0.0,
+            max = 1.0
+        ),
+        LabTestDefinition(
+            id = "ca_125",
+            panelId = TestPanelId.TUMOR_MARKERS,
+            groupHeading = "TUMOR MARKERS",
+            label = "CA-125 (Ovarian Marker)",
+            unit = "U/ml",
+            normalRangeText = "0 - 35 U/ml",
+            min = 0.0,
+            max = 35.0
+        ),
+        LabTestDefinition(
+            id = "cea",
+            panelId = TestPanelId.TUMOR_MARKERS,
+            groupHeading = "TUMOR MARKERS",
+            label = "CEA (Carcinoembryonic Ag)",
+            unit = "ng/ml",
+            normalRangeText = "0.0 - 5.0 ng/ml",
+            min = 0.0,
+            max = 5.0
+        ),
+        LabTestDefinition(
+            id = "afp",
+            panelId = TestPanelId.TUMOR_MARKERS,
+            groupHeading = "TUMOR MARKERS",
+            label = "AFP (Alpha-Fetoprotein)",
+            unit = "ng/ml",
+            normalRangeText = "0.0 - 10.0 ng/ml",
+            min = 0.0,
+            max = 10.0
+        ),
+        LabTestDefinition(
+            id = "ca_19_9",
+            panelId = TestPanelId.TUMOR_MARKERS,
+            groupHeading = "TUMOR MARKERS",
+            label = "CA 19-9",
+            unit = "U/ml",
+            normalRangeText = "0 - 37 U/ml",
+            min = 0.0,
+            max = 37.0
         )
     )
 
@@ -1905,9 +2280,13 @@ object CbcCalculator {
             "urea" to "28",
             "bun" to "13.1",
             "creatinine" to "0.9",
-            "uric_acid" to "5.4",
+            "uric_acid" to "5.4"
+        )
+        TestPanelId.ELECTROLYTES -> mapOf(
             "sodium" to "139",
-            "potassium" to "4.2"
+            "potassium" to "4.2",
+            "chloride" to "102",
+            "calcium" to "9.4"
         )
         TestPanelId.LIPID -> mapOf(
             "chol_total" to "182",
@@ -1922,8 +2301,29 @@ object CbcCalculator {
             "t4" to "8.2",
             "tsh" to "2.45"
         )
+        TestPanelId.HORMONES -> mapOf(
+            "prolactin" to "12.4",
+            "lh" to "5.8",
+            "fsh" to "6.2"
+        )
+        TestPanelId.PREGNANCY -> mapOf(
+            "upt" to "POSITIVE",
+            "beta_hcg" to "1250"
+        )
         TestPanelId.FEVER_SEROLOGY -> mapOf(
-            "malaria_mp" to "NEGATIVE"
+            "malaria_mp" to "NEGATIVE",
+            "dengue_ns1" to "NEGATIVE"
+        )
+        TestPanelId.VIRAL_SEROLOGY -> mapOf(
+            "hiv" to "Non-Reactive",
+            "hbsag" to "Non-Reactive",
+            "hcv" to "Non-Reactive",
+            "vdrl" to "Non-Reactive"
+        )
+        TestPanelId.ARTHRITIS -> mapOf(
+            "crp" to "3.2",
+            "ra_factor" to "Negative",
+            "aso_titre" to "110"
         )
         TestPanelId.WIDAL -> mapOf(
             "widal_result" to "POSITIVE",
@@ -1937,7 +2337,11 @@ object CbcCalculator {
             "vit_b12" to "420",
             "serum_iron" to "98",
             "tibc" to "320",
-            "transferrin_sat" to "30.6",
+            "transferrin_sat" to "30.6"
+        )
+        TestPanelId.CARDIAC -> mapOf(
+            "troponin_i" to "NEGATIVE",
+            "cpk_mb" to "16",
             "amylase" to "64",
             "lipase" to "32"
         )
@@ -1948,6 +2352,13 @@ object CbcCalculator {
             "stool_occult_blood" to "Negative",
             "stool_pus_cells" to "1",
             "stool_ova_cyst" to "Not Seen"
+        )
+        TestPanelId.SEMEN -> mapOf(
+            "semen_volume" to "2.5",
+            "semen_ph" to "7.5",
+            "semen_liquefaction" to "20",
+            "semen_count" to "48",
+            "semen_motility" to "62"
         )
         TestPanelId.URINE -> mapOf(
             "urine_colour" to "Pale Yellow",
@@ -1961,11 +2372,24 @@ object CbcCalculator {
             "urine_epi_cells" to "2"
         )
         TestPanelId.HAEM_COAG -> mapOf(
-            "esr" to "14",
             "blood_group" to "O",
             "rh_factor" to "Positive",
+            "esr" to "14"
+        )
+        TestPanelId.COAGULATION -> mapOf(
             "bleeding_time" to "2.5",
-            "clotting_time" to "5.5"
+            "clotting_time" to "5.5",
+            "pt_sec" to "12.8",
+            "inr" to "1.02",
+            "aptt" to "29.5"
+        )
+        TestPanelId.SPUTUM_CULTURE -> mapOf(
+            "sputum_afb" to "Not Seen (Negative)",
+            "mantoux" to "Negative"
+        )
+        TestPanelId.TUMOR_MARKERS -> mapOf(
+            "psa_total" to "1.8",
+            "cea" to "2.1"
         )
     }
 

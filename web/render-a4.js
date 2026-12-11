@@ -8,7 +8,7 @@ import {
   evaluateTest,
   widalCellsFor,
   widalOverallResult
-} from './catalog.js';
+} from './catalog.js?v=20261211c';
 
 function el(tag, className, text) {
   const node = document.createElement(tag);

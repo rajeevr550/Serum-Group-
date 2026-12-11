@@ -20,7 +20,7 @@ import {
   toggleWidalCell,
   widalCellsFor,
   widalOverallResult
-} from './catalog.js';
+} from './catalog.js?v=20261211c';
 import {
   checkRedirectSignInError,
   deleteSyncedReport,
@@ -35,8 +35,8 @@ import {
   subscribeUserLabs,
   subscribeUserWorkspace,
   switchActiveLab
-} from './firebase-sync.js';
-import { buildPatientA4Sheet, buildRegisterA4Sheet } from './render-a4.js';
+} from './firebase-sync.js?v=20261211c';
+import { buildPatientA4Sheet, buildRegisterA4Sheet } from './render-a4.js?v=20261211c';
 
 const PROFILE_KEY = 'cbc_lab_web_profile_v1';
 const PENDING_LAB_CODE_KEY = 'cbc_pending_lab_join_code_v1';

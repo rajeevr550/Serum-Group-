@@ -176,7 +176,10 @@ object CbcPdfGenerator {
                 items += ReportLineItem.PanelSpacer(14f)
             }
             items += ReportLineItem.PanelBanner(panelId.reportHeading)
-            val showUnitsAndRange = panelId != TestPanelId.FEVER_SEROLOGY && panelId != TestPanelId.WIDAL
+            val showUnitsAndRange = panelId != TestPanelId.FEVER_SEROLOGY &&
+                panelId != TestPanelId.VIRAL_SEROLOGY &&
+                panelId != TestPanelId.SPUTUM_CULTURE &&
+                panelId != TestPanelId.WIDAL
             items += ReportLineItem.TableColumnsHeader(showUnitsAndRange = showUnitsAndRange)
 
             if (panelId == TestPanelId.WIDAL) {

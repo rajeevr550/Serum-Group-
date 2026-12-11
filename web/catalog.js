@@ -3,16 +3,26 @@
 export const PANELS = [
   { id: 'CBC', shortTitle: 'CBC', reportHeading: '**  REPORT  OF  COMPLETE  BLOOD  COUNT  (CBC)' },
   { id: 'LFT', shortTitle: 'LFT (SGPT/SGOT)', reportHeading: '**  REPORT  OF  LIVER  FUNCTION  TEST  (LFT)' },
-  { id: 'SUGAR', shortTitle: 'Sugar', reportHeading: '**  REPORT  OF  BLOOD  SUGAR  /  DIABETES  PROFILE' },
-  { id: 'KFT', shortTitle: 'KFT & Electrolytes', reportHeading: '**  REPORT  OF  KIDNEY  FUNCTION  TEST  (KFT / RFT)' },
-  { id: 'LIPID', shortTitle: 'Lipid', reportHeading: '**  REPORT  OF  LIPID  PROFILE' },
-  { id: 'THYROID', shortTitle: 'Thyroid & Hormones', reportHeading: '**  REPORT  OF  THYROID  &  HORMONE  PROFILE' },
-  { id: 'FEVER_SEROLOGY', shortTitle: 'Fever & Serology', reportHeading: '**  REPORT  OF  SEROLOGICAL  EXAMINATION' },
+  { id: 'KFT', shortTitle: 'KFT / RFT', reportHeading: '**  REPORT  OF  KIDNEY  FUNCTION  TEST  (KFT / RFT)' },
+  { id: 'SUGAR', shortTitle: 'Blood Sugar', reportHeading: '**  REPORT  OF  BLOOD  SUGAR  /  DIABETES  PROFILE' },
+  { id: 'LIPID', shortTitle: 'Lipid Profile', reportHeading: '**  REPORT  OF  LIPID  PROFILE' },
+  { id: 'THYROID', shortTitle: 'Thyroid', reportHeading: '**  REPORT  OF  THYROID  FUNCTION  TEST  (TFT)' },
   { id: 'WIDAL', shortTitle: 'Widal', reportHeading: '**  REPORT  ON  THE  WIDAL  TEST' },
-  { id: 'VIT_CARDIAC', shortTitle: 'Vitamins & Cardiac', reportHeading: '**  REPORT  OF  VITAMINS,  IRON  &  CARDIAC  PROFILE' },
+  { id: 'FEVER_SEROLOGY', shortTitle: 'Malaria / Dengue', reportHeading: '**  REPORT  OF  FEVER  &  INFECTIOUS  PROFILE' },
+  { id: 'VIRAL_SEROLOGY', shortTitle: 'HIV / HBsAg / HCV', reportHeading: '**  REPORT  OF  VIRAL  MARKERS  &  SEROLOGY' },
+  { id: 'ELECTROLYTES', shortTitle: 'Electrolytes', reportHeading: '**  REPORT  OF  SERUM  ELECTROLYTES  &  MINERALS' },
+  { id: 'VIT_CARDIAC', shortTitle: 'Vitamins & Iron', reportHeading: '**  REPORT  OF  VITAMINS  &  IRON  PROFILE' },
+  { id: 'CARDIAC', shortTitle: 'Cardiac & Pancreas', reportHeading: '**  REPORT  OF  CARDIAC  &  PANCREATIC  PROFILE' },
+  { id: 'HORMONES', shortTitle: 'Hormones', reportHeading: '**  REPORT  OF  HORMONE  &  FERTILITY  PROFILE' },
+  { id: 'ARTHRITIS', shortTitle: 'Arthritis / CRP', reportHeading: '**  REPORT  OF  ARTHRITIS  &  IMMUNOLOGY  PROFILE' },
   { id: 'URINE', shortTitle: 'Urine R/E', reportHeading: '**  REPORT  OF  URINE  ROUTINE  &  MICROSCOPY' },
-  { id: 'STOOL_SEMEN', shortTitle: 'Stool & Semen', reportHeading: '**  REPORT  OF  STOOL  &  SEMEN  EXAMINATION' },
-  { id: 'HAEM_COAG', shortTitle: 'Coag & Blood Grp', reportHeading: '**  REPORT  OF  HAEMATOLOGY  &  COAGULATION' }
+  { id: 'PREGNANCY', shortTitle: 'Pregnancy / UPT', reportHeading: '**  REPORT  OF  PREGNANCY  &  ANC  EXAMINATION' },
+  { id: 'STOOL_SEMEN', shortTitle: 'Stool R/E', reportHeading: '**  REPORT  OF  STOOL  ROUTINE  &  MICROSCOPY' },
+  { id: 'SEMEN', shortTitle: 'Semen Analysis', reportHeading: '**  REPORT  OF  SEMEN  ANALYSIS' },
+  { id: 'HAEM_COAG', shortTitle: 'Blood Grp & ESR', reportHeading: '**  REPORT  OF  HAEMATOLOGY  &  BLOOD  GROUP' },
+  { id: 'COAGULATION', shortTitle: 'PT / INR & Coag', reportHeading: '**  REPORT  OF  COAGULATION  PROFILE' },
+  { id: 'SPUTUM_CULTURE', shortTitle: 'Sputum / TB / Culture', reportHeading: '**  REPORT  OF  MICROBIOLOGY,  TB  &  CULTURE' },
+  { id: 'TUMOR_MARKERS', shortTitle: 'Tumor Markers', reportHeading: '**  REPORT  OF  TUMOR  MARKERS  PROFILE' }
 ];
 
 export const WIDAL_DILUTIONS = ['1:20', '1:40', '1:80', '1:160', '1:320', '1:640'];
@@ -98,18 +108,22 @@ export const ALL_TESTS = [
   { id: 'globulin', panelId: 'LFT', group: 'SERUM PROTEINS', label: 'Globulin', unit: 'g/dl', normal: '2.0 - 3.5 g/dl', min: 2.0, max: 3.5, autoHint: 'Auto: Protein - Albumin' },
   { id: 'ag_ratio', panelId: 'LFT', group: 'SERUM PROTEINS', label: 'A / G Ratio', unit: '', normal: '1.0 - 2.2', min: 1.0, max: 2.2, autoHint: 'Auto: Albumin / Globulin' },
 
-  // KFT & Electrolytes
+  // KFT / RFT
   { id: 'urea', panelId: 'KFT', group: 'RENAL PROFILE', label: 'Blood Urea', unit: 'mg/dl', normal: '15 - 45 mg/dl', min: 15, max: 45 },
   { id: 'bun', panelId: 'KFT', group: 'RENAL PROFILE', label: 'Blood Urea Nitrogen (BUN)', unit: 'mg/dl', normal: '7 - 20 mg/dl', min: 7, max: 20, autoHint: 'Auto: Urea / 2.14' },
   { id: 'creatinine', panelId: 'KFT', group: 'RENAL PROFILE', label: 'Serum Creatinine', unit: 'mg/dl', normal: '0.6 - 1.3 mg/dl', min: 0.6, max: 1.3 },
   { id: 'uric_acid', panelId: 'KFT', group: 'RENAL PROFILE', label: 'Serum Uric Acid', unit: 'mg/dl', normal: '3.5 - 7.2 mg/dl', min: 3.5, max: 7.2 },
   { id: 'egfr', panelId: 'KFT', group: 'RENAL PROFILE', label: 'eGFR (Kidney Filtration)', unit: 'mL/min', normal: '60 - 120 mL/min', min: 60, max: 120 },
-  { id: 'sodium', panelId: 'KFT', group: 'SERUM ELECTROLYTES', label: 'Serum Sodium (Na+)', unit: 'mEq/L', normal: '135 - 145 mEq/L', min: 135, max: 145 },
-  { id: 'potassium', panelId: 'KFT', group: 'SERUM ELECTROLYTES', label: 'Serum Potassium (K+)', unit: 'mEq/L', normal: '3.5 - 5.1 mEq/L', min: 3.5, max: 5.1 },
-  { id: 'chloride', panelId: 'KFT', group: 'SERUM ELECTROLYTES', label: 'Serum Chloride (Cl-)', unit: 'mEq/L', normal: '98 - 107 mEq/L', min: 98, max: 107 },
-  { id: 'calcium', panelId: 'KFT', group: 'SERUM ELECTROLYTES', label: 'Serum Calcium', unit: 'mg/dl', normal: '8.5 - 10.5 mg/dl', min: 8.5, max: 10.5 },
-  { id: 'phosphorus', panelId: 'KFT', group: 'SERUM ELECTROLYTES', label: 'Serum Phosphorus', unit: 'mg/dl', normal: '2.5 - 4.5 mg/dl', min: 2.5, max: 4.5 },
-  { id: 'magnesium', panelId: 'KFT', group: 'SERUM ELECTROLYTES', label: 'Serum Magnesium', unit: 'mg/dl', normal: '1.7 - 2.4 mg/dl', min: 1.7, max: 2.4 },
+
+  // Electrolytes & Minerals
+  { id: 'sodium', panelId: 'ELECTROLYTES', group: 'SERUM ELECTROLYTES', label: 'Serum Sodium (Na+)', unit: 'mEq/L', normal: '135 - 145 mEq/L', min: 135, max: 145 },
+  { id: 'potassium', panelId: 'ELECTROLYTES', group: 'SERUM ELECTROLYTES', label: 'Serum Potassium (K+)', unit: 'mEq/L', normal: '3.5 - 5.1 mEq/L', min: 3.5, max: 5.1 },
+  { id: 'chloride', panelId: 'ELECTROLYTES', group: 'SERUM ELECTROLYTES', label: 'Serum Chloride (Cl-)', unit: 'mEq/L', normal: '98 - 107 mEq/L', min: 98, max: 107 },
+  { id: 'bicarbonate', panelId: 'ELECTROLYTES', group: 'SERUM ELECTROLYTES', label: 'Serum Bicarbonate (HCO3)', unit: 'mEq/L', normal: '22 - 29 mEq/L', min: 22, max: 29 },
+  { id: 'calcium', panelId: 'ELECTROLYTES', group: 'MINERALS', label: 'Serum Calcium (Total)', unit: 'mg/dl', normal: '8.5 - 10.5 mg/dl', min: 8.5, max: 10.5 },
+  { id: 'ionized_calcium', panelId: 'ELECTROLYTES', group: 'MINERALS', label: 'Ionized Calcium', unit: 'mg/dl', normal: '4.5 - 5.3 mg/dl', min: 4.5, max: 5.3 },
+  { id: 'phosphorus', panelId: 'ELECTROLYTES', group: 'MINERALS', label: 'Serum Phosphorus', unit: 'mg/dl', normal: '2.5 - 4.5 mg/dl', min: 2.5, max: 4.5 },
+  { id: 'magnesium', panelId: 'ELECTROLYTES', group: 'MINERALS', label: 'Serum Magnesium', unit: 'mg/dl', normal: '1.7 - 2.4 mg/dl', min: 1.7, max: 2.4 },
 
   // Lipid
   { id: 'chol_total', panelId: 'LIPID', label: 'Total Cholesterol', unit: 'mg/dl', normal: '0 - 200 mg/dl', min: 0, max: 200 },
@@ -121,37 +135,38 @@ export const ALL_TESTS = [
   { id: 'chol_hdl_ratio', panelId: 'LIPID', label: 'Total Chol / HDL Ratio', unit: '', normal: '0 - 4.5', min: 0, max: 4.5, autoHint: 'Auto: Total / HDL' },
   { id: 'ldl_hdl_ratio', panelId: 'LIPID', label: 'LDL / HDL Ratio', unit: '', normal: '0 - 3.5', min: 0, max: 3.5, autoHint: 'Auto: LDL / HDL' },
 
-  // Thyroid & Hormones
+  // Thyroid
   { id: 't3', panelId: 'THYROID', group: 'THYROID FUNCTION (TFT)', label: 'T3 (Triiodothyronine)', unit: 'ng/dl', normal: '80 - 200 ng/dl', min: 80, max: 200 },
   { id: 't4', panelId: 'THYROID', group: 'THYROID FUNCTION (TFT)', label: 'T4 (Thyroxine)', unit: 'ug/dl', normal: '4.5 - 12.0 ug/dl', min: 4.5, max: 12.0 },
   { id: 'tsh', panelId: 'THYROID', group: 'THYROID FUNCTION (TFT)', label: 'TSH', unit: 'uIU/ml', normal: '0.4 - 4.5 uIU/ml', min: 0.4, max: 4.5 },
   { id: 'ft3', panelId: 'THYROID', group: 'THYROID FUNCTION (TFT)', label: 'Free T3 (FT3)', unit: 'pg/ml', normal: '2.0 - 4.4 pg/ml', min: 2.0, max: 4.4 },
   { id: 'ft4', panelId: 'THYROID', group: 'THYROID FUNCTION (TFT)', label: 'Free T4 (FT4)', unit: 'ng/dl', normal: '0.9 - 1.7 ng/dl', min: 0.9, max: 1.7 },
   { id: 'anti_tpo', panelId: 'THYROID', group: 'THYROID FUNCTION (TFT)', label: 'Anti-TPO Antibody', unit: 'IU/ml', normal: '0 - 35 IU/ml', min: 0, max: 35 },
-  { id: 'prolactin', panelId: 'THYROID', group: 'REPRODUCTIVE & PREGNANCY', label: 'Serum Prolactin', unit: 'ng/ml', normal: '4.0 - 25.0 ng/ml', min: 4.0, max: 25.0 },
-  { id: 'lh', panelId: 'THYROID', group: 'REPRODUCTIVE & PREGNANCY', label: 'LH (Luteinizing Hormone)', unit: 'mIU/ml', normal: '1.5 - 12.0 mIU/ml', min: 1.5, max: 12.0 },
-  { id: 'fsh', panelId: 'THYROID', group: 'REPRODUCTIVE & PREGNANCY', label: 'FSH', unit: 'mIU/ml', normal: '1.5 - 12.5 mIU/ml', min: 1.5, max: 12.5 },
-  { id: 'testosterone', panelId: 'THYROID', group: 'REPRODUCTIVE & PREGNANCY', label: 'Total Testosterone', unit: 'ng/dl', normal: '250 - 850 ng/dl', min: 250, max: 850 },
-  { id: 'beta_hcg', panelId: 'THYROID', group: 'REPRODUCTIVE & PREGNANCY', label: 'Serum Beta-hCG', unit: 'mIU/ml', normal: '0.0 - 5.0 mIU/ml', min: 0, max: 5.0 },
-  { id: 'upt', panelId: 'THYROID', group: 'REPRODUCTIVE & PREGNANCY', label: 'Urine Pregnancy Test (UPT)', unit: '', normal: 'NEGATIVE', kind: 'QUAL', options: ['NEGATIVE', 'POSITIVE', 'Weakly Positive'], abnormal: ['positive'] },
 
-  // Serology
-  { id: 'malaria_mp', panelId: 'FEVER_SEROLOGY', label: 'Malaria Antigen Test (Rapid)', unit: '', normal: 'NEGATIVE', kind: 'QUAL', options: ['NEGATIVE', 'POSITIVE', 'Positive (Pv)', 'Positive (Pf)'], abnormal: ['positive', 'detected'] },
-  { id: 'malaria_slide', panelId: 'FEVER_SEROLOGY', label: 'Malaria Parasite (MP Slide)', unit: '', normal: 'Not Seen', kind: 'QUAL', options: ['Not Seen', 'P. Vivax Seen', 'P. Falciparum Seen'], abnormal: ['vivax', 'falciparum', 'seen', 'positive'] },
-  { id: 'dengue_ns1', panelId: 'FEVER_SEROLOGY', label: 'Dengue NS1 Antigen', unit: '', normal: 'NEGATIVE', kind: 'QUAL', options: ['NEGATIVE', 'POSITIVE'], abnormal: ['positive', 'reactive'] },
-  { id: 'dengue_igm_igg', panelId: 'FEVER_SEROLOGY', label: 'Dengue IgG / IgM', unit: '', normal: 'NEGATIVE', kind: 'QUAL', options: ['NEGATIVE', 'IgM Positive', 'IgG Positive'], abnormal: ['positive', 'reactive'] },
-  { id: 'typhidot', panelId: 'FEVER_SEROLOGY', label: 'Typhidot (IgM / IgG)', unit: '', normal: 'NEGATIVE', kind: 'QUAL', options: ['NEGATIVE', 'IgM Positive', 'IgG Positive'], abnormal: ['positive'] },
-  { id: 'chikungunya', panelId: 'FEVER_SEROLOGY', label: 'Chikungunya IgM', unit: '', normal: 'NEGATIVE', kind: 'QUAL', options: ['NEGATIVE', 'POSITIVE'], abnormal: ['positive', 'reactive'] },
-  { id: 'scrub_typhus', panelId: 'FEVER_SEROLOGY', label: 'Scrub Typhus Antibody', unit: '', normal: 'NEGATIVE', kind: 'QUAL', options: ['NEGATIVE', 'POSITIVE'], abnormal: ['positive', 'reactive'] },
-  { id: 'crp', panelId: 'FEVER_SEROLOGY', group: 'INFLAMMATION & SEROLOGY', label: 'CRP (C-Reactive Protein)', unit: 'mg/L', normal: '0.0 - 6.0 mg/L', min: 0, max: 6 },
-  { id: 'ra_factor', panelId: 'FEVER_SEROLOGY', group: 'INFLAMMATION & SEROLOGY', label: 'RA Factor', unit: '', normal: 'Negative (< 20)', kind: 'QUAL', options: ['Negative', 'Positive'], abnormal: ['positive', 'reactive'] },
-  { id: 'aso_titre', panelId: 'FEVER_SEROLOGY', group: 'INFLAMMATION & SEROLOGY', label: 'ASO Titre', unit: 'IU/ml', normal: '0 - 200 IU/ml', min: 0, max: 200 },
-  { id: 'hbsag', panelId: 'FEVER_SEROLOGY', group: 'VIRAL MARKERS', label: 'HBsAg', unit: '', normal: 'Non-Reactive', kind: 'QUAL', options: ['Non-Reactive', 'Reactive'], abnormal: ['reactive', 'positive'] },
-  { id: 'hcv', panelId: 'FEVER_SEROLOGY', group: 'VIRAL MARKERS', label: 'Anti-HCV', unit: '', normal: 'Non-Reactive', kind: 'QUAL', options: ['Non-Reactive', 'Reactive'], abnormal: ['reactive', 'positive'] },
-  { id: 'hiv', panelId: 'FEVER_SEROLOGY', group: 'VIRAL MARKERS', label: 'HIV I & II', unit: '', normal: 'Non-Reactive', kind: 'QUAL', options: ['Non-Reactive', 'Reactive'], abnormal: ['reactive', 'positive'] },
-  { id: 'vdrl', panelId: 'FEVER_SEROLOGY', group: 'VIRAL MARKERS', label: 'VDRL', unit: '', normal: 'Non-Reactive', kind: 'QUAL', options: ['Non-Reactive', 'Reactive'], abnormal: ['reactive', 'positive'] },
-  { id: 'mantoux', panelId: 'FEVER_SEROLOGY', group: 'TB & INFECTIOUS SCREENING', label: 'Mantoux / Tuberculin Test', unit: '', normal: 'Negative (<10 mm)', kind: 'QUAL', options: ['Negative', 'Positive (>10 mm)'], abnormal: ['positive'] },
-  { id: 'sputum_afb', panelId: 'FEVER_SEROLOGY', group: 'TB & INFECTIOUS SCREENING', label: 'Sputum for AFB', unit: '', normal: 'Not Seen (Negative)', kind: 'QUAL', options: ['Not Seen (Negative)', 'AFB Seen (Positive)'], abnormal: ['positive', 'afb seen'] },
+  // Hormones & Fertility
+  { id: 'prolactin', panelId: 'HORMONES', group: 'REPRODUCTIVE HORMONES', label: 'Serum Prolactin', unit: 'ng/ml', normal: '4.0 - 25.0 ng/ml', min: 4.0, max: 25.0 },
+  { id: 'lh', panelId: 'HORMONES', group: 'REPRODUCTIVE HORMONES', label: 'LH (Luteinizing Hormone)', unit: 'mIU/ml', normal: '1.5 - 12.0 mIU/ml', min: 1.5, max: 12.0 },
+  { id: 'fsh', panelId: 'HORMONES', group: 'REPRODUCTIVE HORMONES', label: 'FSH', unit: 'mIU/ml', normal: '1.5 - 12.5 mIU/ml', min: 1.5, max: 12.5 },
+  { id: 'estradiol', panelId: 'HORMONES', group: 'REPRODUCTIVE HORMONES', label: 'Estradiol (E2)', unit: 'pg/ml', normal: '20 - 350 pg/ml', min: 20, max: 350 },
+  { id: 'progesterone', panelId: 'HORMONES', group: 'REPRODUCTIVE HORMONES', label: 'Serum Progesterone', unit: 'ng/ml', normal: '0.2 - 25.0 ng/ml', min: 0.2, max: 25.0 },
+  { id: 'testosterone', panelId: 'HORMONES', group: 'REPRODUCTIVE HORMONES', label: 'Total Testosterone', unit: 'ng/dl', normal: '250 - 850 ng/dl', min: 250, max: 850 },
+  { id: 'amh', panelId: 'HORMONES', group: 'FERTILITY & ADRENAL', label: 'AMH (Anti-Mullerian Hormone)', unit: 'ng/ml', normal: '1.0 - 4.0 ng/ml', min: 1.0, max: 4.0 },
+  { id: 'cortisol', panelId: 'HORMONES', group: 'FERTILITY & ADRENAL', label: 'Serum Cortisol (Morning)', unit: 'ug/dl', normal: '5.0 - 25.0 ug/dl', min: 5.0, max: 25.0 },
+
+  // Pregnancy / UPT
+  { id: 'upt', panelId: 'PREGNANCY', group: 'PREGNANCY SCREENING', label: 'Urine Pregnancy Test (UPT)', unit: '', normal: 'NEGATIVE', kind: 'QUAL', options: ['NEGATIVE', 'POSITIVE', 'Weakly Positive'], abnormal: ['positive'] },
+  { id: 'beta_hcg', panelId: 'PREGNANCY', group: 'PREGNANCY SCREENING', label: 'Serum Beta-hCG (Quantitative)', unit: 'mIU/ml', normal: '0.0 - 5.0 mIU/ml', min: 0, max: 5.0 },
+  { id: 'hcg_qualitative', panelId: 'PREGNANCY', group: 'PREGNANCY SCREENING', label: 'Serum hCG (Card Test)', unit: '', normal: 'NEGATIVE', kind: 'QUAL', options: ['NEGATIVE', 'POSITIVE'], abnormal: ['positive'] },
+
+  // Malaria / Dengue / Fever
+  { id: 'malaria_mp', panelId: 'FEVER_SEROLOGY', group: 'FEVER PANEL', label: 'Malaria Antigen Test (Rapid)', unit: '', normal: 'NEGATIVE', kind: 'QUAL', options: ['NEGATIVE', 'POSITIVE', 'Positive (Pv)', 'Positive (Pf)'], abnormal: ['positive', 'detected'] },
+  { id: 'malaria_slide', panelId: 'FEVER_SEROLOGY', group: 'FEVER PANEL', label: 'Malaria Parasite (MP Slide)', unit: '', normal: 'Not Seen', kind: 'QUAL', options: ['Not Seen', 'P. Vivax Seen', 'P. Falciparum Seen'], abnormal: ['vivax', 'falciparum', 'seen', 'positive'] },
+  { id: 'dengue_ns1', panelId: 'FEVER_SEROLOGY', group: 'FEVER PANEL', label: 'Dengue NS1 Antigen', unit: '', normal: 'NEGATIVE', kind: 'QUAL', options: ['NEGATIVE', 'POSITIVE'], abnormal: ['positive', 'reactive'] },
+  { id: 'dengue_igm_igg', panelId: 'FEVER_SEROLOGY', group: 'FEVER PANEL', label: 'Dengue IgG / IgM', unit: '', normal: 'NEGATIVE', kind: 'QUAL', options: ['NEGATIVE', 'IgM Positive', 'IgG Positive'], abnormal: ['positive', 'reactive'] },
+  { id: 'typhidot', panelId: 'FEVER_SEROLOGY', group: 'FEVER PANEL', label: 'Typhidot (IgM / IgG)', unit: '', normal: 'NEGATIVE', kind: 'QUAL', options: ['NEGATIVE', 'IgM Positive', 'IgG Positive'], abnormal: ['positive'] },
+  { id: 'chikungunya', panelId: 'FEVER_SEROLOGY', group: 'FEVER PANEL', label: 'Chikungunya IgM', unit: '', normal: 'NEGATIVE', kind: 'QUAL', options: ['NEGATIVE', 'POSITIVE'], abnormal: ['positive', 'reactive'] },
+  { id: 'scrub_typhus', panelId: 'FEVER_SEROLOGY', group: 'FEVER PANEL', label: 'Scrub Typhus Antibody', unit: '', normal: 'NEGATIVE', kind: 'QUAL', options: ['NEGATIVE', 'POSITIVE'], abnormal: ['positive', 'reactive'] },
+  { id: 'leptospira', panelId: 'FEVER_SEROLOGY', group: 'FEVER PANEL', label: 'Leptospira IgM', unit: '', normal: 'NEGATIVE', kind: 'QUAL', options: ['NEGATIVE', 'POSITIVE'], abnormal: ['positive', 'reactive'] },
 
   // Widal
   { id: 'widal_result', panelId: 'WIDAL', label: 'WIDAL TEST', unit: '', normal: 'NEGATIVE', kind: 'QUAL', options: ['POSITIVE', 'NEGATIVE'], abnormal: ['positive'] },
@@ -160,22 +175,45 @@ export const ALL_TESTS = [
   { id: 'widal_ah', panelId: 'WIDAL', label: 'S. Para Typhi  " A H "', unit: '', normal: '< 1:80', kind: 'QUAL', options: ['NEGATIVE', '1:20', '1:40', '1:80', '1:160', '1:320', '1:640'], abnormal: ['1:80', '1:160', '1:320', '1:640', 'positive'] },
   { id: 'widal_bh', panelId: 'WIDAL', label: 'S. Para Typhi  " B H "', unit: '', normal: '< 1:80', kind: 'QUAL', options: ['NEGATIVE', '1:20', '1:40', '1:80', '1:160', '1:320', '1:640'], abnormal: ['1:80', '1:160', '1:320', '1:640', 'positive'] },
 
-  // Vitamins, Iron, Cardiac & Pancreatic
-  { id: 'vit_d', panelId: 'VIT_CARDIAC', group: 'VITAMINS & IRON PROFILE', label: 'Vitamin D (25-OH)', unit: 'ng/ml', normal: '30 - 100 ng/ml', min: 30, max: 100 },
-  { id: 'vit_b12', panelId: 'VIT_CARDIAC', group: 'VITAMINS & IRON PROFILE', label: 'Vitamin B12', unit: 'pg/ml', normal: '200 - 900 pg/ml', min: 200, max: 900 },
-  { id: 'folate', panelId: 'VIT_CARDIAC', group: 'VITAMINS & IRON PROFILE', label: 'Folic Acid (Folate)', unit: 'ng/ml', normal: '3.0 - 17.0 ng/ml', min: 3.0, max: 17.0 },
-  { id: 'serum_iron', panelId: 'VIT_CARDIAC', group: 'VITAMINS & IRON PROFILE', label: 'Serum Iron', unit: 'ug/dl', normal: '50 - 170 ug/dl', min: 50, max: 170 },
-  { id: 'tibc', panelId: 'VIT_CARDIAC', group: 'VITAMINS & IRON PROFILE', label: 'TIBC', unit: 'ug/dl', normal: '250 - 450 ug/dl', min: 250, max: 450 },
-  { id: 'ferritin', panelId: 'VIT_CARDIAC', group: 'VITAMINS & IRON PROFILE', label: 'Serum Ferritin', unit: 'ng/ml', normal: '20 - 250 ng/ml', min: 20, max: 250 },
-  { id: 'transferrin_sat', panelId: 'VIT_CARDIAC', group: 'VITAMINS & IRON PROFILE', label: 'Transferrin Saturation', unit: '%', normal: '20 - 50 %', min: 20, max: 50, autoHint: 'Auto: Iron / TIBC × 100' },
-  { id: 'amylase', panelId: 'VIT_CARDIAC', group: 'CARDIAC & PANCREATIC ENZYMES', label: 'Serum Amylase', unit: 'U/L', normal: '28 - 100 U/L', min: 28, max: 100 },
-  { id: 'lipase', panelId: 'VIT_CARDIAC', group: 'CARDIAC & PANCREATIC ENZYMES', label: 'Serum Lipase', unit: 'U/L', normal: '0 - 60 U/L', min: 0, max: 60 },
-  { id: 'cpk_total', panelId: 'VIT_CARDIAC', group: 'CARDIAC & PANCREATIC ENZYMES', label: 'CPK Total', unit: 'U/L', normal: '24 - 195 U/L', min: 24, max: 195 },
-  { id: 'cpk_mb', panelId: 'VIT_CARDIAC', group: 'CARDIAC & PANCREATIC ENZYMES', label: 'CPK-MB', unit: 'U/L', normal: '0 - 25 U/L', min: 0, max: 25 },
-  { id: 'ldh', panelId: 'VIT_CARDIAC', group: 'CARDIAC & PANCREATIC ENZYMES', label: 'Serum LDH', unit: 'U/L', normal: '135 - 225 U/L', min: 135, max: 225 },
-  { id: 'troponin_i', panelId: 'VIT_CARDIAC', group: 'CARDIAC & PANCREATIC ENZYMES', label: 'Troponin-I (Rapid)', unit: '', normal: 'NEGATIVE', kind: 'QUAL', options: ['NEGATIVE', 'POSITIVE'], abnormal: ['positive'] },
-  { id: 'd_dimer', panelId: 'VIT_CARDIAC', group: 'CARDIAC & PANCREATIC ENZYMES', label: 'D-Dimer', unit: 'ng/ml', normal: '0 - 500 ng/ml', min: 0, max: 500 },
-  { id: 'psa_total', panelId: 'VIT_CARDIAC', group: 'CARDIAC & PANCREATIC ENZYMES', label: 'Total PSA', unit: 'ng/ml', normal: '0.0 - 4.0 ng/ml', min: 0, max: 4.0 },
+  // HIV / HBsAg / HCV / Viral Markers
+  { id: 'hiv', panelId: 'VIRAL_SEROLOGY', group: 'VIRAL MARKERS', label: 'HIV I & II', unit: '', normal: 'Non-Reactive', kind: 'QUAL', options: ['Non-Reactive', 'Reactive'], abnormal: ['reactive', 'positive'] },
+  { id: 'hbsag', panelId: 'VIRAL_SEROLOGY', group: 'VIRAL MARKERS', label: 'HBsAg (Hepatitis B)', unit: '', normal: 'Non-Reactive', kind: 'QUAL', options: ['Non-Reactive', 'Reactive'], abnormal: ['reactive', 'positive'] },
+  { id: 'hcv', panelId: 'VIRAL_SEROLOGY', group: 'VIRAL MARKERS', label: 'Anti-HCV (Hepatitis C)', unit: '', normal: 'Non-Reactive', kind: 'QUAL', options: ['Non-Reactive', 'Reactive'], abnormal: ['reactive', 'positive'] },
+  { id: 'vdrl', panelId: 'VIRAL_SEROLOGY', group: 'VIRAL MARKERS', label: 'VDRL / Syphilis', unit: '', normal: 'Non-Reactive', kind: 'QUAL', options: ['Non-Reactive', 'Reactive'], abnormal: ['reactive', 'positive'] },
+  { id: 'hav_igm', panelId: 'VIRAL_SEROLOGY', group: 'HEPATITIS & TORCH', label: 'Hepatitis A (HAV IgM)', unit: '', normal: 'Non-Reactive', kind: 'QUAL', options: ['Non-Reactive', 'Reactive'], abnormal: ['reactive', 'positive'] },
+  { id: 'hev_igm', panelId: 'VIRAL_SEROLOGY', group: 'HEPATITIS & TORCH', label: 'Hepatitis E (HEV IgM)', unit: '', normal: 'Non-Reactive', kind: 'QUAL', options: ['Non-Reactive', 'Reactive'], abnormal: ['reactive', 'positive'] },
+  { id: 'torch_igm', panelId: 'VIRAL_SEROLOGY', group: 'HEPATITIS & TORCH', label: 'TORCH Panel (IgM)', unit: '', normal: 'Negative', kind: 'QUAL', options: ['Negative', 'Positive'], abnormal: ['positive', 'reactive'] },
+
+  // Arthritis / CRP / Immunology
+  { id: 'crp', panelId: 'ARTHRITIS', group: 'INFLAMMATION & ARTHRITIS', label: 'CRP (C-Reactive Protein)', unit: 'mg/L', normal: '0.0 - 6.0 mg/L', min: 0, max: 6 },
+  { id: 'hs_crp', panelId: 'ARTHRITIS', group: 'INFLAMMATION & ARTHRITIS', label: 'hs-CRP (High Sensitivity)', unit: 'mg/L', normal: '0.0 - 3.0 mg/L', min: 0, max: 3 },
+  { id: 'ra_factor', panelId: 'ARTHRITIS', group: 'INFLAMMATION & ARTHRITIS', label: 'RA Factor', unit: '', normal: 'Negative (< 20)', kind: 'QUAL', options: ['Negative', 'Positive'], abnormal: ['positive', 'reactive'] },
+  { id: 'anti_ccp', panelId: 'ARTHRITIS', group: 'INFLAMMATION & ARTHRITIS', label: 'Anti-CCP Antibody', unit: 'U/ml', normal: '0 - 20 U/ml', min: 0, max: 20 },
+  { id: 'aso_titre', panelId: 'ARTHRITIS', group: 'INFLAMMATION & ARTHRITIS', label: 'ASO Titre', unit: 'IU/ml', normal: '0 - 200 IU/ml', min: 0, max: 200 },
+  { id: 'ana', panelId: 'ARTHRITIS', group: 'AUTOIMMUNE & ALLERGY', label: 'ANA (Antinuclear Antibody)', unit: '', normal: 'Negative', kind: 'QUAL', options: ['Negative', 'Positive'], abnormal: ['positive', 'reactive'] },
+  { id: 'ige_total', panelId: 'ARTHRITIS', group: 'AUTOIMMUNE & ALLERGY', label: 'Total IgE (Allergy)', unit: 'IU/ml', normal: '0 - 150 IU/ml', min: 0, max: 150 },
+  { id: 'pth', panelId: 'ARTHRITIS', group: 'AUTOIMMUNE & ALLERGY', label: 'Parathyroid Hormone (PTH)', unit: 'pg/ml', normal: '15 - 65 pg/ml', min: 15, max: 65 },
+
+  // Vitamins & Iron
+  { id: 'vit_d', panelId: 'VIT_CARDIAC', group: 'VITAMINS', label: 'Vitamin D (25-OH)', unit: 'ng/ml', normal: '30 - 100 ng/ml', min: 30, max: 100 },
+  { id: 'vit_b12', panelId: 'VIT_CARDIAC', group: 'VITAMINS', label: 'Vitamin B12', unit: 'pg/ml', normal: '200 - 900 pg/ml', min: 200, max: 900 },
+  { id: 'folate', panelId: 'VIT_CARDIAC', group: 'VITAMINS', label: 'Folic Acid (Folate)', unit: 'ng/ml', normal: '3.0 - 17.0 ng/ml', min: 3.0, max: 17.0 },
+  { id: 'serum_iron', panelId: 'VIT_CARDIAC', group: 'IRON STUDIES', label: 'Serum Iron', unit: 'ug/dl', normal: '50 - 170 ug/dl', min: 50, max: 170 },
+  { id: 'tibc', panelId: 'VIT_CARDIAC', group: 'IRON STUDIES', label: 'TIBC', unit: 'ug/dl', normal: '250 - 450 ug/dl', min: 250, max: 450 },
+  { id: 'ferritin', panelId: 'VIT_CARDIAC', group: 'IRON STUDIES', label: 'Serum Ferritin', unit: 'ng/ml', normal: '20 - 250 ng/ml', min: 20, max: 250 },
+  { id: 'transferrin_sat', panelId: 'VIT_CARDIAC', group: 'IRON STUDIES', label: 'Transferrin Saturation', unit: '%', normal: '20 - 50 %', min: 20, max: 50, autoHint: 'Auto: Iron / TIBC × 100' },
+
+  // Cardiac & Pancreas
+  { id: 'troponin_i', panelId: 'CARDIAC', group: 'CARDIAC MARKERS', label: 'Troponin-I (Rapid)', unit: '', normal: 'NEGATIVE', kind: 'QUAL', options: ['NEGATIVE', 'POSITIVE'], abnormal: ['positive'] },
+  { id: 'troponin_t', panelId: 'CARDIAC', group: 'CARDIAC MARKERS', label: 'Troponin-T (hs-cTnT)', unit: 'ng/L', normal: '0 - 14 ng/L', min: 0, max: 14 },
+  { id: 'cpk_mb', panelId: 'CARDIAC', group: 'CARDIAC MARKERS', label: 'CPK-MB', unit: 'U/L', normal: '0 - 25 U/L', min: 0, max: 25 },
+  { id: 'cpk_total', panelId: 'CARDIAC', group: 'CARDIAC MARKERS', label: 'CPK Total', unit: 'U/L', normal: '24 - 195 U/L', min: 24, max: 195 },
+  { id: 'ldh', panelId: 'CARDIAC', group: 'CARDIAC MARKERS', label: 'Serum LDH', unit: 'U/L', normal: '135 - 225 U/L', min: 135, max: 225 },
+  { id: 'nt_probnp', panelId: 'CARDIAC', group: 'CARDIAC MARKERS', label: 'NT-proBNP', unit: 'pg/ml', normal: '0 - 125 pg/ml', min: 0, max: 125 },
+  { id: 'homocysteine', panelId: 'CARDIAC', group: 'CARDIAC MARKERS', label: 'Serum Homocysteine', unit: 'umol/L', normal: '5.0 - 15.0 umol/L', min: 5, max: 15 },
+  { id: 'd_dimer', panelId: 'CARDIAC', group: 'CARDIAC MARKERS', label: 'D-Dimer', unit: 'ng/ml', normal: '0 - 500 ng/ml', min: 0, max: 500 },
+  { id: 'amylase', panelId: 'CARDIAC', group: 'PANCREATIC ENZYMES', label: 'Serum Amylase', unit: 'U/L', normal: '28 - 100 U/L', min: 28, max: 100 },
+  { id: 'lipase', panelId: 'CARDIAC', group: 'PANCREATIC ENZYMES', label: 'Serum Lipase', unit: 'U/L', normal: '0 - 60 U/L', min: 0, max: 60 },
 
   // Urine R/E
   { id: 'urine_colour', panelId: 'URINE', group: 'PHYSICAL EXAMINATION', label: 'Colour', unit: '', normal: 'Pale Yellow', kind: 'QUAL', options: ['Pale Yellow', 'Yellow', 'Dark Yellow', 'Reddish'], abnormal: ['reddish', 'cloudy'] },
@@ -188,6 +226,7 @@ export const ALL_TESTS = [
   { id: 'urine_bile_salts', panelId: 'URINE', group: 'CHEMICAL EXAMINATION', label: 'Bile Salts', unit: '', normal: 'Nil', kind: 'QUAL', options: ['Nil', 'Present'], abnormal: ['present', 'positive'] },
   { id: 'urine_bile_pigments', panelId: 'URINE', group: 'CHEMICAL EXAMINATION', label: 'Bile Pigments', unit: '', normal: 'Nil', kind: 'QUAL', options: ['Nil', 'Present'], abnormal: ['present', 'positive'] },
   { id: 'urine_urobilinogen', panelId: 'URINE', group: 'CHEMICAL EXAMINATION', label: 'Urobilinogen', unit: '', normal: 'Normal', kind: 'QUAL', options: ['Normal', 'Increased'], abnormal: ['increased', 'positive'] },
+  { id: 'urine_microalbumin', panelId: 'URINE', group: 'CHEMICAL EXAMINATION', label: 'Urine Microalbumin', unit: 'mg/L', normal: '0 - 30 mg/L', min: 0, max: 30 },
   { id: 'urine_pus_cells', panelId: 'URINE', group: 'MICROSCOPIC EXAMINATION', label: 'Pus Cells', unit: '/hpf', normal: '0 - 5 /hpf', min: 0, max: 5 },
   { id: 'urine_rbc', panelId: 'URINE', group: 'MICROSCOPIC EXAMINATION', label: 'RBCs', unit: '/hpf', normal: '0 - 2 /hpf', min: 0, max: 2 },
   { id: 'urine_epi_cells', panelId: 'URINE', group: 'MICROSCOPIC EXAMINATION', label: 'Epithelial Cells', unit: '/hpf', normal: '0 - 5 /hpf', min: 0, max: 5 },
@@ -195,34 +234,59 @@ export const ALL_TESTS = [
   { id: 'urine_bacteria', panelId: 'URINE', group: 'MICROSCOPIC EXAMINATION', label: 'Bacteria', unit: '', normal: 'Nil', kind: 'QUAL', options: ['Nil', 'Few Seen', 'Plenty Seen'], abnormal: ['seen', 'plenty', 'present'] },
   { id: 'urine_culture', panelId: 'URINE', group: 'MICROSCOPIC EXAMINATION', label: 'Urine Culture & Sensitivity', unit: '', normal: 'No Growth', kind: 'QUAL', options: ['No Growth', 'E. coli Grown', 'Klebsiella Grown'], abnormal: ['grown', 'positive'] },
 
-  // Stool & Semen
+  // Stool R/E
   { id: 'stool_colour', panelId: 'STOOL_SEMEN', group: 'STOOL ROUTINE & MICROSCOPY', label: 'Stool Colour', unit: '', normal: 'Yellowish Brown', kind: 'QUAL', options: ['Yellowish Brown', 'Brown', 'Greenish', 'Blackish'], abnormal: ['blackish', 'reddish'] },
   { id: 'stool_consistency', panelId: 'STOOL_SEMEN', group: 'STOOL ROUTINE & MICROSCOPY', label: 'Consistency', unit: '', normal: 'Semi-Solid', kind: 'QUAL', options: ['Semi-Solid', 'Formed', 'Loose', 'Watery'], abnormal: ['watery', 'loose'] },
   { id: 'stool_mucus', panelId: 'STOOL_SEMEN', group: 'STOOL ROUTINE & MICROSCOPY', label: 'Mucus', unit: '', normal: 'Absent', kind: 'QUAL', options: ['Absent', 'Present'], abnormal: ['present'] },
   { id: 'stool_occult_blood', panelId: 'STOOL_SEMEN', group: 'STOOL ROUTINE & MICROSCOPY', label: 'Occult Blood', unit: '', normal: 'Negative', kind: 'QUAL', options: ['Negative', 'Positive'], abnormal: ['positive'] },
+  { id: 'stool_reducing_sub', panelId: 'STOOL_SEMEN', group: 'STOOL ROUTINE & MICROSCOPY', label: 'Reducing Substances', unit: '', normal: 'Negative', kind: 'QUAL', options: ['Negative', 'Positive'], abnormal: ['positive'] },
   { id: 'stool_pus_cells', panelId: 'STOOL_SEMEN', group: 'STOOL ROUTINE & MICROSCOPY', label: 'Stool Pus Cells', unit: '/hpf', normal: '0 - 2 /hpf', min: 0, max: 2 },
   { id: 'stool_rbc', panelId: 'STOOL_SEMEN', group: 'STOOL ROUTINE & MICROSCOPY', label: 'Stool RBCs', unit: '/hpf', normal: '0 - 1 /hpf', min: 0, max: 1 },
   { id: 'stool_ova_cyst', panelId: 'STOOL_SEMEN', group: 'STOOL ROUTINE & MICROSCOPY', label: 'Ova / Cyst', unit: '', normal: 'Not Seen', kind: 'QUAL', options: ['Not Seen', 'E. histolytica Seen', 'Giardia Seen'], abnormal: ['histolytica', 'giardia', 'positive'] },
-  { id: 'semen_volume', panelId: 'STOOL_SEMEN', group: 'SEMEN ANALYSIS', label: 'Semen Volume', unit: 'ml', normal: '1.5 - 5.0 ml', min: 1.5, max: 5.0 },
-  { id: 'semen_ph', panelId: 'STOOL_SEMEN', group: 'SEMEN ANALYSIS', label: 'Semen pH', unit: '', normal: '7.2 - 8.0', min: 7.2, max: 8.0 },
-  { id: 'semen_liquefaction', panelId: 'STOOL_SEMEN', group: 'SEMEN ANALYSIS', label: 'Liquefaction Time', unit: 'min', normal: '15 - 30 min', min: 15, max: 30 },
-  { id: 'semen_count', panelId: 'STOOL_SEMEN', group: 'SEMEN ANALYSIS', label: 'Sperm Count', unit: 'mill/ml', normal: '15 - 150 mill/ml', min: 15, max: 150 },
-  { id: 'semen_motility', panelId: 'STOOL_SEMEN', group: 'SEMEN ANALYSIS', label: 'Active Motility', unit: '%', normal: '40 - 100 %', min: 40, max: 100 },
-  { id: 'semen_morphology', panelId: 'STOOL_SEMEN', group: 'SEMEN ANALYSIS', label: 'Normal Morphology', unit: '%', normal: '4 - 100 %', min: 4, max: 100 },
-  { id: 'semen_pus_cells', panelId: 'STOOL_SEMEN', group: 'SEMEN ANALYSIS', label: 'Semen Pus Cells', unit: '/hpf', normal: '0 - 5 /hpf', min: 0, max: 5 },
 
-  // Coag & Blood Grp
-  { id: 'esr', panelId: 'HAEM_COAG', group: 'HAEMATOLOGY EXTRA', label: 'ESR (Westergren)', unit: 'mm/1st hr', normal: '0 - 20 mm/1st hr', min: 0, max: 20 },
-  { id: 'blood_group', panelId: 'HAEM_COAG', group: 'HAEMATOLOGY EXTRA', label: 'Blood Group (ABO)', unit: '', normal: '-', kind: 'QUAL', options: ['O', 'A', 'B', 'AB'] },
-  { id: 'rh_factor', panelId: 'HAEM_COAG', group: 'HAEMATOLOGY EXTRA', label: 'Rh Factor', unit: '', normal: '-', kind: 'QUAL', options: ['Positive', 'Negative'] },
-  { id: 'sickling_test', panelId: 'HAEM_COAG', group: 'HAEMATOLOGY EXTRA', label: 'Sickling Test', unit: '', normal: 'Negative', kind: 'QUAL', options: ['Negative', 'Positive'], abnormal: ['positive'] },
-  { id: 'coombs_direct', panelId: 'HAEM_COAG', group: 'HAEMATOLOGY EXTRA', label: 'Direct Coombs Test (DCT)', unit: '', normal: 'Negative', kind: 'QUAL', options: ['Negative', 'Positive'], abnormal: ['positive'] },
-  { id: 'coombs_indirect', panelId: 'HAEM_COAG', group: 'HAEMATOLOGY EXTRA', label: 'Indirect Coombs Test (ICT)', unit: '', normal: 'Negative', kind: 'QUAL', options: ['Negative', 'Positive'], abnormal: ['positive'] },
-  { id: 'bleeding_time', panelId: 'HAEM_COAG', group: 'COAGULATION PROFILE', label: 'Bleeding Time (BT)', unit: 'min', normal: '1 - 5 min', min: 1, max: 5 },
-  { id: 'clotting_time', panelId: 'HAEM_COAG', group: 'COAGULATION PROFILE', label: 'Clotting Time (CT)', unit: 'min', normal: '4 - 10 min', min: 4, max: 10 },
-  { id: 'pt_sec', panelId: 'HAEM_COAG', group: 'COAGULATION PROFILE', label: 'Prothrombin Time (PT)', unit: 'sec', normal: '11 - 15 sec', min: 11, max: 15 },
-  { id: 'inr', panelId: 'HAEM_COAG', group: 'COAGULATION PROFILE', label: 'INR', unit: '', normal: '0.8 - 1.2', min: 0.8, max: 1.2 },
-  { id: 'aptt', panelId: 'HAEM_COAG', group: 'COAGULATION PROFILE', label: 'aPTT', unit: 'sec', normal: '25 - 36 sec', min: 25, max: 36 }
+  // Semen Analysis
+  { id: 'semen_volume', panelId: 'SEMEN', group: 'SEMEN ANALYSIS', label: 'Semen Volume', unit: 'ml', normal: '1.5 - 5.0 ml', min: 1.5, max: 5.0 },
+  { id: 'semen_ph', panelId: 'SEMEN', group: 'SEMEN ANALYSIS', label: 'Semen pH', unit: '', normal: '7.2 - 8.0', min: 7.2, max: 8.0 },
+  { id: 'semen_liquefaction', panelId: 'SEMEN', group: 'SEMEN ANALYSIS', label: 'Liquefaction Time', unit: 'min', normal: '15 - 30 min', min: 15, max: 30 },
+  { id: 'semen_count', panelId: 'SEMEN', group: 'SEMEN ANALYSIS', label: 'Sperm Count', unit: 'mill/ml', normal: '15 - 150 mill/ml', min: 15, max: 150 },
+  { id: 'semen_motility', panelId: 'SEMEN', group: 'SEMEN ANALYSIS', label: 'Active Motility', unit: '%', normal: '40 - 100 %', min: 40, max: 100 },
+  { id: 'semen_vitality', panelId: 'SEMEN', group: 'SEMEN ANALYSIS', label: 'Sperm Vitality', unit: '%', normal: '58 - 100 %', min: 58, max: 100 },
+  { id: 'semen_morphology', panelId: 'SEMEN', group: 'SEMEN ANALYSIS', label: 'Normal Morphology', unit: '%', normal: '4 - 100 %', min: 4, max: 100 },
+  { id: 'semen_pus_cells', panelId: 'SEMEN', group: 'SEMEN ANALYSIS', label: 'Semen Pus Cells', unit: '/hpf', normal: '0 - 5 /hpf', min: 0, max: 5 },
+
+  // Blood Group & ESR
+  { id: 'blood_group', panelId: 'HAEM_COAG', group: 'BLOOD GROUP & ESR', label: 'Blood Group (ABO)', unit: '', normal: '-', kind: 'QUAL', options: ['O', 'A', 'B', 'AB'] },
+  { id: 'rh_factor', panelId: 'HAEM_COAG', group: 'BLOOD GROUP & ESR', label: 'Rh Factor', unit: '', normal: '-', kind: 'QUAL', options: ['Positive', 'Negative'] },
+  { id: 'esr', panelId: 'HAEM_COAG', group: 'BLOOD GROUP & ESR', label: 'ESR (Westergren)', unit: 'mm/1st hr', normal: '0 - 20 mm/1st hr', min: 0, max: 20 },
+  { id: 'g6pd', panelId: 'HAEM_COAG', group: 'SPECIAL HAEMATOLOGY', label: 'G6PD Screening', unit: '', normal: 'Normal', kind: 'QUAL', options: ['Normal', 'Deficient'], abnormal: ['deficient', 'abnormal'] },
+  { id: 'sickling_test', panelId: 'HAEM_COAG', group: 'SPECIAL HAEMATOLOGY', label: 'Sickling Test', unit: '', normal: 'Negative', kind: 'QUAL', options: ['Negative', 'Positive'], abnormal: ['positive'] },
+  { id: 'coombs_direct', panelId: 'HAEM_COAG', group: 'SPECIAL HAEMATOLOGY', label: 'Direct Coombs Test (DCT)', unit: '', normal: 'Negative', kind: 'QUAL', options: ['Negative', 'Positive'], abnormal: ['positive'] },
+  { id: 'coombs_indirect', panelId: 'HAEM_COAG', group: 'SPECIAL HAEMATOLOGY', label: 'Indirect Coombs Test (ICT)', unit: '', normal: 'Negative', kind: 'QUAL', options: ['Negative', 'Positive'], abnormal: ['positive'] },
+
+  // PT / INR & Coagulation
+  { id: 'bleeding_time', panelId: 'COAGULATION', group: 'COAGULATION PROFILE', label: 'Bleeding Time (BT)', unit: 'min', normal: '1 - 5 min', min: 1, max: 5 },
+  { id: 'clotting_time', panelId: 'COAGULATION', group: 'COAGULATION PROFILE', label: 'Clotting Time (CT)', unit: 'min', normal: '4 - 10 min', min: 4, max: 10 },
+  { id: 'pt_sec', panelId: 'COAGULATION', group: 'COAGULATION PROFILE', label: 'Prothrombin Time (PT)', unit: 'sec', normal: '11 - 15 sec', min: 11, max: 15 },
+  { id: 'inr', panelId: 'COAGULATION', group: 'COAGULATION PROFILE', label: 'INR', unit: '', normal: '0.8 - 1.2', min: 0.8, max: 1.2 },
+  { id: 'aptt', panelId: 'COAGULATION', group: 'COAGULATION PROFILE', label: 'aPTT', unit: 'sec', normal: '25 - 36 sec', min: 25, max: 36 },
+  { id: 'fibrinogen', panelId: 'COAGULATION', group: 'COAGULATION PROFILE', label: 'Serum Fibrinogen', unit: 'mg/dl', normal: '200 - 400 mg/dl', min: 200, max: 400 },
+
+  // Sputum / TB / Culture
+  { id: 'sputum_afb', panelId: 'SPUTUM_CULTURE', group: 'TB SCREENING', label: 'Sputum for AFB (ZN Stain)', unit: '', normal: 'Not Seen (Negative)', kind: 'QUAL', options: ['Not Seen (Negative)', 'AFB Seen (Positive)'], abnormal: ['positive', 'afb seen'] },
+  { id: 'mantoux', panelId: 'SPUTUM_CULTURE', group: 'TB SCREENING', label: 'Mantoux / Tuberculin Test', unit: '', normal: 'Negative (<10 mm)', kind: 'QUAL', options: ['Negative', 'Positive (>10 mm)'], abnormal: ['positive'] },
+  { id: 'tb_gold', panelId: 'SPUTUM_CULTURE', group: 'TB SCREENING', label: 'TB Gold / GeneXpert (CBNAAT)', unit: '', normal: 'Not Detected', kind: 'QUAL', options: ['Not Detected', 'MTB Detected'], abnormal: ['detected', 'positive'] },
+  { id: 'gram_stain', panelId: 'SPUTUM_CULTURE', group: 'CULTURE & STAINING', label: 'Gram Stain', unit: '', normal: 'No Organism Seen', kind: 'QUAL', options: ['No Organism Seen', 'Gram +ve Cocci Seen', 'Gram -ve Bacilli Seen'], abnormal: ['cocci', 'bacilli', 'positive'] },
+  { id: 'pus_culture', panelId: 'SPUTUM_CULTURE', group: 'CULTURE & STAINING', label: 'Pus / Swab Culture & Sensitivity', unit: '', normal: 'No Growth', kind: 'QUAL', options: ['No Growth', 'Staph. aureus Grown', 'Pseudomonas Grown'], abnormal: ['grown', 'positive'] },
+  { id: 'blood_culture', panelId: 'SPUTUM_CULTURE', group: 'CULTURE & STAINING', label: 'Blood Culture & Sensitivity', unit: '', normal: 'No Growth after 48 hrs', kind: 'QUAL', options: ['No Growth after 48 hrs', 'Growth Seen'], abnormal: ['growth seen', 'positive'] },
+  { id: 'throat_swab', panelId: 'SPUTUM_CULTURE', group: 'CULTURE & STAINING', label: 'Throat Swab Culture', unit: '', normal: 'Normal Flora', kind: 'QUAL', options: ['Normal Flora', 'Streptococcus Grown'], abnormal: ['grown', 'positive'] },
+
+  // Tumor Markers
+  { id: 'psa_total', panelId: 'TUMOR_MARKERS', group: 'TUMOR MARKERS', label: 'Total PSA', unit: 'ng/ml', normal: '0.0 - 4.0 ng/ml', min: 0, max: 4.0 },
+  { id: 'free_psa', panelId: 'TUMOR_MARKERS', group: 'TUMOR MARKERS', label: 'Free PSA', unit: 'ng/ml', normal: '0.0 - 1.0 ng/ml', min: 0, max: 1.0 },
+  { id: 'ca_125', panelId: 'TUMOR_MARKERS', group: 'TUMOR MARKERS', label: 'CA-125 (Ovarian Marker)', unit: 'U/ml', normal: '0 - 35 U/ml', min: 0, max: 35 },
+  { id: 'cea', panelId: 'TUMOR_MARKERS', group: 'TUMOR MARKERS', label: 'CEA (Carcinoembryonic Ag)', unit: 'ng/ml', normal: '0.0 - 5.0 ng/ml', min: 0, max: 5.0 },
+  { id: 'afp', panelId: 'TUMOR_MARKERS', group: 'TUMOR MARKERS', label: 'AFP (Alpha-Fetoprotein)', unit: 'ng/ml', normal: '0.0 - 10.0 ng/ml', min: 0, max: 10.0 },
+  { id: 'ca_19_9', panelId: 'TUMOR_MARKERS', group: 'TUMOR MARKERS', label: 'CA 19-9', unit: 'U/ml', normal: '0 - 37 U/ml', min: 0, max: 37 }
 ];
 
 export function todayDDMMYYYY() {

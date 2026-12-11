@@ -597,7 +597,7 @@ fun LabEntryScreen(
                         onValueChange = { testSearchQuery = it },
                         placeholder = {
                             Text(
-                                text = "Search any test (SGPT, SGOT, Vitamin D, HbA1c, Iron...)",
+                                text = "Search 165+ tests (SGPT, SGOT, Dengue, HIV, Vitamin D, PT/INR...)",
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
