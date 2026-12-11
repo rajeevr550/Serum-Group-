@@ -76,7 +76,8 @@ object CbcPdfGenerator {
         val fileName = "Lab_Report_${safeName}.pdf"
         val outFile = File(reportsDir, fileName)
 
-        val lineItems = buildLineItems(input)
+        val hindi = profile.reportInHindi
+        val lineItems = buildLineItems(input, hindi)
         val document = PdfDocument()
 
         var pageNumber = 1
@@ -119,7 +120,7 @@ object CbcPdfGenerator {
                     y += 22f
                 }
                 is ReportLineItem.TableColumnsHeader -> {
-                    drawTableColumnHeaders(canvas, y, item.showUnitsAndRange)
+                    drawTableColumnHeaders(canvas, y, item.showUnitsAndRange, hindi)
                     y += 18f
                 }
                 is ReportLineItem.GroupHeading -> {
@@ -128,18 +129,18 @@ object CbcPdfGenerator {
                 }
                 is ReportLineItem.TestRow -> {
                     y += 16.0f
-                    drawEvaluatedRow(canvas, item.evaluated, y, item.showUnitsAndRange)
+                    drawEvaluatedRow(canvas, item.evaluated, y, item.showUnitsAndRange, hindi)
                 }
                 is ReportLineItem.WidalMatrixBlock -> {
-                    drawWidalMatrix(canvas, item, y)
+                    drawWidalMatrix(canvas, item, y, hindi)
                     y += 126f
                 }
                 is ReportLineItem.CustomRow -> {
                     y += 16.0f
-                    drawCustomTestRow(canvas, item.item, y)
+                    drawCustomTestRow(canvas, item.item, y, hindi)
                 }
                 is ReportLineItem.RemarksBlock -> {
-                    y += drawRemarksBlock(canvas, item.text, y)
+                    y += drawRemarksBlock(canvas, item.text, y, hindi)
                 }
                 is ReportLineItem.PanelSpacer -> {
                     y += item.height
@@ -158,7 +159,8 @@ object CbcPdfGenerator {
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD_ITALIC)
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText("****  END OF REPORT  ****", PAGE_WIDTH / 2f, y, endPaint)
+        val endLabel = if (hindi) "****  रिपोर्ट समाप्त  ****" else "****  END OF REPORT  ****"
+        canvas.drawText(endLabel, PAGE_WIDTH / 2f, y, endPaint)
 
         drawVerificationQr(canvas, input, profile)
 
@@ -182,7 +184,7 @@ object CbcPdfGenerator {
         return outFile
     }
 
-    private fun buildLineItems(input: CbcReportInput): List<ReportLineItem> {
+    private fun buildLineItems(input: CbcReportInput, hindi: Boolean): List<ReportLineItem> {
         val customTests = input.customTests
         val activePanels = CbcCalculator.activePanels(input).ifEmpty {
             if (customTests.isNotEmpty()) emptyList() else listOf(TestPanelId.CBC)
@@ -193,7 +195,7 @@ object CbcPdfGenerator {
             if (panelIndex > 0) {
                 items += ReportLineItem.PanelSpacer(14f)
             }
-            items += ReportLineItem.PanelBanner(panelId.reportHeading)
+            items += ReportLineItem.PanelBanner(LabReportHindiTranslator.panelHeading(panelId, hindi))
             val showUnitsAndRange = panelId != TestPanelId.FEVER_SEROLOGY &&
                 panelId != TestPanelId.VIRAL_SEROLOGY &&
                 panelId != TestPanelId.SPUTUM_CULTURE &&
@@ -205,7 +207,8 @@ object CbcPdfGenerator {
                     com.example.model.WidalMatrixHelper.autoOverallResult(input.values)
                 }
                 val matrixRows = com.example.model.WidalMatrixHelper.ANTIGEN_LABELS.map { (id, label) ->
-                    label to com.example.model.WidalMatrixHelper.cellsFor(input.valueOf(id))
+                    LabReportHindiTranslator.widalAntigenLabel(label, hindi) to
+                        com.example.model.WidalMatrixHelper.cellsFor(input.valueOf(id))
                 }
                 items += ReportLineItem.WidalMatrixBlock(overallResult = overall, rows = matrixRows)
             } else {
@@ -223,7 +226,9 @@ object CbcPdfGenerator {
                 var lastGroup: String? = null
                 testsToDraw.forEach { def ->
                     if (def.groupHeading != null && def.groupHeading != lastGroup) {
-                        items += ReportLineItem.GroupHeading(def.groupHeading)
+                        items += ReportLineItem.GroupHeading(
+                            LabReportHindiTranslator.groupHeading(def.groupHeading, hindi)
+                        )
                         lastGroup = def.groupHeading
                     }
                     val evaluated = CbcCalculator.evaluateRow(def, input.valueOf(def.id), input.sex, input.age)
@@ -234,7 +239,7 @@ object CbcPdfGenerator {
 
         if (customTests.isNotEmpty()) {
             if (items.isNotEmpty()) items += ReportLineItem.PanelSpacer(14f)
-            items += ReportLineItem.PanelBanner("**  ADDITIONAL  /  CUSTOM  INVESTIGATIONS")
+            items += ReportLineItem.PanelBanner(LabReportHindiTranslator.customPanelHeading(hindi))
             items += ReportLineItem.TableColumnsHeader(showUnitsAndRange = true)
             customTests.forEach { custom ->
                 items += ReportLineItem.CustomRow(custom)
@@ -265,7 +270,7 @@ object CbcPdfGenerator {
         if (profile.showHeader) {
             drawHeader(canvas, profile)
         }
-        drawPatientBox(canvas, input)
+        drawPatientBox(canvas, input, profile.reportInHindi)
         drawMicroscopeWatermark(canvas, PAGE_WIDTH / 2f, 430f, 84f)
     }
 
@@ -293,20 +298,25 @@ object CbcPdfGenerator {
         canvas.drawText(title, MARGIN_LEFT + CONTENT_WIDTH / 2f, topY + 12.8f, titlePaint)
     }
 
-    private fun drawTableColumnHeaders(canvas: Canvas, topY: Float, showUnitsAndRange: Boolean) {
+    private fun drawTableColumnHeaders(
+        canvas: Canvas,
+        topY: Float,
+        showUnitsAndRange: Boolean,
+        hindi: Boolean
+    ) {
         val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_INK
             textSize = 9.0f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
         val textY = topY + 11f
-        canvas.drawText("INVESTIGATION", MARGIN_LEFT + 4f, textY, headerPaint)
+        canvas.drawText(if (hindi) "जांच का नाम" else "INVESTIGATION", MARGIN_LEFT + 4f, textY, headerPaint)
         headerPaint.textAlign = Paint.Align.CENTER
-        canvas.drawText("RESULT", 296f, textY, headerPaint)
+        canvas.drawText(if (hindi) "परिणाम" else "RESULT", 296f, textY, headerPaint)
         headerPaint.textAlign = Paint.Align.LEFT
         if (showUnitsAndRange) {
-            canvas.drawText("UNITS", 342f, textY, headerPaint)
-            canvas.drawText("NORMAL RANGE", 434f, textY, headerPaint)
+            canvas.drawText(if (hindi) "इकाई" else "UNITS", 342f, textY, headerPaint)
+            canvas.drawText(if (hindi) "सामान्य सीमा" else "NORMAL RANGE", 434f, textY, headerPaint)
         }
 
         val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -329,7 +339,8 @@ object CbcPdfGenerator {
         canvas: Canvas,
         evaluated: EvaluatedTestRow,
         baselineY: Float,
-        showUnitsAndRange: Boolean
+        showUnitsAndRange: Boolean,
+        hindi: Boolean
     ) {
         val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_INK
@@ -358,9 +369,14 @@ object CbcPdfGenerator {
             strokeWidth = 0.4f
         }
 
-        canvas.drawText(evaluated.definition.label, MARGIN_LEFT + 4f, baselineY, labelPaint)
+        val label = LabReportHindiTranslator.testLabel(
+            evaluated.definition.id,
+            evaluated.definition.label,
+            hindi
+        )
+        canvas.drawText(label, MARGIN_LEFT + 4f, baselineY, labelPaint)
 
-        val valueText = evaluated.formattedResult
+        val valueText = LabReportHindiTranslator.resultText(evaluated.formattedResult, hindi)
         if (valueText.isNotEmpty()) {
             val paintToUse = if (evaluated.highlightRed) alertValuePaint else normalValuePaint
             canvas.drawText(valueText, 296f, baselineY, paintToUse)
@@ -371,13 +387,22 @@ object CbcPdfGenerator {
                 canvas.drawText(evaluated.definition.unit, 342f, baselineY, unitRangePaint)
             }
             if (evaluated.definition.normalRangeText.isNotEmpty()) {
-                canvas.drawText(evaluated.definition.normalRangeText, 434f, baselineY, unitRangePaint)
+                val rangeText = LabReportHindiTranslator.normalRangeText(
+                    evaluated.definition.normalRangeText,
+                    hindi
+                )
+                canvas.drawText(rangeText, 434f, baselineY, unitRangePaint)
             }
         }
         canvas.drawLine(MARGIN_LEFT, baselineY + 4.5f, MARGIN_RIGHT, baselineY + 4.5f, subtleLinePaint)
     }
 
-    private fun drawCustomTestRow(canvas: Canvas, item: CustomTestItem, baselineY: Float) {
+    private fun drawCustomTestRow(
+        canvas: Canvas,
+        item: CustomTestItem,
+        baselineY: Float,
+        hindi: Boolean
+    ) {
         val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_INK
             textSize = 9.1f
@@ -402,20 +427,32 @@ object CbcPdfGenerator {
             strokeWidth = 0.4f
         }
         canvas.drawText(item.name, MARGIN_LEFT + 4f, baselineY, labelPaint)
-        if (item.formattedResult.isNotEmpty()) {
-            canvas.drawText(item.formattedResult, 296f, baselineY, valuePaint)
+        val formattedVal = LabReportHindiTranslator.resultText(item.formattedResult, hindi)
+        if (formattedVal.isNotEmpty()) {
+            canvas.drawText(formattedVal, 296f, baselineY, valuePaint)
         }
         if (item.unit.isNotEmpty()) {
             canvas.drawText(item.unit, 342f, baselineY, unitRangePaint)
         }
         if (item.normalRange.isNotEmpty()) {
-            canvas.drawText(item.normalRange, 434f, baselineY, unitRangePaint)
+            canvas.drawText(
+                LabReportHindiTranslator.normalRangeText(item.normalRange, hindi),
+                434f,
+                baselineY,
+                unitRangePaint
+            )
         }
         canvas.drawLine(MARGIN_LEFT, baselineY + 4.5f, MARGIN_RIGHT, baselineY + 4.5f, subtleLinePaint)
     }
 
-    private fun drawRemarksBlock(canvas: Canvas, remarks: String, topY: Float): Float {
-        val text = "Note / Remarks: $remarks"
+    private fun drawRemarksBlock(
+        canvas: Canvas,
+        remarks: String,
+        topY: Float,
+        hindi: Boolean
+    ): Float {
+        val translatedRemarks = LabReportHindiTranslator.remarksText(remarks, hindi)
+        val text = if (hindi) "टिप्पणी / सलाह: $translatedRemarks" else "Note / Remarks: $remarks"
         val remarkPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_BLUE_TEXT
             textSize = 8.6f
@@ -501,13 +538,15 @@ object CbcPdfGenerator {
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText("Scan to Verify", left + qrSize / 2f, top + qrSize + 8.5f, capPaint)
+        val qrCaption = if (profile.reportInHindi) "सत्यापन स्कैन" else "Scan to Verify"
+        canvas.drawText(qrCaption, left + qrSize / 2f, top + qrSize + 8.5f, capPaint)
     }
 
     private fun drawWidalMatrix(
         canvas: Canvas,
         block: ReportLineItem.WidalMatrixBlock,
-        startY: Float
+        startY: Float,
+        hindi: Boolean
     ) {
         val boldLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_INK
@@ -548,10 +587,15 @@ object CbcPdfGenerator {
 
         // Summary Row: WIDAL TEST | POSITIVE/NEGATIVE
         var y = startY + 14f
-        canvas.drawText("WIDAL  TEST", MARGIN_LEFT + 4f, y, boldLabelPaint)
+        canvas.drawText(if (hindi) "विडाल जांच (WIDAL)" else "WIDAL  TEST", MARGIN_LEFT + 4f, y, boldLabelPaint)
         val isPositive = block.overallResult.contains("POSITIVE", ignoreCase = true)
+        val overallDisplay = if (hindi) {
+            LabReportHindiTranslator.resultText(block.overallResult, true)
+        } else {
+            block.overallResult.uppercase()
+        }
         canvas.drawText(
-            block.overallResult.uppercase(),
+            overallDisplay,
             296f,
             y,
             if (isPositive) positivePaint else boldLabelPaint.apply { textAlign = Paint.Align.CENTER }
@@ -722,7 +766,7 @@ object CbcPdfGenerator {
         canvas.drawCircle(cx, cy - r * 0.35f, r * 0.42f, holePaint)
     }
 
-    private fun drawPatientBox(canvas: Canvas, input: CbcReportInput) {
+    private fun drawPatientBox(canvas: Canvas, input: CbcReportInput, hindi: Boolean) {
         val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_INK
             textSize = 9.5f
@@ -753,29 +797,17 @@ object CbcPdfGenerator {
         val rightBoxX = 444f
         val rightBoxRight = MARGIN_RIGHT
 
-        val ageSexText = buildString {
-            val cleanAge = input.age.trim()
-            if (cleanAge.isNotEmpty()) {
-                append(cleanAge)
-                if (!cleanAge.contains("year", ignoreCase = true)) {
-                    append(" Years")
-                }
-            } else {
-                append("-- Years")
-            }
-            if (input.sex.isNotBlank()) {
-                append("  /  ")
-                append(input.sex.trim())
-            }
-        }
+        val ageSexText = LabReportHindiTranslator.ageSexFormatted(input.age, input.sex, hindi)
+        val rawRef = input.referredBy.trim()
+        val refDisplay = if (hindi && rawRef.equals("Self", ignoreCase = true)) "स्वयं" else rawRef
 
         val rows = listOf(
-            Triple("Patient Name", ":-", input.patientName.trim().uppercase()) to
-                Triple("Patient Code", ":-", input.patientCode.trim()),
-            Triple("Age / Sex", ":-", ageSexText) to
-                Triple("Received On", ":-", input.receivedOn.trim()),
-            Triple("Referred by", ":-", input.referredBy.trim()) to
-                Triple("Reported On", ":-", input.reportedOn.trim())
+            Triple(if (hindi) "मरीज का नाम" else "Patient Name", ":-", input.patientName.trim().uppercase()) to
+                Triple(if (hindi) "मरीज कोड" else "Patient Code", ":-", input.patientCode.trim()),
+            Triple(if (hindi) "उम्र / लिंग" else "Age / Sex", ":-", ageSexText) to
+                Triple(if (hindi) "नमूना प्राप्ति" else "Received On", ":-", input.receivedOn.trim()),
+            Triple(if (hindi) "रेफर डॉक्टर" else "Referred by", ":-", refDisplay) to
+                Triple(if (hindi) "रिपोर्ट तिथि" else "Reported On", ":-", input.reportedOn.trim())
         )
 
         var y = 112f
@@ -846,6 +878,7 @@ object CbcPdfGenerator {
     }
 
     private fun drawSignatureBand(canvas: Canvas, profile: LabProfile) {
+        val hindi = profile.reportInHindi
         val rulePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(195, 190, 192)
             strokeWidth = 0.7f
@@ -859,16 +892,17 @@ object CbcPdfGenerator {
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
             textAlign = Paint.Align.CENTER
         }
-        val words = profile.collectionNote.trim().split(" ")
+        val collectionNoteText = LabReportHindiTranslator.collectionNote(profile.collectionNote, hindi)
+        val words = collectionNoteText.trim().split(" ")
         if (words.size > 2) {
             val mid = words.size / 2
             canvas.drawText(words.take(mid).joinToString(" "), 98f, 704f, leftSigPaint)
             canvas.drawText(words.drop(mid).joinToString(" "), 98f, 716f, leftSigPaint)
         } else {
-            canvas.drawText(profile.collectionNote, 98f, 710f, leftSigPaint)
+            canvas.drawText(collectionNoteText, 98f, 710f, leftSigPaint)
         }
 
-        // Center: Signature stroke + Lab Technician + Center Doctor
+        // Center: Signature stroke + Lab Technician
         val sigStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_BLUE_TEXT
             style = Paint.Style.STROKE
@@ -892,7 +926,12 @@ object CbcPdfGenerator {
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText(profile.technicianLabel, 304f, 710f, techPaint)
+        canvas.drawText(
+            LabReportHindiTranslator.technicianLabel(profile.technicianLabel, hindi),
+            304f,
+            710f,
+            techPaint
+        )
 
         // Right: Optional uploaded Doctor Signature image + Doctor block + Technician
         val doctorSigBitmap = LabImageStorage.loadBitmap(profile.signatureImagePath)
@@ -916,7 +955,12 @@ object CbcPdfGenerator {
             typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText(profile.rightRoleLabel, 496f, 738f, rightTechPaint)
+        canvas.drawText(
+            LabReportHindiTranslator.rightRoleLabel(profile.rightRoleLabel, hindi),
+            496f,
+            738f,
+            rightTechPaint
+        )
     }
 
     private fun drawBitmapFitInside(canvas: Canvas, bitmap: android.graphics.Bitmap, bounds: RectF) {
@@ -939,6 +983,13 @@ object CbcPdfGenerator {
         pageNumber: Int,
         wishY: Float?
     ) {
+        val hindi = profile.reportInHindi
+        val pageLabel = if (hindi) {
+            if (isFinalPage) "पृष्ठ $pageNumber" else "अगले पृष्ठ पर जारी  •  पृष्ठ $pageNumber"
+        } else {
+            if (isFinalPage) "Page $pageNumber" else "Continued on next page  •  Page $pageNumber"
+        }
+
         if (!profile.showFooter) {
             if (!isFinalPage || pageNumber > 1) {
                 val pagePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -947,8 +998,7 @@ object CbcPdfGenerator {
                     typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
                     textAlign = Paint.Align.RIGHT
                 }
-                val label = if (isFinalPage) "Page $pageNumber" else "Continued on next page  •  Page $pageNumber"
-                canvas.drawText(label, MARGIN_RIGHT - 2f, 763f, pagePaint)
+                canvas.drawText(pageLabel, MARGIN_RIGHT - 2f, 763f, pagePaint)
             }
             return
         }
@@ -974,7 +1024,12 @@ object CbcPdfGenerator {
                 textSize = 8.4f
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
             }
-            canvas.drawText(profile.collectionNote, MARGIN_LEFT + 2f, 763f, notePaint)
+            canvas.drawText(
+                LabReportHindiTranslator.collectionNote(profile.collectionNote, hindi),
+                MARGIN_LEFT + 2f,
+                763f,
+                notePaint
+            )
         }
 
         if (!isFinalPage || pageNumber > 1) {
@@ -984,8 +1039,7 @@ object CbcPdfGenerator {
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
                 textAlign = Paint.Align.RIGHT
             }
-            val label = if (isFinalPage) "Page $pageNumber" else "Continued on next page  •  Page $pageNumber"
-            canvas.drawText(label, MARGIN_RIGHT - 2f, 763f, pagePaint)
+            canvas.drawText(pageLabel, MARGIN_RIGHT - 2f, 763f, pagePaint)
         }
 
         // Bottom strip: SERUM badge + Home Collection pill
@@ -1012,7 +1066,12 @@ object CbcPdfGenerator {
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD_ITALIC)
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText(profile.footerTagline, (364f + MARGIN_RIGHT) / 2f, 787f, homeTextPaint)
+        canvas.drawText(
+            LabReportHindiTranslator.footerTagline(profile.footerTagline, hindi),
+            (364f + MARGIN_RIGHT) / 2f,
+            787f,
+            homeTextPaint
+        )
 
         // Bottom Disclaimer
         val disclaimerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1020,10 +1079,11 @@ object CbcPdfGenerator {
             textSize = 6.9f
             typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
         }
+        val disclaimerText = LabReportHindiTranslator.disclaimer(profile.disclaimer, hindi)
         val staticLayout = StaticLayout.Builder.obtain(
-            profile.disclaimer,
+            disclaimerText,
             0,
-            profile.disclaimer.length,
+            disclaimerText.length,
             disclaimerPaint,
             CONTENT_WIDTH.toInt()
         )

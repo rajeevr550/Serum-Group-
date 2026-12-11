@@ -1165,6 +1165,20 @@ class CbcViewModel(
         }
     }
 
+    fun toggleReportInHindi(hindi: Boolean) {
+        val updatedProfile = _uiState.value.labProfile.copy(reportInHindi = hindi)
+        _uiState.update {
+            it.copy(
+                labProfile = updatedProfile,
+                snackbarMessage = if (hindi) "रिपोर्ट हिंदी में बदल गई (Hindi Mode)" else "Report switched to English"
+            )
+        }
+        viewModelScope.launch { preferencesRepository.setReportInHindi(hindi) }
+        if (_uiState.value.generatedPdfFile != null) {
+            renderPreviewTarget(_uiState.value.previewTarget, switchToPreview = false)
+        }
+    }
+
     fun saveLabProfile(profile: LabProfile) {
         viewModelScope.launch {
             preferencesRepository.saveLabProfile(profile)

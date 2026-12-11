@@ -4,6 +4,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +43,7 @@ import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -125,6 +128,7 @@ fun LabEntryScreen(
     input: CbcReportInput,
     selectedPanel: TestPanelId,
     autoCalcEnabled: Boolean,
+    reportInHindi: Boolean = false,
     isGeneratingPdf: Boolean,
     editingReportId: String? = null,
     doctorSuggestions: List<String> = emptyList(),
@@ -145,6 +149,7 @@ fun LabEntryScreen(
     onAutoCalculateBill: () -> Unit = {},
     onGenerateBillPdf: () -> Unit = {},
     onToggleAutoCalc: (Boolean) -> Unit,
+    onToggleReportInHindi: (Boolean) -> Unit = {},
     onAutoCalcIndices: () -> Unit,
     onAutoPatientCode: () -> Unit = {},
     onLoadSample: () -> Unit,
@@ -314,10 +319,12 @@ fun LabEntryScreen(
                 item {
                     QuickActionsStrip(
                         autoCalcEnabled = autoCalcEnabled,
+                        reportInHindi = reportInHindi,
                         selectedPanelTitle = selectedPanel.shortTitle,
                         onLoadSample = onLoadSample,
                         onClear = onClear,
-                        onToggleAutoCalc = onToggleAutoCalc
+                        onToggleAutoCalc = onToggleAutoCalc,
+                        onToggleReportInHindi = onToggleReportInHindi
                     )
                 }
 
@@ -985,16 +992,52 @@ fun LabEntryScreen(
 @Composable
 private fun QuickActionsStrip(
     autoCalcEnabled: Boolean,
+    reportInHindi: Boolean,
     selectedPanelTitle: String,
     onLoadSample: () -> Unit,
     onClear: () -> Unit,
-    onToggleAutoCalc: (Boolean) -> Unit
+    onToggleAutoCalc: (Boolean) -> Unit,
+    onToggleReportInHindi: (Boolean) -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        FilterChip(
+            selected = reportInHindi,
+            onClick = { onToggleReportInHindi(!reportInHindi) },
+            label = {
+                Text(
+                    text = if (reportInHindi) "हिंदी ✓" else "हिंदी",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Rounded.Translate,
+                    contentDescription = "Toggle Hindi Report",
+                    modifier = Modifier.size(16.dp)
+                )
+            },
+            colors = FilterChipDefaults.filterChipColors(
+                selectedContainerColor = LabBurgundy,
+                selectedLabelColor = Color.White,
+                selectedLeadingIconColor = Color.White,
+                containerColor = NormalTealContainer,
+                labelColor = NormalTeal,
+                iconColor = NormalTeal
+            ),
+            border = FilterChipDefaults.filterChipBorder(
+                enabled = true,
+                selected = reportInHindi,
+                borderColor = NormalTeal.copy(alpha = 0.45f)
+            ),
+            modifier = Modifier.testTag("entry_toggle_hindi")
+        )
+
         FilterChip(
             selected = false,
             onClick = onLoadSample,
@@ -1022,8 +1065,6 @@ private fun QuickActionsStrip(
             },
             modifier = Modifier.testTag("clear_form_chip")
         )
-
-        Spacer(modifier = Modifier.weight(1f))
 
         FilterChip(
             selected = autoCalcEnabled,

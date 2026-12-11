@@ -58,7 +58,10 @@ object BillReceiptPdfGenerator {
         val netPayable = (total - discount).coerceAtLeast(0)
         val paid = if (rawBilling.isConfigured) rawBilling.cleanPaid else netPayable
         val due = (netPayable - paid).coerceAtLeast(0)
+        val hindi = profile.reportInHindi
+        val currency = if (hindi) "₹" else "Rs. "
         val paymentMode = rawBilling.paymentMode.ifBlank { "Cash" }
+        val displayPaymentMode = LabReportHindiTranslator.paymentMode(paymentMode, hindi)
 
         val document = PdfDocument()
         val page = document.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, 1).create())
@@ -122,15 +125,22 @@ object BillReceiptPdfGenerator {
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText("CASH RECEIPT / BILL", (badgeRect.left + badgeRect.right) / 2f, 52.5f, badgeText)
+        canvas.drawText(
+            if (hindi) "नकद रसीद / बिल" else "CASH RECEIPT / BILL",
+            (badgeRect.left + badgeRect.right) / 2f,
+            52.5f,
+            badgeText
+        )
 
         val receiptNoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_MUTED
             textSize = 8.3f
             textAlign = Paint.Align.RIGHT
         }
-        canvas.drawText("Receipt No: ${input.patientCode.ifBlank { "LAB-01" }}", MARGIN_RIGHT, 78f, receiptNoPaint)
-        canvas.drawText("Date: ${input.reportedOn}", MARGIN_RIGHT, 91f, receiptNoPaint)
+        val receiptNoLabel = if (hindi) "रसीद नं:" else "Receipt No:"
+        val dateLabel = if (hindi) "दिनांक:" else "Date:"
+        canvas.drawText("$receiptNoLabel ${input.patientCode.ifBlank { "LAB-01" }}", MARGIN_RIGHT, 78f, receiptNoPaint)
+        canvas.drawText("$dateLabel ${input.reportedOn}", MARGIN_RIGHT, 91f, receiptNoPaint)
 
         // Patient Summary Box
         val boxRect = RectF(MARGIN_LEFT, 116f, MARGIN_RIGHT, 174f)
@@ -156,26 +166,33 @@ object BillReceiptPdfGenerator {
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
 
-        val ageSex = buildString {
-            append(input.age.trim().ifEmpty { "--" })
-            if (!input.age.contains("Y", ignoreCase = true)) append(" Yrs")
-            append(" / ")
-            append(input.sex.ifBlank { "Male" })
+        val ageSex = LabReportHindiTranslator.ageSexFormatted(input.age, input.sex.ifBlank { "Male" }, hindi)
+        val defaultPatient = if (hindi) "मरीज" else "WALK-IN PATIENT"
+        val defaultRef = if (hindi) "स्वयं" else "Self / Walk-in"
+        val refText = input.referredBy.trim().let {
+            if (it.isEmpty()) defaultRef
+            else if (hindi && it.equals("Self", ignoreCase = true)) "स्वयं"
+            else it
         }
 
-        canvas.drawText("Patient Name:", MARGIN_LEFT + 10f, 134f, labelPaint)
-        canvas.drawText(input.patientName.trim().uppercase().ifEmpty { "WALK-IN PATIENT" }, MARGIN_LEFT + 82f, 134f, valuePaint)
-        canvas.drawText("Age / Sex:", MARGIN_LEFT + 10f, 150f, labelPaint)
+        canvas.drawText(if (hindi) "मरीज का नाम:" else "Patient Name:", MARGIN_LEFT + 10f, 134f, labelPaint)
+        canvas.drawText(input.patientName.trim().uppercase().ifEmpty { defaultPatient }, MARGIN_LEFT + 82f, 134f, valuePaint)
+        canvas.drawText(if (hindi) "उम्र / लिंग:" else "Age / Sex:", MARGIN_LEFT + 10f, 150f, labelPaint)
         canvas.drawText(ageSex, MARGIN_LEFT + 82f, 150f, valuePaint)
-        canvas.drawText("Referred By:", MARGIN_LEFT + 10f, 166f, labelPaint)
-        canvas.drawText(input.referredBy.trim().ifEmpty { "Self / Walk-in" }, MARGIN_LEFT + 82f, 166f, valuePaint)
+        canvas.drawText(if (hindi) "रेफर डॉक्टर:" else "Referred By:", MARGIN_LEFT + 10f, 166f, labelPaint)
+        canvas.drawText(refText, MARGIN_LEFT + 82f, 166f, valuePaint)
 
-        canvas.drawText("Mobile:", 368f, 134f, labelPaint)
-        canvas.drawText(input.patientPhone.ifBlank { "—" }, 430f, 134f, valuePaint)
-        canvas.drawText("Payment Mode:", 368f, 150f, labelPaint)
-        canvas.drawText(paymentMode, 430f, 150f, valuePaint)
-        canvas.drawText("Report Status:", 368f, 166f, labelPaint)
-        canvas.drawText(input.reportStatus.label, 430f, 166f, valuePaint)
+        canvas.drawText(if (hindi) "मोबाइल:" else "Mobile:", 368f, 134f, labelPaint)
+        canvas.drawText(input.patientPhone.ifBlank { "—" }, 436f, 134f, valuePaint)
+        canvas.drawText(if (hindi) "भुगतान माध्यम:" else "Payment Mode:", 368f, 150f, labelPaint)
+        canvas.drawText(displayPaymentMode, 436f, 150f, valuePaint)
+        canvas.drawText(if (hindi) "रिपोर्ट स्थिति:" else "Report Status:", 368f, 166f, labelPaint)
+        canvas.drawText(
+            LabReportHindiTranslator.reportStatusLabel(input.reportStatus.name, input.reportStatus.label, hindi),
+            436f,
+            166f,
+            valuePaint
+        )
 
         // Itemized Table Header
         var y = 192f
@@ -190,10 +207,10 @@ object BillReceiptPdfGenerator {
             textSize = 9f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
-        canvas.drawText("#", MARGIN_LEFT + 8f, y + 13.5f, thPaint)
-        canvas.drawText("INVESTIGATION / TEST PANEL", MARGIN_LEFT + 34f, y + 13.5f, thPaint)
+        canvas.drawText(if (hindi) "क्र." else "#", MARGIN_LEFT + 8f, y + 13.5f, thPaint)
+        canvas.drawText(if (hindi) "जांच / टेस्ट पैनल" else "INVESTIGATION / TEST PANEL", MARGIN_LEFT + 34f, y + 13.5f, thPaint)
         thPaint.textAlign = Paint.Align.RIGHT
-        canvas.drawText("AMOUNT (Rs.)", MARGIN_RIGHT - 10f, y + 13.5f, thPaint)
+        canvas.drawText(if (hindi) "राशि (₹)" else "AMOUNT (Rs.)", MARGIN_RIGHT - 10f, y + 13.5f, thPaint)
         thPaint.textAlign = Paint.Align.LEFT
 
         y += 22f
@@ -218,7 +235,7 @@ object BillReceiptPdfGenerator {
             canvas.drawText("${idx + 1}.", MARGIN_LEFT + 8f, y, rowText)
             val safeTitle = if (item.title.length > 58) item.title.take(55) + "..." else item.title
             canvas.drawText(safeTitle, MARGIN_LEFT + 34f, y, rowText)
-            canvas.drawText("Rs. ${item.amount}", MARGIN_RIGHT - 10f, y, rowAmt)
+            canvas.drawText("$currency${item.amount}", MARGIN_RIGHT - 10f, y, rowAmt)
             canvas.drawLine(MARGIN_LEFT, y + 5f, MARGIN_RIGHT, y + 5f, dividerPaint)
         }
 
@@ -250,8 +267,18 @@ object BillReceiptPdfGenerator {
             textAlign = Paint.Align.CENTER
         }
         val stampCx = (stampRect.left + stampRect.right) / 2f
-        canvas.drawText(if (isPaid) "PAID IN FULL" else "BALANCE DUE: Rs. $due", stampCx, totalsTop + 34f, stampTitle)
-        canvas.drawText("Mode: $paymentMode", stampCx, totalsTop + 52f, stampSub)
+        val paidStampText = if (hindi) {
+            if (isPaid) "पूर्ण भुगतान प्राप्त" else "बकाया: ₹$due"
+        } else {
+            if (isPaid) "PAID IN FULL" else "BALANCE DUE: Rs. $due"
+        }
+        canvas.drawText(paidStampText, stampCx, totalsTop + 34f, stampTitle)
+        canvas.drawText(
+            if (hindi) "माध्यम: $displayPaymentMode" else "Mode: $paymentMode",
+            stampCx,
+            totalsTop + 52f,
+            stampSub
+        )
 
         // Totals Summary Table on Right
         val sumLeft = 338f
@@ -275,15 +302,21 @@ object BillReceiptPdfGenerator {
             canvas.drawText(value, MARGIN_RIGHT - 12f, rowY, vp)
         }
 
-        drawSummaryRow(totalsTop + 18f, "Gross Total", "Rs. $total")
-        drawSummaryRow(totalsTop + 35f, "Discount", "- Rs. $discount")
+        drawSummaryRow(totalsTop + 18f, if (hindi) "कुल राशि" else "Gross Total", "$currency$total")
+        drawSummaryRow(totalsTop + 35f, if (hindi) "छूट" else "Discount", "- $currency$discount")
         canvas.drawLine(sumLeft + 10f, totalsTop + 42f, MARGIN_RIGHT - 10f, totalsTop + 42f, dividerPaint)
-        drawSummaryRow(totalsTop + 58f, "Net Payable", "Rs. $netPayable", bold = true, color = COLOR_BLUE_TEXT)
-        drawSummaryRow(totalsTop + 74f, "Paid ($paymentMode)", "Rs. $paid", bold = false, color = COLOR_TEAL)
+        drawSummaryRow(totalsTop + 58f, if (hindi) "देय राशि" else "Net Payable", "$currency$netPayable", bold = true, color = COLOR_BLUE_TEXT)
+        drawSummaryRow(
+            totalsTop + 74f,
+            if (hindi) "भुगतान ($displayPaymentMode)" else "Paid ($paymentMode)",
+            "$currency$paid",
+            bold = false,
+            color = COLOR_TEAL
+        )
         drawSummaryRow(
             totalsTop + 90f,
-            "Balance Due",
-            "Rs. $due",
+            if (hindi) "बकाया राशि" else "Balance Due",
+            "$currency$due",
             bold = true,
             color = if (due > 0) COLOR_RED else COLOR_TEAL
         )
@@ -296,8 +329,18 @@ object BillReceiptPdfGenerator {
             textSize = 8.2f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.ITALIC)
         }
-        canvas.drawText("Please bring this receipt when collecting your printed report.", MARGIN_LEFT, 586f, notePaint)
-        canvas.drawText(profile.footerTagline, MARGIN_LEFT, 600f, notePaint)
+        canvas.drawText(
+            if (hindi) "कृपया प्रिंटेड रिपोर्ट लेते समय यह रसीद साथ लाएं।" else "Please bring this receipt when collecting your printed report.",
+            MARGIN_LEFT,
+            586f,
+            notePaint
+        )
+        canvas.drawText(
+            LabReportHindiTranslator.footerTagline(profile.footerTagline, hindi),
+            MARGIN_LEFT,
+            600f,
+            notePaint
+        )
 
         val authSignPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_INK
@@ -305,7 +348,7 @@ object BillReceiptPdfGenerator {
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             textAlign = Paint.Align.RIGHT
         }
-        canvas.drawText("Authorized Signatory", MARGIN_RIGHT, sigLineY, authSignPaint)
+        canvas.drawText(if (hindi) "अधिकृत हस्ताक्षर" else "Authorized Signatory", MARGIN_RIGHT, sigLineY, authSignPaint)
         val labSignSub = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_MUTED
             textSize = 8f

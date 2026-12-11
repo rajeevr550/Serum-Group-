@@ -56,6 +56,7 @@ export const DEFAULT_LAB_PROFILE = {
   showHeader: true,
   showFooter: true,
   showSignature: true,
+  reportInHindi: false,
   logoDataUrl: '',
   signatureDataUrl: '',
   panelRates: {}

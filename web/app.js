@@ -47,7 +47,7 @@ import {
   withPatientPhone,
   withRemarks,
   withReportStatus
-} from './catalog.js?v=20261211i';
+} from './catalog.js?v=20261211j';
 import {
   checkRedirectSignInError,
   deleteSyncedReport,
@@ -62,13 +62,13 @@ import {
   subscribeUserLabs,
   subscribeUserWorkspace,
   switchActiveLab
-} from './firebase-sync.js?v=20261211i';
+} from './firebase-sync.js?v=20261211j';
 import {
   buildBillReceiptA4Sheet,
   buildMonthlyDoctorReferralA4Sheet,
   buildPatientA4Sheet,
   buildRegisterA4Sheet
-} from './render-a4.js?v=20261211i';
+} from './render-a4.js?v=20261211j';
 
 const MEDIRX_URL = 'https://rajeevr550.github.io/MediRx-/';
 
@@ -273,6 +273,13 @@ function renderToggleButtons() {
       btn.classList.toggle('btn-tonal', active);
       btn.classList.toggle('btn-outline', !active);
     });
+  });
+  const hindiActive = Boolean(state.profile.reportInHindi);
+  document.querySelectorAll('.toggle-hindi-btn').forEach(btn => {
+    btn.textContent = hindiActive ? 'हिंदी ✓' : 'हिंदी';
+    btn.classList.toggle('btn-primary', hindiActive);
+    btn.classList.toggle('btn-outline', !hindiActive);
+    btn.setAttribute('aria-pressed', hindiActive ? 'true' : 'false');
   });
 }
 
@@ -1524,6 +1531,14 @@ $('btn-save-preview').onclick = async () => {
   }
 };
 
+document.querySelectorAll('.toggle-hindi-btn').forEach(b => b.onclick = () => {
+  state.profile.reportInHindi = !state.profile.reportInHindi;
+  persistProfile();
+  renderToggleButtons();
+  renderEntrySummaryAndLiveA4();
+  renderFullPreview();
+  showToast(state.profile.reportInHindi ? 'रिपोर्ट हिंदी में बदल गई (Hindi Mode)' : 'Report switched to English');
+});
 document.querySelectorAll('.toggle-header-btn').forEach(b => b.onclick = () => {
   state.profile.showHeader = !state.profile.showHeader; persistProfile(); renderToggleButtons(); renderEntrySummaryAndLiveA4(); renderFullPreview();
 });

@@ -15,8 +15,25 @@ import {
   resolveTestDefinition,
   widalCellsFor,
   widalOverallResult
-} from './catalog.js?v=20261211i';
-import { buildQrSvg } from './qr-code.js?v=20261211i';
+} from './catalog.js?v=20261211j';
+import {
+  ageSexHi,
+  collectionNoteHi,
+  customPanelHeadingHi,
+  disclaimerHi,
+  footerTaglineHi,
+  groupHeadingHi,
+  normalRangeHi,
+  panelHeadingHi,
+  paymentModeHi,
+  remarksTextHi,
+  resultTextHi,
+  rightRoleLabelHi,
+  technicianLabelHi,
+  testLabelHi,
+  widalAntigenHi
+} from './hindi-report.js?v=20261211j';
+import { buildQrSvg } from './qr-code.js?v=20261211j';
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -58,17 +75,18 @@ function buildHeader(profile) {
 }
 
 function buildFooterAndSign(profile) {
+  const hi = Boolean(profile.reportInHindi);
   const wrap = el('div', 'a4-bottom-slots');
 
   const signRow = el('div', profile.showSignature ? 'a4-sign-row' : 'a4-sign-row a4-slot-hidden');
   if (!profile.showSignature) signRow.setAttribute('aria-hidden', 'true');
 
   const c1 = el('div');
-  c1.appendChild(el('div', '', profile.collectionNote || '\u00A0'));
+  c1.appendChild(el('div', '', collectionNoteHi(profile.collectionNote, hi) || '\u00A0'));
   signRow.appendChild(c1);
 
   const c2 = el('div');
-  c2.appendChild(el('div', '', profile.technicianLabel || '\u00A0'));
+  c2.appendChild(el('div', '', technicianLabelHi(profile.technicianLabel, hi) || '\u00A0'));
   signRow.appendChild(c2);
 
   const c3 = el('div');
@@ -82,15 +100,15 @@ function buildFooterAndSign(profile) {
   c3.appendChild(el('div', 'a4-val-bold', profile.rightDoctorName || '\u00A0'));
   c3.appendChild(el('div', '', profile.rightDoctorQualification || '\u00A0'));
   c3.appendChild(el('div', '', profile.rightDoctorReg || '\u00A0'));
-  c3.appendChild(el('div', '', profile.rightRoleLabel || '\u00A0'));
+  c3.appendChild(el('div', '', rightRoleLabelHi(profile.rightRoleLabel, hi) || '\u00A0'));
   signRow.appendChild(c3);
 
   wrap.appendChild(signRow);
 
   const footer = el('div', profile.showFooter ? 'a4-footer-bar' : 'a4-footer-bar a4-slot-hidden');
   if (!profile.showFooter) footer.setAttribute('aria-hidden', 'true');
-  footer.appendChild(el('div', '', profile.disclaimer || '\u00A0'));
-  const badge = el('div', 'a4-val-bold', `${profile.footerBadge || ''} • ${profile.footerTagline || ''}`);
+  footer.appendChild(el('div', '', disclaimerHi(profile.disclaimer, hi) || '\u00A0'));
+  const badge = el('div', 'a4-val-bold', `${profile.footerBadge || ''} • ${footerTaglineHi(profile.footerTagline, hi) || ''}`);
   badge.style.whiteSpace = 'nowrap';
   footer.appendChild(badge);
   wrap.appendChild(footer);
@@ -110,6 +128,7 @@ function buildQrPayload(input, profile, panels, customCount) {
 }
 
 export function buildPatientA4Sheet(input, profile) {
+  const hi = Boolean(profile.reportInHindi);
   const sheet = el('div', 'a4-sheet');
   const topSection = el('div', 'a4-top-section');
 
@@ -118,13 +137,17 @@ export function buildPatientA4Sheet(input, profile) {
 
   // Patient Metadata Box
   const pBox = el('div', 'a4-patient-box');
+  const rawRef = (input.referredBy || '').trim();
+  const refDisplay = !rawRef
+    ? (hi ? 'स्वयं' : 'Self')
+    : (hi && rawRef.toLowerCase() === 'self' ? 'स्वयं' : rawRef);
   const rows = [
-    ['Patient Name:-', (input.patientName || 'UNNAMED PATIENT').toUpperCase()],
-    ['Patient Code :-', input.patientCode || '--'],
-    ['Age / Sex :-', `${input.age || '--'} Years / ${input.sex || 'Male'}`],
-    ['Received On :-', input.receivedOn || '--'],
-    ['Referred by :-', input.referredBy || 'Self'],
-    ['Reported On :-', input.reportedOn || '--']
+    [hi ? 'मरीज का नाम :-' : 'Patient Name:-', (input.patientName || (hi ? 'मरीज' : 'UNNAMED PATIENT')).toUpperCase()],
+    [hi ? 'मरीज कोड :-' : 'Patient Code :-', input.patientCode || '--'],
+    [hi ? 'उम्र / लिंग :-' : 'Age / Sex :-', ageSexHi(input.age, input.sex, hi)],
+    [hi ? 'नमूना प्राप्ति :-' : 'Received On :-', input.receivedOn || '--'],
+    [hi ? 'रेफर डॉक्टर :-' : 'Referred by :-', refDisplay],
+    [hi ? 'रिपोर्ट तिथि :-' : 'Reported On :-', input.reportedOn || '--']
   ];
   rows.forEach(([label, val]) => {
     const r = el('div', 'a4-patient-row');
@@ -140,7 +163,13 @@ export function buildPatientA4Sheet(input, profile) {
   const remarks = getRemarks(values);
 
   if (panels.length === 0 && customTests.length === 0) {
-    const empty = el('div', '', 'Enter test values on the left to preview the A4 report live.');
+    const empty = el(
+      'div',
+      '',
+      hi
+        ? 'लाइव हिंदी A4 रिपोर्ट देखने के लिए बाईं ओर टेस्ट के मान दर्ज करें।'
+        : 'Enter test values on the left to preview the A4 report live.'
+    );
     empty.style.padding = '36px 12px';
     empty.style.textAlign = 'center';
     empty.style.color = '#777';
@@ -149,24 +178,24 @@ export function buildPatientA4Sheet(input, profile) {
     panels.forEach(panelId => {
       const panelMeta = PANELS.find(p => p.id === panelId);
       if (!panelMeta) return;
-      topSection.appendChild(el('div', 'a4-panel-heading', panelMeta.reportHeading));
+      topSection.appendChild(el('div', 'a4-panel-heading', panelHeadingHi(panelId, panelMeta.reportHeading, hi)));
 
       if (panelId === 'WIDAL') {
         const overall = widalOverallResult(values);
         const wSummary = el('table', 'a4-table');
         const head = el('tr');
-        head.appendChild(el('th', '', 'INVESTIGATION'));
-        head.appendChild(el('th', '', 'RESULT'));
+        head.appendChild(el('th', '', hi ? 'जांच का नाम' : 'INVESTIGATION'));
+        head.appendChild(el('th', '', hi ? 'परिणाम' : 'RESULT'));
         wSummary.appendChild(head);
         const r = el('tr');
-        r.appendChild(el('td', 'a4-val-bold', 'WIDAL TEST'));
-        r.appendChild(el('td', overall === 'POSITIVE' ? 'a4-val-red' : 'a4-val-bold', overall));
+        r.appendChild(el('td', 'a4-val-bold', hi ? 'विडाल जांच (WIDAL)' : 'WIDAL TEST'));
+        r.appendChild(el('td', overall === 'POSITIVE' ? 'a4-val-red' : 'a4-val-bold', resultTextHi(overall, hi)));
         wSummary.appendChild(r);
         topSection.appendChild(wSummary);
 
         const mtx = el('table', 'a4-table');
         const mHead = el('tr');
-        mHead.appendChild(el('th', '', 'ANTIGEN'));
+        mHead.appendChild(el('th', '', hi ? 'एंटीजन (ANTIGEN)' : 'ANTIGEN'));
         WIDAL_DILUTIONS.forEach(d => {
           const th = el('th', '', d);
           th.style.textAlign = 'center';
@@ -176,7 +205,7 @@ export function buildPatientA4Sheet(input, profile) {
 
         WIDAL_ANTIGENS.forEach(a => {
           const tr = el('tr');
-          tr.appendChild(el('td', '', a.label));
+          tr.appendChild(el('td', '', widalAntigenHi(a.id, a.label, hi)));
           const cells = widalCellsFor(values[a.id]);
           cells.forEach(isPos => {
             const td = el('td', isPos ? 'a4-val-red' : '', isPos ? '(+)' : '(-)');
@@ -189,7 +218,7 @@ export function buildPatientA4Sheet(input, profile) {
       } else {
         const table = el('table', 'a4-table');
         const trH = el('tr');
-        ['INVESTIGATION', 'RESULT', 'UNITS', 'NORMAL RANGE'].forEach(h => {
+        (hi ? ['जांच का नाम', 'परिणाम', 'इकाई', 'सामान्य सीमा'] : ['INVESTIGATION', 'RESULT', 'UNITS', 'NORMAL RANGE']).forEach(h => {
           trH.appendChild(el('th', '', h));
         });
         table.appendChild(trH);
@@ -199,7 +228,7 @@ export function buildPatientA4Sheet(input, profile) {
         tests.forEach(def => {
           if (def.group && def.group !== lastGroup) {
             const gr = el('tr', 'a4-group-row');
-            const td = el('td', '', def.group);
+            const td = el('td', '', groupHeadingHi(def.group, hi));
             td.colSpan = 4;
             gr.appendChild(td);
             table.appendChild(gr);
@@ -208,10 +237,10 @@ export function buildPatientA4Sheet(input, profile) {
           const resolved = resolveTestDefinition(def, input.sex, input.age);
           const ev = evaluateTest(def, values[def.id], input.sex, input.age);
           const tr = el('tr');
-          tr.appendChild(el('td', '', resolved.label));
-          tr.appendChild(el('td', ev.red ? 'a4-val-red' : 'a4-val-bold', ev.display));
+          tr.appendChild(el('td', '', testLabelHi(def.id, resolved.label, hi)));
+          tr.appendChild(el('td', ev.red ? 'a4-val-red' : 'a4-val-bold', resultTextHi(ev.display, hi)));
           tr.appendChild(el('td', '', resolved.unit || ''));
-          tr.appendChild(el('td', '', resolved.normal || ''));
+          tr.appendChild(el('td', '', normalRangeHi(resolved.normal || '', hi)));
           table.appendChild(tr);
         });
         topSection.appendChild(table);
@@ -219,17 +248,17 @@ export function buildPatientA4Sheet(input, profile) {
     });
 
     if (customTests.length > 0) {
-      topSection.appendChild(el('div', 'a4-panel-heading', '**  ADDITIONAL  /  CUSTOM  INVESTIGATIONS'));
+      topSection.appendChild(el('div', 'a4-panel-heading', customPanelHeadingHi(hi)));
       const cTable = el('table', 'a4-table');
       const trH = el('tr');
-      ['INVESTIGATION', 'RESULT', 'UNITS', 'NORMAL RANGE'].forEach(h => trH.appendChild(el('th', '', h)));
+      (hi ? ['जांच का नाम', 'परिणाम', 'इकाई', 'सामान्य सीमा'] : ['INVESTIGATION', 'RESULT', 'UNITS', 'NORMAL RANGE']).forEach(h => trH.appendChild(el('th', '', h)));
       cTable.appendChild(trH);
       customTests.forEach(ct => {
         const tr = el('tr');
         tr.appendChild(el('td', '', ct.name));
-        tr.appendChild(el('td', ct.red ? 'a4-val-red' : 'a4-val-bold', ct.display));
+        tr.appendChild(el('td', ct.red ? 'a4-val-red' : 'a4-val-bold', resultTextHi(ct.display, hi)));
         tr.appendChild(el('td', '', ct.unit || ''));
-        tr.appendChild(el('td', '', ct.normalRange || ''));
+        tr.appendChild(el('td', '', normalRangeHi(ct.normalRange || '', hi)));
         cTable.appendChild(tr);
       });
       topSection.appendChild(cTable);
@@ -237,14 +266,14 @@ export function buildPatientA4Sheet(input, profile) {
 
     if (remarks) {
       const remBox = el('div', 'a4-remarks-box');
-      remBox.appendChild(el('strong', '', 'Note / Remarks: '));
-      remBox.appendChild(document.createTextNode(remarks));
+      remBox.appendChild(el('strong', '', hi ? 'टिप्पणी / सलाह: ' : 'Note / Remarks: '));
+      remBox.appendChild(document.createTextNode(remarksTextHi(remarks, hi)));
       topSection.appendChild(remBox);
     }
 
     const endQrRow = el('div', 'a4-end-qr-row');
     const endCenter = el('div', 'a4-end-center');
-    endCenter.appendChild(el('div', 'a4-end-line', '****  END  OF  REPORT  ****'));
+    endCenter.appendChild(el('div', 'a4-end-line', hi ? '****  रिपोर्ट समाप्त  ****' : '****  END  OF  REPORT  ****'));
     if (profile.wishLine) {
       const wish = el('div', profile.showFooter ? 'a4-wish' : 'a4-wish a4-slot-hidden', profile.wishLine);
       if (!profile.showFooter) wish.setAttribute('aria-hidden', 'true');
@@ -254,7 +283,7 @@ export function buildPatientA4Sheet(input, profile) {
 
     const qrWrap = el('div', 'a4-qr-wrap');
     qrWrap.appendChild(buildQrSvg(buildQrPayload(input, profile, panels, customTests.length), 56));
-    qrWrap.appendChild(el('div', 'a4-qr-caption', 'Scan to Verify'));
+    qrWrap.appendChild(el('div', 'a4-qr-caption', hi ? 'सत्यापन स्कैन' : 'Scan to Verify'));
     endQrRow.appendChild(qrWrap);
     topSection.appendChild(endQrRow);
   }
@@ -317,11 +346,14 @@ export function buildRegisterA4Sheet({ title, subtitle, reports, doctorSummaries
 }
 
 export function buildBillReceiptA4Sheet(input, profile) {
+  const hi = Boolean(profile.reportInHindi);
   const sheet = el('div', 'a4-sheet');
   const topSection = el('div', 'a4-top-section');
   topSection.appendChild(buildHeader(profile));
 
-  topSection.appendChild(el('div', 'a4-panel-heading', '**  PATIENT  CASH  RECEIPT  /  BILL  **'));
+  topSection.appendChild(
+    el('div', 'a4-panel-heading', hi ? '**  मरीज  नकद  रसीद  /  बिल  **' : '**  PATIENT  CASH  RECEIPT  /  BILL  **')
+  );
 
   const values = input.values || {};
   const rates = resolvePanelRates(profile.panelRates);
@@ -334,18 +366,23 @@ export function buildBillReceiptA4Sheet(input, profile) {
   const paid = billing.isConfigured ? billing.paidAmount : netPayable;
   const due = Math.max(0, netPayable - paid);
   const phone = getPatientPhone(values);
+  const displayMode = paymentModeHi(billing.paymentMode || 'Cash', hi);
+  const rawRef = (input.referredBy || '').trim();
+  const refDisplay = !rawRef
+    ? (hi ? 'स्वयं' : 'Self')
+    : (hi && rawRef.toLowerCase() === 'self' ? 'स्वयं' : rawRef);
 
   const pBox = el('div', 'a4-patient-box');
   const rows = [
-    ['Patient Name:-', (input.patientName || 'UNNAMED PATIENT').toUpperCase()],
-    ['Receipt / Code:-', input.patientCode || '--'],
-    ['Age / Sex :-', `${input.age || '--'} Years / ${input.sex || 'Male'}`],
-    ['Bill Date :-', input.reportedOn || input.receivedOn || '--'],
-    ['Referred by :-', input.referredBy || 'Self'],
-    ['Payment Mode :-', billing.paymentMode || 'Cash']
+    [hi ? 'मरीज का नाम :-' : 'Patient Name:-', (input.patientName || (hi ? 'मरीज' : 'UNNAMED PATIENT')).toUpperCase()],
+    [hi ? 'रसीद / कोड :-' : 'Receipt / Code:-', input.patientCode || '--'],
+    [hi ? 'उम्र / लिंग :-' : 'Age / Sex :-', ageSexHi(input.age, input.sex, hi)],
+    [hi ? 'बिल दिनांक :-' : 'Bill Date :-', input.reportedOn || input.receivedOn || '--'],
+    [hi ? 'रेफर डॉक्टर :-' : 'Referred by :-', refDisplay],
+    [hi ? 'भुगतान माध्यम :-' : 'Payment Mode :-', displayMode]
   ];
   if (phone) {
-    rows.push(['Mobile No. :-', phone]);
+    rows.push([hi ? 'मोबाइल नं. :-' : 'Mobile No. :-', phone]);
   }
   rows.forEach(([label, val]) => {
     const r = el('div', 'a4-patient-row');
@@ -357,7 +394,7 @@ export function buildBillReceiptA4Sheet(input, profile) {
 
   const table = el('table', 'a4-table');
   const head = el('tr');
-  ['S.No', 'INVESTIGATION / PACKAGE', 'AMOUNT (₹)'].forEach((h, idx) => {
+  (hi ? ['क्र.', 'जांच / पैकेज विवरण', 'राशि (₹)'] : ['S.No', 'INVESTIGATION / PACKAGE', 'AMOUNT (₹)']).forEach((h, idx) => {
     const th = el('th', '', h);
     if (idx === 2) th.style.textAlign = 'right';
     head.appendChild(th);
@@ -377,7 +414,15 @@ export function buildBillReceiptA4Sheet(input, profile) {
     const diff = billing.totalAmount - itemsSum;
     const tr = el('tr');
     tr.appendChild(el('td', '', lineItems.length + 1));
-    tr.appendChild(el('td', '', diff > 0 ? 'Additional Lab / Sample Charges' : 'Package / Billing Adjustment'));
+    tr.appendChild(
+      el(
+        'td',
+        '',
+        diff > 0
+          ? (hi ? 'अतिरिक्त लैब / सैंपल शुल्क' : 'Additional Lab / Sample Charges')
+          : (hi ? 'पैकेज / बिल समायोजन' : 'Package / Billing Adjustment')
+      )
+    );
     const amt = el('td', '', `${diff > 0 ? '+' : '-'}₹ ${Math.abs(diff)}`);
     amt.style.textAlign = 'right';
     tr.appendChild(amt);
@@ -392,20 +437,34 @@ export function buildBillReceiptA4Sheet(input, profile) {
     row.appendChild(el('strong', '', value));
     totalsBox.appendChild(row);
   };
-  addTotalRow('Gross Total', `₹ ${grossTotal}`);
-  if (discount > 0) addTotalRow('Discount', `- ₹ ${discount}`);
-  addTotalRow('Net Payable', `₹ ${netPayable}`, 'net');
-  addTotalRow(`Amount Paid (${billing.paymentMode || 'Cash'})`, `₹ ${paid}`);
-  addTotalRow('Balance Due', `₹ ${due}`, due > 0 ? 'due' : 'paid');
+  addTotalRow(hi ? 'कुल राशि' : 'Gross Total', `₹ ${grossTotal}`);
+  if (discount > 0) addTotalRow(hi ? 'छूट' : 'Discount', `- ₹ ${discount}`);
+  addTotalRow(hi ? 'देय राशि' : 'Net Payable', `₹ ${netPayable}`, 'net');
+  addTotalRow(hi ? `भुगतान (${displayMode})` : `Amount Paid (${displayMode})`, `₹ ${paid}`);
+  addTotalRow(hi ? 'बकाया राशि' : 'Balance Due', `₹ ${due}`, due > 0 ? 'due' : 'paid');
 
   const stampRow = el('div', 'a4-bill-stamp-row');
   stampRow.appendChild(
-    el('div', due === 0 ? 'a4-bill-stamp' : 'a4-bill-stamp due', due === 0 ? 'PAID IN FULL' : `BALANCE DUE: ₹ ${due}`)
+    el(
+      'div',
+      due === 0 ? 'a4-bill-stamp' : 'a4-bill-stamp due',
+      due === 0
+        ? (hi ? 'पूर्ण भुगतान प्राप्त' : 'PAID IN FULL')
+        : (hi ? `बकाया राशि: ₹ ${due}` : `BALANCE DUE: ₹ ${due}`)
+    )
   );
   stampRow.appendChild(totalsBox);
   topSection.appendChild(stampRow);
 
-  topSection.appendChild(el('div', 'a4-end-line', 'Thank you for choosing our laboratory. Please bring this receipt when collecting printed reports.'));
+  topSection.appendChild(
+    el(
+      'div',
+      'a4-end-line',
+      hi
+        ? 'हमारी लैब चुनने के लिए धन्यवाद। कृपया प्रिंटेड रिपोर्ट लेते समय यह रसीद साथ लाएं।'
+        : 'Thank you for choosing our laboratory. Please bring this receipt when collecting printed reports.'
+    )
+  );
 
   sheet.appendChild(topSection);
   sheet.appendChild(buildFooterAndSign(profile));

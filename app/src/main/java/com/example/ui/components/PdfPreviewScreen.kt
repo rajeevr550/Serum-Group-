@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.ZoomOutMap
@@ -97,11 +98,13 @@ fun PdfPreviewScreen(
     showHeader: Boolean,
     showFooter: Boolean,
     showSignature: Boolean,
+    reportInHindi: Boolean = false,
     isGeneratingPdf: Boolean = false,
     isSyncingReport: Boolean = false,
     onToggleShowHeader: (Boolean) -> Unit,
     onToggleShowFooter: (Boolean) -> Unit,
     onToggleShowSignature: (Boolean) -> Unit,
+    onToggleReportInHindi: (Boolean) -> Unit = {},
     onBackToEntry: () -> Unit,
     onGenerateSampleAndPreview: () -> Unit,
     onSaveToUri: (android.net.Uri) -> Unit,
@@ -344,6 +347,42 @@ fun PdfPreviewScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.horizontalScroll(rememberScrollState())
                 ) {
+                    FilterChip(
+                        selected = reportInHindi,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onToggleReportInHindi(!reportInHindi)
+                        },
+                        shape = RoundedCornerShape(18.dp),
+                        label = {
+                            Text(
+                                text = if (reportInHindi) "हिंदी ✓" else "हिंदी",
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Translate,
+                                contentDescription = "Toggle Hindi Report",
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = LabBurgundy,
+                            selectedLabelColor = Color.White,
+                            selectedLeadingIconColor = Color.White,
+                            containerColor = NormalTealContainer,
+                            labelColor = NormalTeal,
+                            iconColor = NormalTeal
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = reportInHindi,
+                            borderColor = NormalTeal.copy(alpha = 0.45f)
+                        ),
+                        modifier = Modifier.testTag("preview_toggle_hindi")
+                    )
+
                     FilterChip(
                         selected = showHeader,
                         onClick = {

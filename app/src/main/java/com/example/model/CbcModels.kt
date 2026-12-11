@@ -81,6 +81,7 @@ data class LabProfile(
     val showHeader: Boolean = true,
     val showFooter: Boolean = true,
     val showSignature: Boolean = true,
+    val reportInHindi: Boolean = false,
     val logoImagePath: String = "",
     val signatureImagePath: String = "",
     val customRatesEncoded: String = ""

@@ -36,6 +36,7 @@ class LabPreferencesRepository(private val context: Context) {
         val SHOW_HEADER = booleanPreferencesKey("show_header")
         val SHOW_FOOTER = booleanPreferencesKey("show_footer")
         val SHOW_SIGNATURE = booleanPreferencesKey("show_signature")
+        val REPORT_IN_HINDI = booleanPreferencesKey("report_in_hindi")
         val AUTO_CALC_ENABLED = booleanPreferencesKey("auto_calc_enabled")
         val LOGO_IMAGE_PATH = stringPreferencesKey("logo_image_path")
         val SIGNATURE_IMAGE_PATH = stringPreferencesKey("signature_image_path")
@@ -66,6 +67,7 @@ class LabPreferencesRepository(private val context: Context) {
             showHeader = prefs[Keys.SHOW_HEADER] ?: defaultProfile.showHeader,
             showFooter = prefs[Keys.SHOW_FOOTER] ?: defaultProfile.showFooter,
             showSignature = prefs[Keys.SHOW_SIGNATURE] ?: defaultProfile.showSignature,
+            reportInHindi = prefs[Keys.REPORT_IN_HINDI] ?: defaultProfile.reportInHindi,
             logoImagePath = prefs[Keys.LOGO_IMAGE_PATH] ?: defaultProfile.logoImagePath,
             signatureImagePath = prefs[Keys.SIGNATURE_IMAGE_PATH] ?: defaultProfile.signatureImagePath,
             customRatesEncoded = prefs[Keys.CUSTOM_RATES_ENCODED] ?: defaultProfile.customRatesEncoded
@@ -98,6 +100,7 @@ class LabPreferencesRepository(private val context: Context) {
             prefs[Keys.SHOW_HEADER] = profile.showHeader
             prefs[Keys.SHOW_FOOTER] = profile.showFooter
             prefs[Keys.SHOW_SIGNATURE] = profile.showSignature
+            prefs[Keys.REPORT_IN_HINDI] = profile.reportInHindi
             prefs[Keys.LOGO_IMAGE_PATH] = profile.logoImagePath
             prefs[Keys.SIGNATURE_IMAGE_PATH] = profile.signatureImagePath
             prefs[Keys.CUSTOM_RATES_ENCODED] = profile.customRatesEncoded
@@ -137,6 +140,12 @@ class LabPreferencesRepository(private val context: Context) {
     suspend fun setShowSignature(show: Boolean) {
         context.labDataStore.edit { prefs ->
             prefs[Keys.SHOW_SIGNATURE] = show
+        }
+    }
+
+    suspend fun setReportInHindi(hindi: Boolean) {
+        context.labDataStore.edit { prefs ->
+            prefs[Keys.REPORT_IN_HINDI] = hindi
         }
     }
 
