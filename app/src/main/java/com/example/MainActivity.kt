@@ -419,6 +419,10 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
                                 onSelectPanel = viewModel::selectPanel,
                                 onUpdatePatientInfo = viewModel::updatePatientInfo,
                                 onUpdateTestValue = viewModel::updateTestValue,
+                                onUpdatePatientPhone = viewModel::updatePatientPhone,
+                                onUpdateRemarks = viewModel::updateRemarks,
+                                onAddCustomTest = viewModel::addCustomTest,
+                                onRemoveCustomTest = viewModel::removeCustomTest,
                                 onToggleAutoCalc = viewModel::toggleAutoCalculate,
                                 onAutoCalcIndices = viewModel::autoCalculateIndices,
                                 onAutoPatientCode = viewModel::generateNextPatientCode,
@@ -475,7 +479,8 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
                                     viewModel.generatePdf(switchToPreview = true, saveToCloud = true)
                                 },
                                 onSaveToUri = viewModel::savePdfToUri,
-                                onSharePdf = viewModel::shareCurrentPdf
+                                onSharePdf = viewModel::shareCurrentPdf,
+                                onShareWhatsApp = viewModel::shareCurrentPdfOnWhatsApp
                             )
 
                             AppTab.LAB_SETTINGS -> LabSettingsScreen(

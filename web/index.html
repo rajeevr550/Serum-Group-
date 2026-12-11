@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>CBC Lab PDF — Desktop Web &amp; 3-Device Cloud Sync</title>
-  <link rel="stylesheet" href="./styles.css?v=20261211f" />
+  <link rel="stylesheet" href="./styles.css?v=20261211g" />
 </head>
 <body>
   <!-- Sign-In Screen -->
@@ -140,6 +140,14 @@
               </div>
             </div>
 
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+              <div id="range-category-pill" class="range-pill">✓ Auto Normal Range: Male</div>
+              <div class="field" style="flex:1; min-width:210px;">
+                <label for="in-patient-phone">Patient Mobile (WhatsApp — Optional)</label>
+                <input id="in-patient-phone" class="input" type="tel" placeholder="10-digit WhatsApp No. (e.g. 9876543210)" />
+              </div>
+            </div>
+
             <div class="grid-2">
               <div class="field">
                 <label for="in-received-on">Received On (DD/MM/YYYY)</label>
@@ -160,6 +168,43 @@
           <!-- Active Panel Parameters -->
           <div id="test-fields-container"></div>
 
+          <!-- Custom / Unlisted Lab Tests -->
+          <div class="extras-box">
+            <div class="extras-title">
+              <span>+ Additional / Custom Tests</span>
+              <span id="custom-tests-count" style="font-size:11px; color:var(--ink-muted); font-weight:600;">0 / 15</span>
+            </div>
+            <div class="custom-test-inputs">
+              <input id="ct-name" class="input" placeholder="Test Name (e.g. Serum Lipase)" />
+              <input id="ct-result" class="input" placeholder="Result" />
+              <input id="ct-unit" class="input" placeholder="Unit" />
+              <input id="ct-range" class="input" placeholder="Normal Range" />
+              <select id="ct-flag" class="select" aria-label="Custom test flag">
+                <option value="">Auto</option>
+                <option value="H">↑ High</option>
+                <option value="L">↓ Low</option>
+                <option value="A">Abnormal</option>
+              </select>
+              <button id="btn-add-custom-test" class="btn btn-tonal btn-sm" style="white-space:nowrap;">+ Add</button>
+            </div>
+            <div id="custom-tests-list" class="custom-tests-list"></div>
+          </div>
+
+          <!-- Report Note / Remarks -->
+          <div class="extras-box">
+            <div class="extras-title">
+              <span>Report Note / Remarks (Printed on PDF)</span>
+              <span id="remarks-char-count" style="font-size:11px; color:var(--ink-muted); font-weight:600;">0 / 240</span>
+            </div>
+            <div id="remarks-preset-strip" class="remarks-chips">
+              <button type="button" class="mini-chip" data-remark="Correlate clinically.">Correlate clinically</button>
+              <button type="button" class="mini-chip" data-remark="Fasting sample recommended for repeat test.">Fasting repeat</button>
+              <button type="button" class="mini-chip" data-remark="Repeat test advised after 1 week if symptoms persist.">Repeat after 1 wk</button>
+              <button type="button" class="mini-chip" data-remark="Consult your physician with this report.">Consult physician</button>
+            </div>
+            <textarea id="in-remarks" class="input" rows="2" maxlength="240" placeholder="Optional clinical note, advice, or sample remark..."></textarea>
+          </div>
+
           <div class="entry-actions">
             <div id="entry-summary" style="font-size:13px; color:var(--ink-muted); font-weight:600;">Enter values to build PDF</div>
             <button id="btn-save-preview" class="btn btn-primary">Save &amp; Preview PDF</button>
@@ -174,6 +219,7 @@
               <button class="btn btn-outline btn-sm toggle-header-btn">Header</button>
               <button class="btn btn-outline btn-sm toggle-footer-btn">Footer</button>
               <button class="btn btn-outline btn-sm toggle-sign-btn">Sign</button>
+              <button id="btn-quick-whatsapp" class="btn btn-whatsapp btn-sm whatsapp-share-btn">WhatsApp</button>
               <button id="btn-quick-print" class="btn btn-primary btn-sm">Print / Save PDF</button>
             </div>
           </div>
@@ -240,6 +286,7 @@
               <button class="btn btn-outline btn-sm toggle-footer-btn">Footer</button>
               <button class="btn btn-outline btn-sm toggle-sign-btn">Sign</button>
               <button id="btn-back-entry" class="btn btn-outline btn-sm">Edit Values</button>
+              <button id="btn-full-whatsapp" class="btn btn-whatsapp btn-sm whatsapp-share-btn">WhatsApp</button>
               <button id="btn-full-print" class="btn btn-primary">Print / Save PDF</button>
             </div>
           </div>
@@ -300,6 +347,6 @@
   <div id="print-stage"></div>
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=20261211f"></script>
+  <script type="module" src="./app.js?v=20261211g"></script>
 </body>
 </html>

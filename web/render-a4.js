@@ -6,9 +6,13 @@ import {
   activePanelsFor,
   displayDoctorName,
   evaluateTest,
+  getCustomTests,
+  getRemarks,
+  resolveTestDefinition,
   widalCellsFor,
   widalOverallResult
-} from './catalog.js?v=20261211f';
+} from './catalog.js?v=20261211g';
+import { buildQrSvg } from './qr-code.js?v=20261211g';
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -68,6 +72,17 @@ function buildFooterAndSign(profile) {
   return wrap;
 }
 
+function buildQrPayload(input, profile, panels, customCount) {
+  const lab = (profile.labName || 'LAB').trim().slice(0, 20);
+  const code = (input.patientCode || 'N/A').trim().slice(0, 20);
+  const name = (input.patientName || 'PATIENT').trim().toUpperCase().slice(0, 24);
+  const dt = (input.reportedOn || input.receivedOn || '').trim().slice(0, 12);
+  const tags = panels.map(pid => PANELS.find(p => p.id === pid)?.shortTitle || pid);
+  if (customCount > 0) tags.push(`+${customCount} Custom`);
+  const summary = tags.join(',').slice(0, 24) || 'LAB';
+  return `LAB:${lab}|ID:${code}|PT:${name}|DT:${dt}|${summary}`.slice(0, 102);
+}
+
 export function buildPatientA4Sheet(input, profile) {
   const sheet = el('div', 'a4-sheet');
   const topSection = el('div', 'a4-top-section');
@@ -95,8 +110,10 @@ export function buildPatientA4Sheet(input, profile) {
 
   const values = input.values || {};
   const panels = activePanelsFor(values);
+  const customTests = getCustomTests(values);
+  const remarks = getRemarks(values);
 
-  if (panels.length === 0) {
+  if (panels.length === 0 && customTests.length === 0) {
     const empty = el('div', '', 'Enter test values on the left to preview the A4 report live.');
     empty.style.padding = '36px 12px';
     empty.style.textAlign = 'center';
@@ -162,24 +179,58 @@ export function buildPatientA4Sheet(input, profile) {
             table.appendChild(gr);
             lastGroup = def.group;
           }
-          const ev = evaluateTest(def, values[def.id]);
+          const resolved = resolveTestDefinition(def, input.sex, input.age);
+          const ev = evaluateTest(def, values[def.id], input.sex, input.age);
           const tr = el('tr');
-          tr.appendChild(el('td', '', def.label));
+          tr.appendChild(el('td', '', resolved.label));
           tr.appendChild(el('td', ev.red ? 'a4-val-red' : 'a4-val-bold', ev.display));
-          tr.appendChild(el('td', '', def.unit || ''));
-          tr.appendChild(el('td', '', def.normal || ''));
+          tr.appendChild(el('td', '', resolved.unit || ''));
+          tr.appendChild(el('td', '', resolved.normal || ''));
           table.appendChild(tr);
         });
         topSection.appendChild(table);
       }
     });
 
-    topSection.appendChild(el('div', 'a4-end-line', '****  END  OF  REPORT  ****'));
+    if (customTests.length > 0) {
+      topSection.appendChild(el('div', 'a4-panel-heading', '**  ADDITIONAL  /  CUSTOM  INVESTIGATIONS'));
+      const cTable = el('table', 'a4-table');
+      const trH = el('tr');
+      ['INVESTIGATION', 'RESULT', 'UNITS', 'NORMAL RANGE'].forEach(h => trH.appendChild(el('th', '', h)));
+      cTable.appendChild(trH);
+      customTests.forEach(ct => {
+        const tr = el('tr');
+        tr.appendChild(el('td', '', ct.name));
+        tr.appendChild(el('td', ct.red ? 'a4-val-red' : 'a4-val-bold', ct.display));
+        tr.appendChild(el('td', '', ct.unit || ''));
+        tr.appendChild(el('td', '', ct.normalRange || ''));
+        cTable.appendChild(tr);
+      });
+      topSection.appendChild(cTable);
+    }
+
+    if (remarks) {
+      const remBox = el('div', 'a4-remarks-box');
+      remBox.appendChild(el('strong', '', 'Note / Remarks: '));
+      remBox.appendChild(document.createTextNode(remarks));
+      topSection.appendChild(remBox);
+    }
+
+    const endQrRow = el('div', 'a4-end-qr-row');
+    const endCenter = el('div', 'a4-end-center');
+    endCenter.appendChild(el('div', 'a4-end-line', '****  END  OF  REPORT  ****'));
     if (profile.wishLine) {
       const wish = el('div', profile.showFooter ? 'a4-wish' : 'a4-wish a4-slot-hidden', profile.wishLine);
       if (!profile.showFooter) wish.setAttribute('aria-hidden', 'true');
-      topSection.appendChild(wish);
+      endCenter.appendChild(wish);
     }
+    endQrRow.appendChild(endCenter);
+
+    const qrWrap = el('div', 'a4-qr-wrap');
+    qrWrap.appendChild(buildQrSvg(buildQrPayload(input, profile, panels, customTests.length), 56));
+    qrWrap.appendChild(el('div', 'a4-qr-caption', 'Scan to Verify'));
+    endQrRow.appendChild(qrWrap);
+    topSection.appendChild(endQrRow);
   }
 
   sheet.appendChild(topSection);

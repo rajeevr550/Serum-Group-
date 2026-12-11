@@ -352,24 +352,240 @@ export function widalOverallResult(values) {
   return anySig ? 'POSITIVE' : 'NEGATIVE';
 }
 
-export function evaluateTest(def, rawValue) {
-  const trimmed = (rawValue || '').trim();
-  if (!trimmed) return { flag: 'NORMAL', red: false, display: '' };
+export function parseAgeYears(rawAge) {
+  const s = String(rawAge || '').trim().toLowerCase();
+  if (!s) return null;
+  const m = /(\d+(?:\.\d+)?)/.exec(s);
+  if (!m) return null;
+  const num = parseFloat(m[1]);
+  if (!Number.isFinite(num)) return null;
+  if (s.includes('month') || s.includes('mo')) return num / 12;
+  if (s.includes('day')) return num / 365;
+  return num;
+}
 
-  if (def.kind === 'QUAL') {
+export function patientCategoryLabel(sex = 'Male', ageRaw = '') {
+  const age = parseAgeYears(ageRaw);
+  if (age != null && age < 12) return 'Child (<12Y)';
+  return String(sex || '').trim().toLowerCase() === 'female' ? 'Female' : 'Male';
+}
+
+export function resolveTestDefinition(def, sex = 'Male', ageRaw = '') {
+  const age = parseAgeYears(ageRaw);
+  const isChild = age != null && age < 12;
+  const isFemale = String(sex || '').trim().toLowerCase() === 'female';
+
+  let ov = null;
+  switch (def.id) {
+    case 'hb':
+      if (isChild) ov = { min: 11.0, max: 14.0, normal: '11.0 - 14.0 g/dl' };
+      else if (isFemale) ov = { min: 12.0, max: 15.0, normal: '12.0 - 15.0 g/dl' };
+      break;
+    case 'rbc':
+      if (isChild) ov = { min: 3.8, max: 5.5, normal: '3.8 - 5.5 mill/cumm' };
+      else if (isFemale) ov = { min: 3.8, max: 5.2, normal: '3.8 - 5.2 mill/cumm' };
+      break;
+    case 'hct':
+      if (isChild) ov = { min: 32.0, max: 44.0, normal: '32 - 44 %' };
+      else if (isFemale) ov = { min: 34.0, max: 46.0, normal: '34 - 46 %' };
+      break;
+    case 'wbc':
+      if (isChild) ov = { min: 5000, max: 14500, normal: '5000 - 14500/cumm' };
+      break;
+    case 'esr':
+      if (isChild) ov = { min: 0, max: 10, normal: '0 - 10 mm/hr' };
+      else if (isFemale) ov = { min: 0, max: 20, normal: '0 - 20 mm/hr' };
+      else ov = { min: 0, max: 15, normal: '0 - 15 mm/hr' };
+      break;
+    case 'creatinine':
+      if (isChild) ov = { min: 0.3, max: 0.7, normal: '0.3 - 0.7 mg/dl' };
+      else if (isFemale) ov = { min: 0.5, max: 1.1, normal: '0.5 - 1.1 mg/dl' };
+      else ov = { min: 0.7, max: 1.3, normal: '0.7 - 1.3 mg/dl' };
+      break;
+    case 'uric_acid':
+      if (isChild) ov = { min: 2.0, max: 5.5, normal: '2.0 - 5.5 mg/dl' };
+      else if (isFemale) ov = { min: 2.6, max: 6.0, normal: '2.6 - 6.0 mg/dl' };
+      else ov = { min: 3.5, max: 7.2, normal: '3.5 - 7.2 mg/dl' };
+      break;
+    case 'sgpt':
+    case 'sgpt_only':
+      if (isChild || isFemale) ov = { min: 0, max: 35, normal: '0 - 35 U/L' };
+      break;
+    case 'sgot':
+    case 'sgot_only':
+      if (isChild) ov = { min: 0, max: 45, normal: '0 - 45 U/L' };
+      else if (isFemale) ov = { min: 0, max: 32, normal: '0 - 32 U/L' };
+      break;
+    case 'ggt':
+      if (isChild) ov = { min: 0, max: 30, normal: '0 - 30 U/L' };
+      else if (isFemale) ov = { min: 0, max: 38, normal: '0 - 38 U/L' };
+      break;
+    case 'alp':
+      if (isChild) ov = { min: 100, max: 350, normal: '100 - 350 U/L' };
+      break;
+    case 'hdl':
+      if (isFemale && !isChild) ov = { min: 50, max: 65, normal: '50 - 65 mg/dl' };
+      break;
+    case 'ferritin':
+      if (isChild) ov = { min: 7, max: 140, normal: '7 - 140 ng/ml' };
+      else if (isFemale) ov = { min: 11, max: 307, normal: '11 - 307 ng/ml' };
+      else ov = { min: 24, max: 336, normal: '24 - 336 ng/ml' };
+      break;
+    case 'serum_iron':
+      if (isChild) ov = { min: 50, max: 120, normal: '50 - 120 ug/dl' };
+      else if (isFemale) ov = { min: 50, max: 170, normal: '50 - 170 ug/dl' };
+      else ov = { min: 65, max: 175, normal: '65 - 175 ug/dl' };
+      break;
+    case 'testosterone':
+      if (isChild) ov = { min: 0, max: 30, normal: '0 - 30 ng/dl' };
+      else if (isFemale) ov = { min: 15, max: 70, normal: '15 - 70 ng/dl' };
+      break;
+    case 'prolactin':
+      if (!isFemale && !isChild) ov = { min: 2.0, max: 18.0, normal: '2.0 - 18.0 ng/ml' };
+      break;
+    case 'estradiol':
+      if (!isFemale && !isChild) ov = { min: 10, max: 40, normal: '10 - 40 pg/ml' };
+      break;
+    case 'cpk_total':
+    case 'ck_total':
+      if (isFemale && !isChild) ov = { min: 26, max: 192, normal: '26 - 192 U/L' };
+      break;
+    default:
+      break;
+  }
+  return ov ? { ...def, ...ov } : def;
+}
+
+export function evaluateTest(def, rawValue, sex = 'Male', age = '') {
+  const resolved = resolveTestDefinition(def, sex, age);
+  const trimmed = (rawValue || '').trim();
+  if (!trimmed) return { flag: 'NORMAL', red: false, display: '', normal: resolved.normal || '' };
+
+  if (resolved.kind === 'QUAL') {
     const lower = trimmed.toLowerCase();
     const isNegative = lower.includes('non-reactive') || lower.includes('negative') || lower === 'nil';
-    const red = !isNegative && (def.abnormal || []).some(k => lower.includes(k));
-    return { flag: 'NORMAL', red, display: trimmed };
+    const red = !isNegative && (resolved.abnormal || []).some(k => lower.includes(k));
+    return { flag: 'NORMAL', red, display: trimmed, normal: resolved.normal || '' };
   }
 
   const num = Number(trimmed);
-  if (Number.isNaN(num) || def.min == null || def.max == null) {
-    return { flag: 'NORMAL', red: false, display: trimmed };
+  if (Number.isNaN(num) || resolved.min == null || resolved.max == null) {
+    return { flag: 'NORMAL', red: false, display: trimmed, normal: resolved.normal || '' };
   }
-  if (num > def.max) return { flag: 'HIGH', red: true, display: `↑${trimmed}` };
-  if (num < def.min) return { flag: 'LOW', red: true, display: `↓${trimmed}` };
-  return { flag: 'NORMAL', red: false, display: trimmed };
+  if (num > resolved.max) return { flag: 'HIGH', red: true, display: `↑${trimmed}`, normal: resolved.normal || '' };
+  if (num < resolved.min) return { flag: 'LOW', red: true, display: `↓${trimmed}`, normal: resolved.normal || '' };
+  return { flag: 'NORMAL', red: false, display: trimmed, normal: resolved.normal || '' };
+}
+
+export const KEY_PATIENT_PHONE = '_meta_phone';
+export const KEY_REMARKS_1 = '_meta_remarks';
+export const KEY_REMARKS_2 = '_meta_remarks2';
+export const CUSTOM_TEST_PREFIX = '__ct_';
+export const MAX_CUSTOM_TESTS = 15;
+
+export function isMetaKey(key) {
+  return key === KEY_PATIENT_PHONE || key === KEY_REMARKS_1 || key === KEY_REMARKS_2 || String(key || '').startsWith(CUSTOM_TEST_PREFIX);
+}
+
+export function getPatientPhone(values) {
+  return String((values || {})[KEY_PATIENT_PHONE] || '');
+}
+
+export function withPatientPhone(values, phone) {
+  const next = { ...(values || {}) };
+  const clean = String(phone || '').replace(/[^0-9+\-\s]/g, '').slice(0, 20);
+  if (!clean.trim()) delete next[KEY_PATIENT_PHONE];
+  else next[KEY_PATIENT_PHONE] = clean;
+  return next;
+}
+
+export function getRemarks(values) {
+  const v = values || {};
+  return `${v[KEY_REMARKS_1] || ''}${v[KEY_REMARKS_2] || ''}`.trim();
+}
+
+export function withRemarks(values, remarks) {
+  const next = { ...(values || {}) };
+  const clean = String(remarks || '').replace(/[\r\n]+/g, ' ').slice(0, 240);
+  if (!clean.trim()) {
+    delete next[KEY_REMARKS_1];
+    delete next[KEY_REMARKS_2];
+  } else {
+    next[KEY_REMARKS_1] = clean.slice(0, 120);
+    if (clean.length > 120) next[KEY_REMARKS_2] = clean.slice(120);
+    else delete next[KEY_REMARKS_2];
+  }
+  return next;
+}
+
+const CUSTOM_RANGE_RE = /(-?\d+(?:\.\d+)?)\s*(?:-|to)\s*(-?\d+(?:\.\d+)?)/i;
+
+export function inferCustomFlag(rawResult, rawRange) {
+  const value = Number(String(rawResult || '').trim());
+  if (!Number.isFinite(value)) return 'NORMAL';
+  const m = CUSTOM_RANGE_RE.exec(String(rawRange || ''));
+  if (!m) return 'NORMAL';
+  const min = parseFloat(m[1]);
+  const max = parseFloat(m[2]);
+  if (!Number.isFinite(min) || !Number.isFinite(max)) return 'NORMAL';
+  if (value > max) return 'HIGH';
+  if (value < min) return 'LOW';
+  return 'NORMAL';
+}
+
+export function getCustomTests(values) {
+  const v = values || {};
+  return Object.entries(v)
+    .filter(([k, val]) => k.startsWith(CUSTOM_TEST_PREFIX) && String(val || '').trim())
+    .sort(([a], [b]) => {
+      const na = parseInt(a.slice(CUSTOM_TEST_PREFIX.length), 10) || 999;
+      const nb = parseInt(b.slice(CUSTOM_TEST_PREFIX.length), 10) || 999;
+      return na - nb;
+    })
+    .map(([key, encoded]) => {
+      const parts = String(encoded).split('|');
+      const name = (parts[0] || '').trim();
+      const result = (parts[1] || '').trim();
+      if (!name || !result) return null;
+      const unit = (parts[2] || '').trim();
+      const normalRange = (parts[3] || '').trim();
+      const manualFlag = (parts[4] || '').trim().toUpperCase();
+      const flag = manualFlag === 'H' ? 'HIGH' : manualFlag === 'L' ? 'LOW' : manualFlag === 'A' ? 'NORMAL' : inferCustomFlag(result, normalRange);
+      const red = flag !== 'NORMAL' || manualFlag === 'A';
+      const display = flag === 'HIGH' ? `↑${result}` : flag === 'LOW' ? `↓${result}` : result;
+      return { key, name, result, unit, normalRange, manualFlag, flag, red, display };
+    })
+    .filter(Boolean);
+}
+
+export function addCustomTest(values, { name, result, unit = '', normalRange = '', manualFlag = '' }) {
+  const cleanName = String(name || '').replace(/\|/g, '/').trim().slice(0, 44);
+  const cleanResult = String(result || '').replace(/\|/g, '/').trim().slice(0, 24);
+  if (!cleanName || !cleanResult) return values || {};
+
+  const v = { ...(values || {}) };
+  const existingKeys = Object.keys(v).filter(k => k.startsWith(CUSTOM_TEST_PREFIX));
+  if (existingKeys.length >= MAX_CUSTOM_TESTS) return v;
+  const maxIdx = existingKeys.reduce((acc, k) => Math.max(acc, parseInt(k.slice(CUSTOM_TEST_PREFIX.length), 10) || 0), 0);
+  const cleanUnit = String(unit || '').replace(/\|/g, '/').trim().slice(0, 18);
+  const cleanRange = String(normalRange || '').replace(/\|/g, '/').trim().slice(0, 28);
+  const cleanFlag = String(manualFlag || '').trim().toUpperCase().slice(0, 1);
+  const encoded = `${cleanName}|${cleanResult}|${cleanUnit}|${cleanRange}|${cleanFlag}`.slice(0, 120);
+  v[`${CUSTOM_TEST_PREFIX}${maxIdx + 1}`] = encoded;
+  return v;
+}
+
+export function removeCustomTest(values, key) {
+  const next = { ...(values || {}) };
+  delete next[key];
+  return next;
+}
+
+export function normalizeWhatsAppPhone(rawPhone) {
+  const digits = String(rawPhone || '').replace(/\D/g, '');
+  if (digits.length === 10) return `91${digits}`;
+  if (digits.length === 11 && digits.startsWith('0')) return `91${digits.slice(1)}`;
+  return digits;
 }
 
 export function applyAutoCalculations(values, changedId) {
@@ -494,11 +710,21 @@ export function activePanelsFor(values) {
   return PANELS.filter(p => set.has(p.id)).map(p => p.id);
 }
 
-export function countAbnormalFlags(values) {
+export function countEnteredTests(values) {
+  const v = values || {};
+  const std = Object.entries(v).filter(([k, val]) => !isMetaKey(k) && String(val || '').trim()).length;
+  return std + getCustomTests(v).length;
+}
+
+export function countAbnormalFlags(values, sex = 'Male', age = '') {
   let count = 0;
+  const v = values || {};
   ALL_TESTS.forEach(t => {
-    const v = values[t.id];
-    if (v && evaluateTest(t, v).red) count++;
+    const raw = v[t.id];
+    if (raw && evaluateTest(t, raw, sex, age).red) count++;
+  });
+  getCustomTests(v).forEach(ct => {
+    if (ct.red) count++;
   });
   return count;
 }

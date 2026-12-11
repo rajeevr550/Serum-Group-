@@ -13,6 +13,7 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import com.example.model.CbcCalculator
 import com.example.model.CbcReportInput
+import com.example.model.CustomTestItem
 import com.example.model.EvaluatedTestRow
 import com.example.model.LabProfile
 import com.example.model.LabTestCatalog
@@ -55,6 +56,8 @@ object CbcPdfGenerator {
             val overallResult: String,
             val rows: List<Pair<String, List<Boolean>>>
         ) : ReportLineItem
+        data class CustomRow(val item: CustomTestItem) : ReportLineItem
+        data class RemarksBlock(val text: String) : ReportLineItem
         data class PanelSpacer(val height: Float) : ReportLineItem
     }
 
@@ -129,6 +132,13 @@ object CbcPdfGenerator {
                     drawWidalMatrix(canvas, item, y)
                     y += 126f
                 }
+                is ReportLineItem.CustomRow -> {
+                    y += 16.0f
+                    drawCustomTestRow(canvas, item.item, y)
+                }
+                is ReportLineItem.RemarksBlock -> {
+                    y += drawRemarksBlock(canvas, item.text, y)
+                }
                 is ReportLineItem.PanelSpacer -> {
                     y += item.height
                 }
@@ -146,7 +156,9 @@ object CbcPdfGenerator {
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD_ITALIC)
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText("****  END OF REPORT  ****", PAGE_WIDTH / 2f + 20f, y, endPaint)
+        canvas.drawText("****  END OF REPORT  ****", PAGE_WIDTH / 2f, y, endPaint)
+
+        drawVerificationQr(canvas, input, profile)
 
         val wishY = (y + 18f).coerceAtMost(656f)
         if (profile.showSignature) {
@@ -169,7 +181,10 @@ object CbcPdfGenerator {
     }
 
     private fun buildLineItems(input: CbcReportInput): List<ReportLineItem> {
-        val activePanels = CbcCalculator.activePanels(input).ifEmpty { listOf(TestPanelId.CBC) }
+        val customTests = input.customTests
+        val activePanels = CbcCalculator.activePanels(input).ifEmpty {
+            if (customTests.isNotEmpty()) emptyList() else listOf(TestPanelId.CBC)
+        }
         val items = mutableListOf<ReportLineItem>()
 
         activePanels.forEachIndexed { panelIndex, panelId ->
@@ -209,10 +224,25 @@ object CbcPdfGenerator {
                         items += ReportLineItem.GroupHeading(def.groupHeading)
                         lastGroup = def.groupHeading
                     }
-                    val evaluated = CbcCalculator.evaluateRow(def, input.valueOf(def.id))
+                    val evaluated = CbcCalculator.evaluateRow(def, input.valueOf(def.id), input.sex, input.age)
                     items += ReportLineItem.TestRow(evaluated, showUnitsAndRange = showUnitsAndRange)
                 }
             }
+        }
+
+        if (customTests.isNotEmpty()) {
+            if (items.isNotEmpty()) items += ReportLineItem.PanelSpacer(14f)
+            items += ReportLineItem.PanelBanner("**  ADDITIONAL  /  CUSTOM  INVESTIGATIONS")
+            items += ReportLineItem.TableColumnsHeader(showUnitsAndRange = true)
+            customTests.forEach { custom ->
+                items += ReportLineItem.CustomRow(custom)
+            }
+        }
+
+        val remarks = input.remarks
+        if (remarks.isNotBlank()) {
+            items += ReportLineItem.PanelSpacer(10f)
+            items += ReportLineItem.RemarksBlock(remarks)
         }
         return items
     }
@@ -222,7 +252,9 @@ object CbcPdfGenerator {
         is ReportLineItem.TableColumnsHeader -> 18f
         is ReportLineItem.GroupHeading -> 15.5f
         is ReportLineItem.TestRow -> 16.0f
+        is ReportLineItem.CustomRow -> 16.0f
         is ReportLineItem.WidalMatrixBlock -> 126f
+        is ReportLineItem.RemarksBlock -> 34f
         is ReportLineItem.PanelSpacer -> item.height
     }
 
@@ -341,6 +373,133 @@ object CbcPdfGenerator {
             }
         }
         canvas.drawLine(MARGIN_LEFT, baselineY + 4.5f, MARGIN_RIGHT, baselineY + 4.5f, subtleLinePaint)
+    }
+
+    private fun drawCustomTestRow(canvas: Canvas, item: CustomTestItem, baselineY: Float) {
+        val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK
+            textSize = 9.1f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        }
+        val unitRangePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK
+            textSize = 8.7f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        }
+        val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (item.highlightRed) COLOR_ALERT_RED else COLOR_INK
+            textSize = if (item.highlightRed) 9.3f else 9.1f
+            typeface = Typeface.create(
+                Typeface.SANS_SERIF,
+                if (item.highlightRed) Typeface.BOLD else Typeface.NORMAL
+            )
+            textAlign = Paint.Align.CENTER
+        }
+        val subtleLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_ROW_DIVIDER
+            strokeWidth = 0.4f
+        }
+        canvas.drawText(item.name, MARGIN_LEFT + 4f, baselineY, labelPaint)
+        if (item.formattedResult.isNotEmpty()) {
+            canvas.drawText(item.formattedResult, 296f, baselineY, valuePaint)
+        }
+        if (item.unit.isNotEmpty()) {
+            canvas.drawText(item.unit, 342f, baselineY, unitRangePaint)
+        }
+        if (item.normalRange.isNotEmpty()) {
+            canvas.drawText(item.normalRange, 434f, baselineY, unitRangePaint)
+        }
+        canvas.drawLine(MARGIN_LEFT, baselineY + 4.5f, MARGIN_RIGHT, baselineY + 4.5f, subtleLinePaint)
+    }
+
+    private fun drawRemarksBlock(canvas: Canvas, remarks: String, topY: Float): Float {
+        val text = "Note / Remarks: $remarks"
+        val remarkPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_BLUE_TEXT
+            textSize = 8.6f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.ITALIC)
+        }
+        // Leave right-side clearance so remarks never overlap verification QR code
+        val boxWidth = (CONTENT_WIDTH - 68f).toInt().coerceAtLeast(240)
+        val layout = StaticLayout.Builder.obtain(text, 0, text.length, remarkPaint, boxWidth)
+            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+            .setLineSpacing(1.5f, 1.0f)
+            .build()
+        val boxHeight = layout.height + 10f
+        val rect = RectF(MARGIN_LEFT, topY, MARGIN_LEFT + boxWidth + 12f, topY + boxHeight)
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_BLUE_BOX_BG
+            style = Paint.Style.FILL
+        }
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_BLUE_BOX_BORDER
+            style = Paint.Style.STROKE
+            strokeWidth = 0.65f
+        }
+        canvas.drawRoundRect(rect, 3f, 3f, bgPaint)
+        canvas.drawRoundRect(rect, 3f, 3f, borderPaint)
+        canvas.save()
+        canvas.translate(MARGIN_LEFT + 6f, topY + 5f)
+        layout.draw(canvas)
+        canvas.restore()
+        return boxHeight + 6f
+    }
+
+    private fun drawVerificationQr(canvas: Canvas, input: CbcReportInput, profile: LabProfile) {
+        val panels = CbcCalculator.activePanels(input).take(4).joinToString(",") { it.shortTitle }
+        val payload = buildString {
+            append(profile.labName.trim().take(20))
+            append("|")
+            append(input.patientCode.trim().take(20))
+            append("|")
+            append(input.patientName.trim().uppercase().take(26))
+            append("|")
+            append(input.reportedOn.trim().take(12))
+            if (panels.isNotEmpty()) {
+                append("|")
+                append(panels.take(22))
+            }
+        }
+        val matrix = runCatching { QrCodeMatrix.encode(payload) }.getOrNull() ?: return
+        val n = matrix.size
+        val qrSize = 44f
+        val left = MARGIN_RIGHT - qrSize - 2f
+        val top = 609f
+        val cell = qrSize / n.toFloat()
+
+        val bgPaint = Paint().apply {
+            color = Color.WHITE
+            style = Paint.Style.FILL
+        }
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_ROW_DIVIDER
+            style = Paint.Style.STROKE
+            strokeWidth = 0.5f
+        }
+        canvas.drawRect(left - 2f, top - 2f, left + qrSize + 2f, top + qrSize + 2f, bgPaint)
+        canvas.drawRect(left - 2f, top - 2f, left + qrSize + 2f, top + qrSize + 2f, borderPaint)
+
+        val darkPaint = Paint().apply {
+            color = COLOR_INK
+            style = Paint.Style.FILL
+        }
+        for (r in 0 until n) {
+            for (c in 0 until n) {
+                if (matrix[r][c]) {
+                    val x = left + c * cell
+                    val y = top + r * cell
+                    canvas.drawRect(x, y, x + cell + 0.15f, y + cell + 0.15f, darkPaint)
+                }
+            }
+        }
+
+        val capPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK_MUTED
+            textSize = 6.2f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText("Scan to Verify", left + qrSize / 2f, top + qrSize + 8.5f, capPaint)
     }
 
     private fun drawWidalMatrix(

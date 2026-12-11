@@ -94,6 +94,20 @@ data class CbcReportInput(
     val values: Map<String, String> = emptyMap()
 ) {
     fun valueOf(id: String): String = values[id].orEmpty()
+
+    val patientPhone: String
+        get() = ReportExtrasCodec.getPatientPhone(values)
+
+    val remarks: String
+        get() = ReportExtrasCodec.getRemarks(values)
+
+    val customTests: List<CustomTestItem>
+        get() = ReportExtrasCodec.getCustomTests(values)
+
+    fun countEnteredTests(): Int {
+        val standardCount = values.count { (k, v) -> !ReportExtrasCodec.isMetaKey(k) && v.isNotBlank() }
+        return standardCount + customTests.size
+    }
 }
 
 data class EvaluatedTestRow(
@@ -2062,16 +2076,22 @@ object CbcCalculator {
         }
     }
 
-    fun evaluateRow(def: LabTestDefinition, rawValue: String): EvaluatedTestRow {
+    fun evaluateRow(
+        def: LabTestDefinition,
+        rawValue: String,
+        sex: String = "Male",
+        age: String = ""
+    ): EvaluatedTestRow {
+        val resolvedDef = LabReferenceRanges.resolveDefinition(def, sex, age)
         val trimmed = rawValue.trim()
-        val flag = if (def.inputKind == LabInputKind.NUMERIC && def.min != null && def.max != null) {
-            evaluateFlag(trimmed, def.min, def.max)
+        val flag = if (resolvedDef.inputKind == LabInputKind.NUMERIC && resolvedDef.min != null && resolvedDef.max != null) {
+            evaluateFlag(trimmed, resolvedDef.min, resolvedDef.max)
         } else {
             ValueFlag.NORMAL
         }
-        val qualAbnormal = def.inputKind == LabInputKind.QUALITATIVE &&
+        val qualAbnormal = resolvedDef.inputKind == LabInputKind.QUALITATIVE &&
             trimmed.isNotEmpty() &&
-            def.abnormalKeywords.any { kw ->
+            resolvedDef.abnormalKeywords.any { kw ->
                 val lower = trimmed.lowercase(Locale.ROOT)
                 when (kw) {
                     "positive" -> lower.contains("positive")
@@ -2080,7 +2100,7 @@ object CbcCalculator {
                 }
             }
         return EvaluatedTestRow(
-            definition = def,
+            definition = resolvedDef,
             rawValue = trimmed,
             flag = flag,
             isQualitativeAbnormal = qualAbnormal
@@ -2272,10 +2292,12 @@ object CbcCalculator {
     }
 
     fun countAbnormalFlags(input: CbcReportInput): Int {
-        return LabTestCatalog.allTests.count { def ->
+        val standardFlags = LabTestCatalog.allTests.count { def ->
             val v = input.valueOf(def.id)
-            v.isNotBlank() && evaluateRow(def, v).highlightRed
+            v.isNotBlank() && evaluateRow(def, v, input.sex, input.age).highlightRed
         }
+        val customFlags = input.customTests.count { it.highlightRed }
+        return standardFlags + customFlags
     }
 
     fun sampleForPanel(panelId: TestPanelId): Map<String, String> = when (panelId) {

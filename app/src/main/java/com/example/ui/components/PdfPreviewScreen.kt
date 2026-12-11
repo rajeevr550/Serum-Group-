@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -102,6 +103,7 @@ fun PdfPreviewScreen(
     onGenerateSampleAndPreview: () -> Unit,
     onSaveToUri: (android.net.Uri) -> Unit,
     onSharePdf: () -> Unit,
+    onShareWhatsApp: () -> Unit = onSharePdf,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -489,23 +491,52 @@ fun PdfPreviewScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 FilledTonalButton(
+                    onClick = onShareWhatsApp,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = NormalTealContainer,
+                        contentColor = NormalTeal
+                    ),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+                    modifier = Modifier
+                        .weight(1.08f)
+                        .height(48.dp)
+                        .testTag("whatsapp_pdf_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Send,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "WhatsApp",
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                FilledTonalButton(
                     onClick = onSharePdf,
                     shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
                     modifier = Modifier
-                        .weight(1f)
+                        .weight(0.9f)
+                        .height(48.dp)
                         .testTag("share_pdf_button")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Share,
                         contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(16.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = stringResource(R.string.action_share_pdf),
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -515,7 +546,7 @@ fun PdfPreviewScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
                     contentPadding = PaddingValues(0.dp),
                     modifier = Modifier
-                        .weight(1.18f)
+                        .weight(1.05f)
                         .height(48.dp)
                         .background(
                             brush = Brush.horizontalGradient(listOf(LabBurgundy, LabBurgundyBright)),
@@ -527,35 +558,38 @@ fun PdfPreviewScreen(
                         imageVector = Icons.Rounded.Download,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(16.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = stringResource(R.string.action_save_pdf),
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
                 OutlinedButton(
                     onClick = { PdfActionsHelper.printPdf(context, pdfFile) },
                     shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
                     modifier = Modifier
-                        .weight(1f)
+                        .weight(0.92f)
+                        .height(48.dp)
                         .testTag("print_pdf_button")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Print,
                         contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(16.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = stringResource(R.string.action_print_pdf),
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

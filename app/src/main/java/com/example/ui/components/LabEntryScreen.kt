@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Search
@@ -95,6 +96,7 @@ import com.example.R
 import com.example.model.CbcCalculator
 import com.example.model.CbcReportInput
 import com.example.model.LabInputKind
+import com.example.model.LabReferenceRanges
 import com.example.model.LabTestCatalog
 import com.example.model.LabTestDefinition
 import com.example.model.TestPanelId
@@ -124,6 +126,10 @@ fun LabEntryScreen(
     onSelectPanel: (TestPanelId) -> Unit,
     onUpdatePatientInfo: ((CbcReportInput) -> CbcReportInput) -> Unit,
     onUpdateTestValue: (String, String) -> Unit,
+    onUpdatePatientPhone: (String) -> Unit = {},
+    onUpdateRemarks: (String) -> Unit = {},
+    onAddCustomTest: (name: String, result: String, unit: String, normalRange: String, flag: String) -> Unit = { _, _, _, _, _ -> },
+    onRemoveCustomTest: (String) -> Unit = {},
     onToggleAutoCalc: (Boolean) -> Unit,
     onAutoCalcIndices: () -> Unit,
     onAutoPatientCode: () -> Unit = {},
@@ -140,7 +146,10 @@ fun LabEntryScreen(
 
     val activePanels = remember(input) { CbcCalculator.activePanels(input) }
     val flaggedCount = remember(input) { CbcCalculator.countAbnormalFlags(input) }
-    val totalEntered = remember(input) { input.values.count { it.value.isNotBlank() } }
+    val totalEntered = remember(input) { input.countEnteredTests() }
+    val rangeCategory = remember(input.sex, input.age) {
+        LabReferenceRanges.patientCategoryLabel(input.sex, input.age)
+    }
 
     val panelTests = remember(selectedPanel) {
         LabTestCatalog.testsForPanel(selectedPanel)
@@ -460,6 +469,47 @@ fun LabEntryScreen(
                                         }
                                     }
 
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Surface(
+                                        color = NormalTealContainer.copy(alpha = 0.7f),
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "Auto Normal Range: $rangeCategory",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = NormalTeal,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.height(10.dp))
+
+                                    OutlinedTextField(
+                                        value = input.patientPhone,
+                                        onValueChange = onUpdatePatientPhone,
+                                        label = { Text("Patient Mobile (WhatsApp)") },
+                                        placeholder = { Text("e.g. 9876543210") },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Phone,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(
+                                            keyboardType = KeyboardType.Phone,
+                                            imeAction = ImeAction.Next
+                                        ),
+                                        keyboardActions = KeyboardActions(
+                                            onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("patient_phone_input")
+                                    )
+
                                     Spacer(modifier = Modifier.height(10.dp))
 
                                     Row(
@@ -660,6 +710,8 @@ fun LabEntryScreen(
                                     TestParameterRow(
                                         definition = def,
                                         value = rawValue,
+                                        patientSex = input.sex,
+                                        patientAge = input.age,
                                         autoCalcEnabled = autoCalcEnabled,
                                         isLast = idx == tests.lastIndex,
                                         onValueChange = { onUpdateTestValue(def.id, it) }
@@ -742,6 +794,8 @@ fun LabEntryScreen(
                                 TestParameterRow(
                                     definition = def,
                                     value = rawValue,
+                                    patientSex = input.sex,
+                                    patientAge = input.age,
                                     autoCalcEnabled = autoCalcEnabled,
                                     isLast = idx == tests.lastIndex,
                                     onValueChange = { onUpdateTestValue(def.id, it) }
@@ -752,6 +806,23 @@ fun LabEntryScreen(
                             }
                         }
                     }
+                }
+
+                // Custom / Unlisted Lab Tests
+                item(key = "custom_tests_card") {
+                    CustomTestsCard(
+                        customTests = input.customTests,
+                        onAddCustomTest = onAddCustomTest,
+                        onRemoveCustomTest = onRemoveCustomTest
+                    )
+                }
+
+                // Report Note / Remarks
+                item(key = "report_remarks_card") {
+                    ReportRemarksCard(
+                        remarks = input.remarks,
+                        onRemarksChange = onUpdateRemarks
+                    )
                 }
 
                 item { Spacer(modifier = Modifier.height(8.dp)) }
@@ -793,11 +864,14 @@ fun LabEntryScreen(
                                 tint = if (flaggedCount > 0) AlertCrimson else NormalTeal,
                                 modifier = Modifier.size(14.dp)
                             )
-                            val panelSummary = if (activePanels.isEmpty()) {
-                                "Enter values to build PDF"
-                            } else {
-                                "$totalEntered test${if (totalEntered == 1) "" else "s"} (${activePanels.size} panel${if (activePanels.size == 1) "" else "s"})" +
-                                    if (flaggedCount > 0) " • $flaggedCount flagged" else ""
+                            val panelSummary = when {
+                                totalEntered == 0 -> "Enter values to build PDF"
+                                activePanels.isEmpty() ->
+                                    "$totalEntered custom test${if (totalEntered == 1) "" else "s"}" +
+                                        if (flaggedCount > 0) " • $flaggedCount flagged" else ""
+                                else ->
+                                    "$totalEntered test${if (totalEntered == 1) "" else "s"} (${activePanels.size} panel${if (activePanels.size == 1) "" else "s"})" +
+                                        if (flaggedCount > 0) " • $flaggedCount flagged" else ""
                             }
                             Text(
                                 text = panelSummary,
@@ -983,15 +1057,18 @@ private fun RowDivider() {
 private fun TestParameterRow(
     definition: LabTestDefinition,
     value: String,
+    patientSex: String,
+    patientAge: String,
     autoCalcEnabled: Boolean,
     isLast: Boolean,
     onValueChange: (String) -> Unit
 ) {
     val focusManager = LocalFocusManager.current
     val haptic = LocalHapticFeedback.current
-    val evaluated = remember(definition, value) {
-        CbcCalculator.evaluateRow(definition, value)
+    val evaluated = remember(definition, value, patientSex, patientAge) {
+        CbcCalculator.evaluateRow(definition, value, patientSex, patientAge)
     }
+    val resolvedDef = evaluated.definition
     val isFlagged = value.isNotBlank() && evaluated.highlightRed
     val rowTint = when {
         isFlagged -> AlertCrimsonContainer.copy(alpha = 0.32f)
@@ -1017,7 +1094,7 @@ private fun TestParameterRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = definition.label,
+                        text = resolvedDef.label,
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface
@@ -1043,12 +1120,12 @@ private fun TestParameterRow(
                     }
                 }
                 val subText = buildString {
-                    if (definition.normalRangeText.isNotEmpty()) {
-                        append("Normal: ${definition.normalRangeText}")
+                    if (resolvedDef.normalRangeText.isNotEmpty()) {
+                        append("Normal: ${resolvedDef.normalRangeText}")
                     }
-                    if (autoCalcEnabled && definition.autoHint != null) {
+                    if (autoCalcEnabled && resolvedDef.autoHint != null) {
                         if (isNotEmpty()) append(" • ")
-                        append(definition.autoHint)
+                        append(resolvedDef.autoHint)
                     }
                 }
                 if (subText.isNotEmpty()) {

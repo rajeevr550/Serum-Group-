@@ -267,6 +267,15 @@ html, body {
   color: var(--crimson);
 }
 
+.btn-whatsapp {
+  background: #1B8A4B;
+  color: #fff;
+}
+
+.btn-whatsapp:hover {
+  opacity: 0.93;
+}
+
 .btn-sm {
   padding: 6px 11px;
   font-size: 12.5px;
@@ -518,6 +527,81 @@ html, body {
   color: var(--crimson);
 }
 
+.range-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--teal-soft);
+  color: var(--teal);
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 99px;
+  width: fit-content;
+}
+
+.extras-box {
+  margin-top: 14px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: #faf7f6;
+}
+
+.extras-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--burgundy);
+  margin-bottom: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.custom-test-inputs {
+  display: grid;
+  grid-template-columns: 1.5fr 0.9fr 0.8fr 1.1fr 0.8fr auto;
+  gap: 6px;
+  align-items: center;
+}
+
+@media (max-width: 720px) {
+  .custom-test-inputs {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.custom-tests-list {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.custom-test-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 12.5px;
+}
+
+.custom-test-row.flagged {
+  background: rgba(255, 229, 231, 0.55);
+  border-color: rgba(211, 47, 47, 0.35);
+}
+
+.remarks-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
 /* Sticky Action Footer */
 .entry-actions {
   margin-top: 14px;
@@ -760,11 +844,35 @@ html, body {
   font-weight: 700;
 }
 
+.a4-remarks-box {
+  margin: 10px 0 6px;
+  padding: 6px 9px;
+  border: 1px solid #888;
+  border-radius: 4px;
+  background: #fafafa;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #1c1c1c;
+}
+
+.a4-end-qr-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.a4-end-center {
+  flex: 1;
+  text-align: center;
+}
+
 .a4-end-line {
   text-align: center;
   font-weight: 800;
   font-size: 11.5px;
-  margin: 12px 0 6px;
+  margin: 6px 0 4px;
 }
 
 .a4-wish {
@@ -772,7 +880,26 @@ html, body {
   font-style: italic;
   font-weight: 700;
   font-size: 11px;
-  margin-bottom: 10px;
+  margin-bottom: 4px;
+}
+
+.a4-qr-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid #d4d4d4;
+  border-radius: 4px;
+  background: #fff;
+  flex-shrink: 0;
+}
+
+.a4-qr-caption {
+  font-size: 8.5px;
+  font-weight: 700;
+  color: #444;
+  letter-spacing: 0.2px;
 }
 
 .a4-sign-row {

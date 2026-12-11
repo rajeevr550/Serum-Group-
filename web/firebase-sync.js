@@ -27,7 +27,7 @@ import {
   countAbnormalFlags,
   ddMMyyyyToIso,
   normalizeDoctorName
-} from './catalog.js?v=20261211f';
+} from './catalog.js?v=20261211g';
 
 // Public Firebase client config matching app/google-services.json & firebase_applet_config.xml
 // All reads and writes are protected server-side by firestore.rules.
@@ -250,13 +250,13 @@ export async function saveSyncedReport(user, lab, input, existingReportId = null
   Object.entries(input.values || {}).forEach(([k, v]) => {
     const trimmed = String(v ?? '').trim();
     if (trimmed && valCount < 120) {
-      cleanValues[k.slice(0, 40)] = trimmed.slice(0, 80);
+      cleanValues[k.slice(0, 40)] = trimmed.slice(0, 120);
       valCount++;
     }
   });
   const members = Array.from(new Set([...(lab.memberUids || []), uid])).slice(0, 10);
   const panels = activePanelsFor(cleanValues).slice(0, 12);
-  const abnormalCount = Math.min(200, countAbnormalFlags(cleanValues));
+  const abnormalCount = Math.min(200, countAbnormalFlags(cleanValues, input.sex, input.age));
   const reportDateIso = ddMMyyyyToIso(input.reportedOn || input.receivedOn);
 
   const sharedFields = {

@@ -61,6 +61,58 @@ object PdfActionsHelper {
         context.startActivity(chooser)
     }
 
+    fun sharePdfOnWhatsApp(
+        context: Context,
+        file: File,
+        patientPhone: String,
+        patientName: String,
+        patientCode: String,
+        labName: String
+    ) {
+        val uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            file
+        )
+        val cleanName = patientName.trim().ifEmpty { "Patient" }
+        val cleanCode = patientCode.trim().ifEmpty { "--" }
+        val cleanLab = labName.trim().ifEmpty { "SERUM GROUP" }
+        val message = "Namaste $cleanName, aapki Lab Report ($cleanCode) - $cleanLab se ready hai."
+        val digits = com.example.model.ReportExtrasCodec.normalizeWhatsAppPhone(patientPhone)
+
+        val candidates = listOf("com.whatsapp", "com.whatsapp.w4b")
+        for (pkg in candidates) {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/pdf"
+                setPackage(pkg)
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_TEXT, message)
+                if (digits.length >= 10) {
+                    putExtra("jid", "$digits@s.whatsapp.net")
+                }
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (intent.resolveActivity(context.packageManager) != null) {
+                runCatching {
+                    context.startActivity(intent)
+                    return
+                }
+            }
+        }
+
+        // Fallback: standard share sheet with ready message if WhatsApp is unavailable
+        val fallback = Intent(Intent.ACTION_SEND).apply {
+            type = "application/pdf"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_TEXT, message)
+            putExtra(Intent.EXTRA_SUBJECT, file.nameWithoutExtension)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooser = Intent.createChooser(fallback, "Share Lab Report PDF on WhatsApp")
+        chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(chooser)
+    }
+
     suspend fun copyPdfToUri(context: Context, sourceFile: File, targetUri: Uri): Boolean =
         withContext(Dispatchers.IO) {
             runCatching {

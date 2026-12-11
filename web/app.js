@@ -1,26 +1,38 @@
 import {
   ALL_TESTS,
   DEFAULT_LAB_PROFILE,
+  MAX_CUSTOM_TESTS,
   PANELS,
   WIDAL_ANTIGENS,
   WIDAL_DILUTIONS,
   activePanelsFor,
+  addCustomTest,
   applyAutoCalculations,
   countAbnormalFlags,
+  countEnteredTests,
   ddMMyyyyToIso,
   defaultMuPatientCode,
   displayDoctorName,
   evaluateTest,
   extractMuNumber,
+  getCustomTests,
+  getPatientPhone,
+  getRemarks,
   nextMuPatientCode,
   normalizeDoctorName,
+  normalizeWhatsAppPhone,
+  patientCategoryLabel,
+  removeCustomTest,
+  resolveTestDefinition,
   sampleForPanel,
   todayDDMMYYYY,
   todayIso,
   toggleWidalCell,
   widalCellsFor,
-  widalOverallResult
-} from './catalog.js?v=20261211f';
+  widalOverallResult,
+  withPatientPhone,
+  withRemarks
+} from './catalog.js?v=20261211g';
 import {
   checkRedirectSignInError,
   deleteSyncedReport,
@@ -35,8 +47,8 @@ import {
   subscribeUserLabs,
   subscribeUserWorkspace,
   switchActiveLab
-} from './firebase-sync.js?v=20261211f';
-import { buildPatientA4Sheet, buildRegisterA4Sheet } from './render-a4.js?v=20261211f';
+} from './firebase-sync.js?v=20261211g';
+import { buildPatientA4Sheet, buildRegisterA4Sheet } from './render-a4.js?v=20261211g';
 
 const PROFILE_KEY = 'cbc_lab_web_profile_v1';
 const PENDING_LAB_CODE_KEY = 'cbc_pending_lab_join_code_v1';
@@ -65,6 +77,7 @@ const state = {
   localMuHighWaterByIso: {},
   testSearchQuery: '',
   previewNodeBuilder: null,
+  previewReportInput: null,
   unsubs: []
 };
 
@@ -290,15 +303,74 @@ function renderPanelStrip() {
   });
 }
 
+function updateRangeCategoryBadge() {
+  const pill = $('range-category-pill');
+  if (pill) {
+    pill.textContent = `✓ Auto Normal Range: ${patientCategoryLabel(state.input.sex, state.input.age)}`;
+  }
+}
+
+function renderCustomTestsList() {
+  const list = $('custom-tests-list');
+  const countEl = $('custom-tests-count');
+  if (!list) return;
+  const items = getCustomTests(state.input.values);
+  if (countEl) countEl.textContent = `${items.length} / ${MAX_CUSTOM_TESTS}`;
+  list.replaceChildren();
+  items.forEach(ct => {
+    const row = document.createElement('div');
+    row.className = `custom-test-row ${ct.red ? 'flagged' : ''}`;
+
+    const info = document.createElement('div');
+    const title = document.createElement('div');
+    title.style.fontWeight = '700';
+    title.textContent = `${ct.name}: `;
+    const valSpan = document.createElement('span');
+    valSpan.style.fontWeight = '800';
+    if (ct.red) valSpan.style.color = 'var(--crimson)';
+    valSpan.textContent = `${ct.display}${ct.unit ? ` ${ct.unit}` : ''}`;
+    title.appendChild(valSpan);
+    info.appendChild(title);
+
+    if (ct.normalRange) {
+      const sub = document.createElement('div');
+      sub.style.fontSize = '11px';
+      sub.style.color = 'var(--ink-muted)';
+      sub.textContent = `Normal: ${ct.normalRange}`;
+      info.appendChild(sub);
+    }
+
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'btn btn-danger btn-sm';
+    del.textContent = 'Remove';
+    del.onclick = () => {
+      state.input.values = removeCustomTest(state.input.values, ct.key);
+      renderCustomTestsList();
+      renderEntrySummaryAndLiveA4();
+    };
+
+    row.appendChild(info);
+    row.appendChild(del);
+    list.appendChild(row);
+  });
+}
+
 function syncPatientInputsToDom() {
   $('in-patient-name').value = state.input.patientName;
   $('in-age').value = state.input.age;
   $('in-sex').value = state.input.sex;
   $('in-patient-code').value = state.input.patientCode;
   $('in-referred-by').value = state.input.referredBy;
+  $('in-patient-phone').value = getPatientPhone(state.input.values);
   $('in-received-on').value = state.input.receivedOn;
   $('in-reported-on').value = state.input.reportedOn;
+  const rem = getRemarks(state.input.values);
+  $('in-remarks').value = rem;
+  $('remarks-char-count').textContent = `${rem.length} / 240`;
   $('editing-banner').classList.toggle('hidden', !state.editingReportId);
+  updateRangeCategoryBadge();
+  renderCustomTestsList();
 }
 
 function updateValue(id, rawVal) {
@@ -405,14 +477,15 @@ function renderEntryForm() {
         lastGroup = groupHeading;
       }
       const val = state.input.values[def.id] || '';
-      const ev = evaluateTest(def, val);
+      const resolved = resolveTestDefinition(def, state.input.sex, state.input.age);
+      const ev = evaluateTest(def, val, state.input.sex, state.input.age);
       const row = document.createElement('div');
       row.className = `test-row ${val ? (ev.red ? 'flagged' : 'normal-filled') : ''}`;
 
       const info = document.createElement('div');
       const lbl = document.createElement('div');
       lbl.className = 'test-label';
-      lbl.textContent = def.label;
+      lbl.textContent = resolved.label;
       if (val && ev.red) {
         const fp = document.createElement('span');
         fp.className = 'flag-pill';
@@ -421,14 +494,15 @@ function renderEntryForm() {
       }
       const meta = document.createElement('div');
       meta.className = 'test-meta';
-      meta.textContent = [def.normal ? `Normal: ${def.normal}` : '', def.autoHint || ''].filter(Boolean).join(' • ');
+      meta.dataset.metaFor = def.id;
+      meta.textContent = [resolved.normal ? `Normal: ${resolved.normal}` : '', resolved.autoHint || ''].filter(Boolean).join(' • ');
       info.appendChild(lbl);
       info.appendChild(meta);
 
       const inp = document.createElement('input');
       inp.className = `input test-input ${val && ev.red ? 'flagged-text' : ''}`;
       inp.value = val;
-      inp.placeholder = def.unit || 'Value';
+      inp.placeholder = resolved.unit || 'Value';
       inp.oninput = e => {
         updateValue(def.id, e.target.value);
         // Refresh auto-calculated sibling inputs without losing cursor focus
@@ -438,10 +512,10 @@ function renderEntryForm() {
       row.appendChild(info);
       row.appendChild(inp);
 
-      if (def.options && def.options.length > 0) {
+      if (resolved.options && resolved.options.length > 0) {
         const opts = document.createElement('div');
         opts.className = 'quick-opts';
-        def.options.forEach(opt => {
+        resolved.options.forEach(opt => {
           const b = document.createElement('button');
           b.className = `mini-chip ${val.toLowerCase() === opt.toLowerCase() ? 'active' : ''}`;
           b.textContent = opt;
@@ -470,11 +544,16 @@ function refreshNumericFieldStyles(container) {
     }
     const def = ALL_TESTS.find(t => t.id === id);
     if (!def) return;
-    const ev = evaluateTest(def, latest);
+    const resolved = resolveTestDefinition(def, state.input.sex, state.input.age);
+    const ev = evaluateTest(def, latest, state.input.sex, state.input.age);
     const row = inp.closest('.test-row');
     if (row) {
       row.classList.toggle('flagged', Boolean(latest && ev.red));
       row.classList.toggle('normal-filled', Boolean(latest && !ev.red));
+      const meta = row.querySelector(`[data-meta-for="${id}"]`);
+      if (meta) {
+        meta.textContent = [resolved.normal ? `Normal: ${resolved.normal}` : '', resolved.autoHint || ''].filter(Boolean).join(' • ');
+      }
     }
     inp.classList.toggle('flagged-text', Boolean(latest && ev.red));
   });
@@ -482,11 +561,13 @@ function refreshNumericFieldStyles(container) {
 
 function renderEntrySummaryAndLiveA4() {
   const panels = activePanelsFor(state.input.values);
-  const count = Object.keys(state.input.values).filter(k => (state.input.values[k] || '').trim()).length;
-  const flags = countAbnormalFlags(state.input.values);
+  const count = countEnteredTests(state.input.values);
+  const flags = countAbnormalFlags(state.input.values, state.input.sex, state.input.age);
   $('entry-summary').textContent = count === 0
     ? 'Enter values to build PDF'
-    : `${count} test${count === 1 ? '' : 's'} (${panels.length} panel${panels.length === 1 ? '' : 's'})${flags > 0 ? ` • ${flags} flagged` : ''}`;
+    : panels.length === 0
+      ? `${count} custom test${count === 1 ? '' : 's'}${flags > 0 ? ` • ${flags} flagged` : ''}`
+      : `${count} test${count === 1 ? '' : 's'} (${panels.length} panel${panels.length === 1 ? '' : 's'})${flags > 0 ? ` • ${flags} flagged` : ''}`;
 
   const live = $('live-a4-container');
   live.replaceChildren(buildPatientA4Sheet(state.input, state.profile));
@@ -531,7 +612,8 @@ function getFilteredReports() {
       if (key !== state.selectedDoctorKey) return false;
     }
     if (q) {
-      const hay = `${r.patientName || ''} ${r.patientCode || ''} ${r.referredBy || ''}`.toLowerCase();
+      const phone = getPatientPhone(r.values);
+      const hay = `${r.patientName || ''} ${r.patientCode || ''} ${r.referredBy || ''} ${phone}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -664,6 +746,7 @@ function renderReportsTab() {
         receivedOn: rep.receivedOn || '', reportedOn: rep.reportedOn || '', values: rep.values || {}
       };
       $('full-preview-title').textContent = `${repInput.patientName} — A4 Report Preview`;
+      state.previewReportInput = repInput;
       state.previewNodeBuilder = () => buildPatientA4Sheet(repInput, state.profile);
       switchTab('preview');
     };
@@ -705,8 +788,27 @@ function renderReportsTab() {
 
 function openRegisterPreview(title, subtitle, reports, doctorSummaries, mode) {
   $('full-preview-title').textContent = title;
+  state.previewReportInput = null;
   state.previewNodeBuilder = () => buildRegisterA4Sheet({ title, subtitle, reports, doctorSummaries, mode, profile: state.profile });
   switchTab('preview');
+}
+
+function openWhatsAppShare(targetInput) {
+  const rep = targetInput || state.input;
+  const phone = normalizeWhatsAppPhone(getPatientPhone(rep.values));
+  const labName = (state.profile.labName || 'SERUM GROUP').trim();
+  const ptName = (rep.patientName || 'Patient').trim();
+  const ptCode = (rep.patientCode || '').trim();
+  const panels = activePanelsFor(rep.values || {}).map(pid => PANELS.find(p => p.id === pid)?.shortTitle || pid);
+  const customCount = getCustomTests(rep.values || {}).length;
+  if (customCount > 0) panels.push(`+${customCount} Custom`);
+  const summary = panels.join(', ') || 'Pathology Report';
+  const msg = `Namaste ${ptName}, aapki ${labName} Lab Report (${summary}${ptCode ? ` | Code: ${ptCode}` : ''}) ready hai. Kripya attached PDF report check karein.`;
+  const url = phone
+    ? `https://wa.me/${encodeURIComponent(phone)}?text=${encodeURIComponent(msg)}`
+    : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+  window.open(url, '_blank', 'noopener,noreferrer');
+  showToast(phone ? `Opening WhatsApp for +${phone} (attach saved PDF)` : 'Opening WhatsApp (select patient & attach saved PDF)');
 }
 
 // Wire Event Handlers
@@ -799,10 +901,23 @@ const bindPatientField = (id, key) => {
   });
 };
 bindPatientField('in-patient-name', 'patientName');
-bindPatientField('in-age', 'age');
-bindPatientField('in-sex', 'sex');
+$('in-age').addEventListener('input', e => {
+  state.input.age = e.target.value;
+  updateRangeCategoryBadge();
+  refreshNumericFieldStyles($('test-fields-container'));
+  renderEntrySummaryAndLiveA4();
+});
+$('in-sex').addEventListener('change', e => {
+  state.input.sex = e.target.value;
+  updateRangeCategoryBadge();
+  refreshNumericFieldStyles($('test-fields-container'));
+  renderEntrySummaryAndLiveA4();
+});
 bindPatientField('in-patient-code', 'patientCode');
 bindPatientField('in-referred-by', 'referredBy');
+$('in-patient-phone').addEventListener('input', e => {
+  state.input.values = withPatientPhone(state.input.values, e.target.value);
+});
 $('in-received-on').addEventListener('input', e => {
   state.input.receivedOn = e.target.value;
   if (/^\d{1,2}[/\-.]\d{1,2}[/\-.]\d{4}$/.test(e.target.value.trim())) {
@@ -812,6 +927,51 @@ $('in-received-on').addEventListener('input', e => {
   }
 });
 bindPatientField('in-reported-on', 'reportedOn');
+
+const handleAddCustomTest = () => {
+  const name = $('ct-name').value.trim();
+  const result = $('ct-result').value.trim();
+  if (!name || !result) {
+    showToast('Enter Custom Test Name and Result first');
+    return;
+  }
+  state.input.values = addCustomTest(state.input.values, {
+    name,
+    result,
+    unit: $('ct-unit').value,
+    normalRange: $('ct-range').value,
+    manualFlag: $('ct-flag').value
+  });
+  $('ct-name').value = '';
+  $('ct-result').value = '';
+  $('ct-unit').value = '';
+  $('ct-range').value = '';
+  $('ct-flag').value = '';
+  renderCustomTestsList();
+  renderEntrySummaryAndLiveA4();
+};
+$('btn-add-custom-test').onclick = handleAddCustomTest;
+['ct-name', 'ct-result', 'ct-unit', 'ct-range'].forEach(id => {
+  $(id).addEventListener('keydown', e => { if (e.key === 'Enter') handleAddCustomTest(); });
+});
+
+$('in-remarks').addEventListener('input', e => {
+  state.input.values = withRemarks(state.input.values, e.target.value);
+  $('remarks-char-count').textContent = `${getRemarks(state.input.values).length} / 240`;
+  renderEntrySummaryAndLiveA4();
+});
+document.querySelectorAll('#remarks-preset-strip .mini-chip').forEach(btn => {
+  btn.onclick = () => {
+    const preset = btn.dataset.remark || '';
+    const existing = getRemarks(state.input.values);
+    const next = existing.includes(preset) ? existing : (existing ? `${existing} ${preset}` : preset);
+    state.input.values = withRemarks(state.input.values, next);
+    const saved = getRemarks(state.input.values);
+    $('in-remarks').value = saved;
+    $('remarks-char-count').textContent = `${saved.length} / 240`;
+    renderEntrySummaryAndLiveA4();
+  };
+});
 
 $('in-test-search').addEventListener('input', e => {
   state.testSearchQuery = e.target.value;
@@ -863,6 +1023,7 @@ $('btn-save-preview').onclick = async () => {
   }
   $('full-preview-title').textContent = `${state.input.patientName || 'Patient'} — A4 Report Preview`;
   const snapshot = { ...state.input, values: { ...state.input.values } };
+  state.previewReportInput = snapshot;
   state.previewNodeBuilder = () => buildPatientA4Sheet(snapshot, state.profile);
   switchTab('preview');
 
@@ -891,6 +1052,8 @@ document.querySelectorAll('.toggle-sign-btn').forEach(b => b.onclick = () => {
   state.profile.showSignature = !state.profile.showSignature; persistProfile(); renderToggleButtons(); renderEntrySummaryAndLiveA4(); renderFullPreview();
 });
 
+$('btn-quick-whatsapp').onclick = () => openWhatsAppShare(state.input);
+$('btn-full-whatsapp').onclick = () => openWhatsAppShare(state.previewReportInput || state.input);
 $('btn-quick-print').onclick = () => printCurrentPreview(() => buildPatientA4Sheet(state.input, state.profile));
 $('btn-full-print').onclick = () => printCurrentPreview();
 $('btn-back-entry').onclick = () => switchTab('entry');

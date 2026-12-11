@@ -215,7 +215,8 @@ object ReportQueryHelper {
                 report.patientName.lowercase(Locale.ROOT).contains(q) ||
                 report.patientCode.lowercase(Locale.ROOT).contains(q) ||
                 report.referredBy.lowercase(Locale.ROOT).contains(q) ||
-                report.reportedOn.lowercase(Locale.ROOT).contains(q)
+                report.reportedOn.lowercase(Locale.ROOT).contains(q) ||
+                ReportExtrasCodec.getPatientPhone(report.values).lowercase(Locale.ROOT).contains(q)
 
             matchesDate && matchesDoctor && matchesSearch
         }

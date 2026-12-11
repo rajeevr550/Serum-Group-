@@ -14,6 +14,7 @@ import com.example.model.DateFilterPreset
 import com.example.model.DoctorReportSummary
 import com.example.model.LabProfile
 import com.example.model.LabWorkspaceDoc
+import com.example.model.ReportExtrasCodec
 import com.example.model.ReportQueryHelper
 import com.example.model.ReportsViewMode
 import com.example.model.SyncedLabReport
@@ -387,6 +388,50 @@ class CbcViewModel(
                 nextMap
             }
             state.copy(reportInput = state.reportInput.copy(values = finalMap))
+        }
+    }
+
+    fun updatePatientPhone(phone: String) {
+        _uiState.update { state ->
+            val updated = ReportExtrasCodec.withPatientPhone(state.reportInput.values, phone)
+            state.copy(reportInput = state.reportInput.copy(values = updated))
+        }
+    }
+
+    fun updateRemarks(remarks: String) {
+        _uiState.update { state ->
+            val updated = ReportExtrasCodec.withRemarks(state.reportInput.values, remarks)
+            state.copy(reportInput = state.reportInput.copy(values = updated))
+        }
+    }
+
+    fun addCustomTest(
+        name: String,
+        result: String,
+        unit: String,
+        normalRange: String,
+        manualFlag: String
+    ) {
+        _uiState.update { state ->
+            val updated = ReportExtrasCodec.addCustomTest(
+                values = state.reportInput.values,
+                name = name,
+                result = result,
+                unit = unit,
+                normalRange = normalRange,
+                manualFlag = manualFlag
+            )
+            state.copy(
+                reportInput = state.reportInput.copy(values = updated),
+                snackbarMessage = "Added custom test: ${name.trim()}"
+            )
+        }
+    }
+
+    fun removeCustomTest(key: String) {
+        _uiState.update { state ->
+            val updated = ReportExtrasCodec.removeCustomTest(state.reportInput.values, key)
+            state.copy(reportInput = state.reportInput.copy(values = updated))
         }
     }
 
@@ -790,6 +835,23 @@ class CbcViewModel(
     fun shareCurrentPdf() {
         val file = _uiState.value.generatedPdfFile ?: return
         PdfActionsHelper.sharePdf(appContext, file)
+    }
+
+    fun shareCurrentPdfOnWhatsApp() {
+        val state = _uiState.value
+        val file = state.generatedPdfFile ?: return
+        val activeInput = when (val target = state.previewTarget) {
+            is PreviewTarget.SavedPatient -> target.report.toCbcReportInput()
+            else -> state.reportInput
+        }
+        PdfActionsHelper.sharePdfOnWhatsApp(
+            context = appContext,
+            file = file,
+            patientPhone = activeInput.patientPhone,
+            patientName = activeInput.patientName,
+            patientCode = activeInput.patientCode,
+            labName = state.labProfile.labName
+        )
     }
 
     fun toggleShowHeader(show: Boolean) {
