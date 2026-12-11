@@ -26,6 +26,7 @@ import {
   deleteSyncedReport,
   ensureWorkspaceReady,
   joinLabByCode,
+  sanitizeLabCode,
   saveSyncedReport,
   signInWithGoogle,
   signOutAccount,
@@ -38,6 +39,7 @@ import {
 import { buildPatientA4Sheet, buildRegisterA4Sheet } from './render-a4.js';
 
 const PROFILE_KEY = 'cbc_lab_web_profile_v1';
+const PENDING_LAB_CODE_KEY = 'cbc_pending_lab_join_code_v1';
 
 const state = {
   user: null,
@@ -119,10 +121,40 @@ function clearSubscriptions() {
   state.unsubs = [];
 }
 
+function readPendingLabCode() {
+  try {
+    return sanitizeLabCode(sessionStorage.getItem(PENDING_LAB_CODE_KEY) || '');
+  } catch {
+    return '';
+  }
+}
+
+function savePendingLabCode(code) {
+  try {
+    if (code) sessionStorage.setItem(PENDING_LAB_CODE_KEY, code);
+    else sessionStorage.removeItem(PENDING_LAB_CODE_KEY);
+  } catch (_) {}
+}
+
 function startCloudListeners(user) {
   clearSubscriptions();
+  const pendingCode = readPendingLabCode();
+
   ensureWorkspaceReady(user, state.profile.labName)
-    .then(lab => { state.activeLab = lab; renderHeaderAndSettings(); })
+    .then(async lab => {
+      state.activeLab = lab;
+      if (pendingCode) {
+        savePendingLabCode('');
+        try {
+          const joinedCode = await joinLabByCode(user.uid, user.displayName, pendingCode);
+          state.activeLabIdPref = joinedCode;
+          showToast(`Joined Lab ${joinedCode}! Live reports syncing...`);
+        } catch (joinErr) {
+          showToast(joinErr.message || `Could not join ${pendingCode}`);
+        }
+      }
+      renderHeaderAndSettings();
+    })
     .catch(err => showToast(`Sync setup note: ${err.message || 'Check connection'}`));
 
   state.unsubs.push(
@@ -701,6 +733,55 @@ $('btn-google-signin').onclick = async () => {
   }
 };
 
+const handleAuthLabCodeJoin = async () => {
+  $('auth-error').classList.add('hidden');
+  const code = sanitizeLabCode($('in-auth-lab-code').value);
+  if (!code || code.length < 4) {
+    showAuthError(new Error('Sahi Lab Sync Code dalein (jaise LAB-XXXXXX).'));
+    return;
+  }
+  $('in-auth-lab-code').value = code;
+  if (state.user) {
+    try {
+      await joinLabByCode(state.user.uid, state.user.displayName, code);
+      showToast(`Joined Lab ${code}! Syncing reports...`);
+    } catch (err) {
+      showAuthError(err);
+    }
+    return;
+  }
+  savePendingLabCode(code);
+  try {
+    await signInWithGoogle();
+  } catch (err) {
+    showAuthError(err);
+  }
+};
+
+$('btn-auth-join-code').onclick = handleAuthLabCodeJoin;
+$('in-auth-lab-code').addEventListener('keydown', e => {
+  if (e.key === 'Enter') handleAuthLabCodeJoin();
+});
+$('in-auth-lab-code').addEventListener('input', e => {
+  e.target.value = e.target.value.toUpperCase();
+});
+
+// Pre-fill Lab Code if opened via ?lab=LAB-XXXXXX share link
+(() => {
+  const urlCode = sanitizeLabCode(new URLSearchParams(location.search).get('lab') || '');
+  if (urlCode && urlCode.length >= 4) {
+    $('in-auth-lab-code').value = urlCode;
+    savePendingLabCode(urlCode);
+    try {
+      const cleanUrl = `${location.pathname}${location.hash}`;
+      history.replaceState(null, '', cleanUrl);
+    } catch (_) {}
+  } else {
+    const savedPending = readPendingLabCode();
+    if (savedPending) $('in-auth-lab-code').value = savedPending;
+  }
+})();
+
 $('btn-settings-signin').onclick = () => $('btn-google-signin').click();
 $('btn-signout').onclick = async () => { clearSubscriptions(); await signOutAccount(); };
 
@@ -854,12 +935,31 @@ $('btn-copy-code').onclick = async () => {
   await navigator.clipboard.writeText(state.activeLab.id);
   showToast(`Copied Lab Sync Code: ${state.activeLab.id}`);
 };
+$('btn-copy-link').onclick = async () => {
+  if (!state.activeLab?.id) return;
+  const link = `${location.origin}${location.pathname}?lab=${encodeURIComponent(state.activeLab.id)}`;
+  await navigator.clipboard.writeText(link);
+  showToast(`Copied Web Join Link for ${state.activeLab.id}`);
+};
+$('sync-status-pill').style.cursor = 'pointer';
+$('sync-status-pill').title = 'Click to switch or join Lab Sync Code';
+$('sync-status-pill').onclick = () => switchTab('settings');
 $('btn-join-lab').onclick = async () => {
-  if (!state.user) return showToast('Sign in with Google first to join a lab.');
+  const code = sanitizeLabCode($('in-join-code').value);
+  if (!code || code.length < 4) return showToast('Valid Lab Sync Code dalein (e.g. LAB-XXXXXX)');
+  if (!state.user) {
+    savePendingLabCode(code);
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      showToast(err?.message || 'Sign in failed');
+    }
+    return;
+  }
   try {
-    const code = await joinLabByCode(state.user.uid, state.user.displayName, $('in-join-code').value);
+    const joined = await joinLabByCode(state.user.uid, state.user.displayName, code);
     $('in-join-code').value = '';
-    showToast(`Joined Lab ${code}! Syncing reports...`);
+    showToast(`Joined Lab ${joined}! Syncing reports...`);
   } catch (err) {
     showToast(err.message || 'Could not join lab code');
   }

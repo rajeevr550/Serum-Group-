@@ -31,8 +31,25 @@
           </div>
         </div>
         <div id="auth-error" class="hidden" style="background: var(--crimson-soft); color: var(--crimson); padding: 10px 12px; border-radius: 10px; font-size: 12.5px;"></div>
-        <button id="btn-google-signin" class="btn btn-primary" style="width: 100%; padding: 12px;">
-          Sign in with Google (Live 3-Device Sync)
+        <div style="background: var(--teal-soft); border: 1px solid rgba(10,117,105,0.22); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px;">
+          <label for="in-auth-lab-code" style="font-size: 12.5px; font-weight: 800; color: var(--teal);">
+            Join Lab with Lab Sync Code
+          </label>
+          <div class="input-inline">
+            <input id="in-auth-lab-code" class="input" placeholder="e.g. LAB-XXXXXX" style="text-transform: uppercase; font-weight: 700; letter-spacing: 0.5px;" />
+            <button id="btn-auth-join-code" class="btn btn-primary" style="white-space: nowrap;">Join Lab</button>
+          </div>
+          <div style="font-size: 11.5px; color: var(--ink-muted); line-height: 1.35;">
+            Phone app → Lab Setup ka code dalein. Patient data security ke liye pehli baar quick Google verification hogi, phir direct isi Lab se auto-sync ho jayega.
+          </div>
+        </div>
+        <div style="display:flex; align-items:center; gap:10px; color:var(--ink-muted); font-size:11.5px; font-weight:700;">
+          <span style="flex:1; height:1px; background:var(--border);"></span>
+          <span>OR</span>
+          <span style="flex:1; height:1px; background:var(--border);"></span>
+        </div>
+        <button id="btn-google-signin" class="btn btn-tonal" style="width: 100%; padding: 11px;">
+          Sign in with Google (Open My Lab)
         </button>
         <button id="btn-offline-mode" class="btn btn-outline" style="width: 100%;">
           Continue in Local Desktop Print Mode
@@ -236,12 +253,15 @@
           <div class="card">
             <div class="card-title"><span>3-Device Live Cloud Sync &amp; Account</span></div>
             <div id="account-info" style="font-size:13.5px; margin-bottom:12px; color:var(--ink-muted);"></div>
-            <div id="lab-code-box" style="background:var(--teal-soft); color:var(--teal); padding:12px; border-radius:12px; margin-bottom:12px; display:flex; justify-content:space-between; align-items:center;">
+            <div id="lab-code-box" style="background:var(--teal-soft); color:var(--teal); padding:12px; border-radius:12px; margin-bottom:12px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
               <div>
                 <div style="font-size:11.5px; font-weight:700;">Active Lab Sync Code</div>
                 <div id="active-lab-code" style="font-size:18px; font-weight:800;">--</div>
               </div>
-              <button id="btn-copy-code" class="btn btn-outline btn-sm">Copy Code</button>
+              <div style="display:flex; gap:6px;">
+                <button id="btn-copy-code" class="btn btn-outline btn-sm">Copy Code</button>
+                <button id="btn-copy-link" class="btn btn-tonal btn-sm">Copy Web Link</button>
+              </div>
             </div>
             <div class="input-inline" style="margin-bottom:12px;">
               <input id="in-join-code" class="input" placeholder="Join Lab Sync Code (e.g. LAB-XXXXXX)" />

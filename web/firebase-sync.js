@@ -46,7 +46,7 @@ const app = initializeApp(FIREBASE_CONFIG);
 export const auth = getAuth(app);
 export const db = getFirestore(app, FIRESTORE_DATABASE_ID);
 
-function sanitizeLabCode(raw) {
+export function sanitizeLabCode(raw) {
   return (raw || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 64);
 }
 
@@ -185,15 +185,50 @@ export async function joinLabByCode(uid, displayName, rawCode) {
   const code = sanitizeLabCode(rawCode);
   if (!code || code.length < 4) throw new Error('Valid Lab Sync Code dalein (e.g. LAB-XXXXXX)');
   const labRef = doc(db, 'labs', code);
-  await updateDoc(labRef, {
-    memberUids: arrayUnion(uid),
-    updatedAt: serverTimestamp()
-  });
-  await updateDoc(doc(db, 'users', uid), {
-    activeLabId: code,
-    displayName: (displayName || '').trim().slice(0, 120),
-    updatedAt: serverTimestamp()
-  });
+
+  // Check if this account is already a member of the requested lab
+  let alreadyMember = false;
+  try {
+    const existingSnap = await getDoc(labRef);
+    if (existingSnap.exists() && (existingSnap.data().memberUids || []).includes(uid)) {
+      alreadyMember = true;
+    }
+  } catch (_) {
+    // Expected when not yet a member (firestore.rules blocks get before joining)
+  }
+
+  if (!alreadyMember) {
+    try {
+      await updateDoc(labRef, {
+        memberUids: arrayUnion(uid),
+        updatedAt: serverTimestamp()
+      });
+    } catch (err) {
+      if (err?.code === 'not-found') {
+        throw new Error(`Lab Code "${code}" nahi mila. Phone app → Lab Setup me sahi code check karein.`);
+      }
+      throw new Error(`Lab "${code}" join nahi ho saka: ${err?.message || 'Code check karein'}`);
+    }
+  }
+
+  const userRef = doc(db, 'users', uid);
+  const safeName = (displayName || '').trim().slice(0, 120);
+  const userSnap = await getDoc(userRef);
+  if (userSnap.exists()) {
+    await updateDoc(userRef, {
+      activeLabId: code,
+      displayName: safeName,
+      updatedAt: serverTimestamp()
+    });
+  } else {
+    await setDoc(userRef, {
+      userId: uid,
+      displayName: safeName,
+      activeLabId: code,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+  }
   return code;
 }
 
