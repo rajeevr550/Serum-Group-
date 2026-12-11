@@ -51,6 +51,7 @@ enum class AppTab {
     ENTRY,
     REPORTS,
     PREVIEW,
+    MEDIRX,
     LAB_SETTINGS
 }
 

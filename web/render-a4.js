@@ -15,8 +15,8 @@ import {
   resolveTestDefinition,
   widalCellsFor,
   widalOverallResult
-} from './catalog.js?v=20261211h';
-import { buildQrSvg } from './qr-code.js?v=20261211h';
+} from './catalog.js?v=20261211i';
+import { buildQrSvg } from './qr-code.js?v=20261211i';
 
 function el(tag, className, text) {
   const node = document.createElement(tag);

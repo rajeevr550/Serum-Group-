@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>CBC Lab PDF — Desktop Web &amp; 3-Device Cloud Sync</title>
-  <link rel="stylesheet" href="./styles.css?v=20261211h" />
+  <link rel="stylesheet" href="./styles.css?v=20261211i" />
 </head>
 <body>
   <!-- Sign-In Screen -->
@@ -73,6 +73,7 @@
         <button class="nav-btn active" data-tab="entry">Enter Values</button>
         <button class="nav-btn" data-tab="reports">Reports <span id="nav-reports-badge" class="badge-count hidden">0</span></button>
         <button class="nav-btn" data-tab="preview">PDF Preview</button>
+        <button class="nav-btn" data-tab="medirx">MediRx</button>
         <button class="nav-btn" data-tab="settings">Lab Setup</button>
       </nav>
 
@@ -363,7 +364,32 @@
         <div id="full-a4-container" class="a4-canvas-wrap"></div>
       </section>
 
-      <!-- TAB 4: LAB HEADER & 3-DEVICE SYNC SETTINGS -->
+      <!-- TAB 4: MEDIRX EMBEDDED WORKSPACE -->
+      <section id="tab-medirx" class="hidden">
+        <div class="card medirx-shell-card">
+          <div class="preview-toolbar" style="margin-bottom:10px;">
+            <div>
+              <strong style="color:var(--burgundy); font-size:15px;">MediRx</strong>
+              <div style="font-size:12px; color:var(--ink-muted);">Integrated MediRx Workspace (rajeevr550.github.io/MediRx-/)</div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" id="btn-medirx-reload" class="btn btn-outline btn-sm">Reload</button>
+              <a id="btn-medirx-open" href="https://rajeevr550.github.io/MediRx-/" target="_blank" rel="noopener noreferrer" class="btn btn-tonal btn-sm" style="text-decoration:none;">Open Full Tab ↗</a>
+            </div>
+          </div>
+          <div class="medirx-frame-wrap">
+            <iframe
+              id="medirx-iframe"
+              title="MediRx Workspace"
+              class="medirx-iframe"
+              loading="lazy"
+              allow="clipboard-read; clipboard-write"
+            ></iframe>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: LAB HEADER & 3-DEVICE SYNC SETTINGS -->
       <section id="tab-settings" class="hidden">
         <div class="grid-2" style="gap:18px; align-items:start;">
           <div class="card">
@@ -452,6 +478,6 @@
   <div id="print-stage"></div>
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=20261211h"></script>
+  <script type="module" src="./app.js?v=20261211i"></script>
 </body>
 </html>

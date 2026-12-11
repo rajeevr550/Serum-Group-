@@ -47,7 +47,7 @@ import {
   withPatientPhone,
   withRemarks,
   withReportStatus
-} from './catalog.js?v=20261211h';
+} from './catalog.js?v=20261211i';
 import {
   checkRedirectSignInError,
   deleteSyncedReport,
@@ -62,13 +62,15 @@ import {
   subscribeUserLabs,
   subscribeUserWorkspace,
   switchActiveLab
-} from './firebase-sync.js?v=20261211h';
+} from './firebase-sync.js?v=20261211i';
 import {
   buildBillReceiptA4Sheet,
   buildMonthlyDoctorReferralA4Sheet,
   buildPatientA4Sheet,
   buildRegisterA4Sheet
-} from './render-a4.js?v=20261211h';
+} from './render-a4.js?v=20261211i';
+
+const MEDIRX_URL = 'https://rajeevr550.github.io/MediRx-/';
 
 const PROFILE_KEY = 'cbc_lab_web_profile_v1';
 const PENDING_LAB_CODE_KEY = 'cbc_pending_lab_join_code_v1';
@@ -236,9 +238,18 @@ function updateDoctorSuggestions() {
   });
 }
 
+function ensureMediRxLoaded(forceReload = false) {
+  const frame = $('medirx-iframe');
+  if (!frame) return;
+  if (!frame.dataset.loaded || forceReload) {
+    frame.dataset.loaded = '1';
+    frame.src = forceReload ? `${MEDIRX_URL}?r=${Date.now()}` : MEDIRX_URL;
+  }
+}
+
 function switchTab(tab) {
   state.activeTab = tab;
-  ['entry', 'reports', 'preview', 'settings'].forEach(t => {
+  ['entry', 'reports', 'preview', 'medirx', 'settings'].forEach(t => {
     $(`tab-${t}`).classList.toggle('hidden', t !== tab);
   });
   document.querySelectorAll('.nav-btn').forEach(btn => {
@@ -246,6 +257,7 @@ function switchTab(tab) {
   });
   if (tab === 'reports') renderReportsTab();
   if (tab === 'preview') renderFullPreview();
+  if (tab === 'medirx') ensureMediRxLoaded(false);
   if (tab === 'settings') renderHeaderAndSettings();
 }
 
@@ -1236,6 +1248,14 @@ function openWhatsAppShare(targetInput) {
 document.querySelectorAll('.nav-btn').forEach(btn => {
   btn.onclick = () => switchTab(btn.dataset.tab);
 });
+
+const mediRxReloadBtn = $('btn-medirx-reload');
+if (mediRxReloadBtn) {
+  mediRxReloadBtn.onclick = () => {
+    ensureMediRxLoaded(true);
+    showToast('Reloading MediRx...');
+  };
+}
 
 function showAuthError(err) {
   if (!err) return;

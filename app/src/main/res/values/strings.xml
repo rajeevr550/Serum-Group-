@@ -1,9 +1,19 @@
 <resources>
     <string name="app_name">CBC Lab PDF</string>
     <string name="tab_entry">Enter Values</string>
+    <string name="tab_entry_short">Entry</string>
     <string name="tab_reports">Reports</string>
     <string name="tab_preview">PDF Preview</string>
+    <string name="tab_preview_short">PDF</string>
+    <string name="tab_medirx">MediRx</string>
     <string name="tab_lab_setup">Lab Setup</string>
+    <string name="tab_lab_setup_short">Setup</string>
+    <string name="medirx_back">MediRx Back</string>
+    <string name="medirx_forward">MediRx Forward</string>
+    <string name="medirx_home">MediRx Home</string>
+    <string name="medirx_reload">Reload MediRx</string>
+    <string name="medirx_print_pdf">Print / PDF</string>
+    <string name="medirx_open_browser">Open MediRx in Browser</string>
     <string name="action_generate_pdf">Save &amp; PDF</string>
     <string name="action_load_sample">Sample</string>
     <string name="action_clear_form">Clear</string>

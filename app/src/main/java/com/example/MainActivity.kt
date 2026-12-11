@@ -32,9 +32,11 @@ import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Medication
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Medication
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Badge
@@ -86,8 +88,10 @@ import com.example.ui.CbcViewModel
 import com.example.ui.components.AuthScreen
 import com.example.ui.components.LabEntryScreen
 import com.example.ui.components.LabSettingsScreen
+import com.example.ui.components.MediRxScreen
 import com.example.ui.components.PdfPreviewScreen
 import com.example.ui.components.ReportsRegisterScreen
+import com.example.ui.components.rememberMediRxWebState
 import com.example.ui.theme.CbcReportTheme
 import com.example.ui.theme.NormalTeal
 import com.example.ui.theme.NormalTealContainer
@@ -97,6 +101,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -182,6 +187,7 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val mediRxWebState = rememberMediRxWebState()
 
     LaunchedEffect(uiState.snackbarMessage) {
         val message = uiState.snackbarMessage ?: return@LaunchedEffect
@@ -189,14 +195,14 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
         viewModel.consumeSnackbar()
     }
 
-    BackHandler(enabled = uiState.selectedTab != AppTab.ENTRY) {
+    BackHandler(enabled = uiState.selectedTab != AppTab.ENTRY && uiState.selectedTab != AppTab.MEDIRX) {
         viewModel.selectTab(AppTab.ENTRY)
     }
 
     val navItems = listOf(
         Triple(
             AppTab.ENTRY,
-            stringResource(R.string.tab_entry),
+            stringResource(R.string.tab_entry_short),
             Icons.Filled.EditNote to Icons.Outlined.EditNote
         ),
         Triple(
@@ -206,12 +212,17 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
         ),
         Triple(
             AppTab.PREVIEW,
-            stringResource(R.string.tab_preview),
+            stringResource(R.string.tab_preview_short),
             Icons.Filled.PictureAsPdf to Icons.Outlined.PictureAsPdf
         ),
         Triple(
+            AppTab.MEDIRX,
+            stringResource(R.string.tab_medirx),
+            Icons.Filled.Medication to Icons.Outlined.Medication
+        ),
+        Triple(
             AppTab.LAB_SETTINGS,
-            stringResource(R.string.tab_lab_setup),
+            stringResource(R.string.tab_lab_setup_short),
             Icons.Filled.Badge to Icons.Outlined.Badge
         )
     )
@@ -233,6 +244,7 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
                                     AppTab.ENTRY -> uiState.labProfile.labName
                                     AppTab.REPORTS -> stringResource(R.string.tab_reports)
                                     AppTab.PREVIEW -> stringResource(R.string.tab_preview)
+                                    AppTab.MEDIRX -> stringResource(R.string.tab_medirx)
                                     AppTab.LAB_SETTINGS -> stringResource(R.string.tab_lab_setup)
                                 },
                                 style = MaterialTheme.typography.titleLarge,
@@ -244,6 +256,7 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
                                 AppTab.ENTRY -> uiState.labProfile.centreSubtitle.ifBlank { "Pathology Report Entry" }
                                 AppTab.REPORTS -> "${uiState.todayReportsCount} Today • ${uiState.allLabReports.size} Total"
                                 AppTab.PREVIEW -> "Instant A4 Vector PDF"
+                                AppTab.MEDIRX -> mediRxWebState.pageTitle.ifBlank { "MediRx Prescription & Pharmacy" }
                                 AppTab.LAB_SETTINGS -> uiState.activeLab?.id?.let { "Lab Code: $it" } ?: "Lab & Sync Settings"
                             }
                             Text(
@@ -359,6 +372,8 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
                                 label = {
                                     Text(
                                         text = label,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                     )
                                 },
@@ -503,6 +518,14 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
                                     is com.example.ui.PreviewTarget.CurrentPatientForm -> ({ viewModel.generateBillReceiptPdf() })
                                     is com.example.ui.PreviewTarget.SavedPatient -> ({ viewModel.generateBillReceiptPdf(target.report.toCbcReportInput()) })
                                     else -> null
+                                }
+                            )
+
+                            AppTab.MEDIRX -> MediRxScreen(
+                                webState = mediRxWebState,
+                                onBackToLab = { viewModel.selectTab(AppTab.ENTRY) },
+                                onShowMessage = { msg ->
+                                    scope.launch { snackbarHostState.showSnackbar(msg) }
                                 }
                             )
 
