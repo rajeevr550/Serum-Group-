@@ -199,12 +199,11 @@ object RegisterPdfGenerator {
         includeDoctorColumn: Boolean
     ): Float {
         canvas.drawColor(Color.WHITE)
-        var y = if (profile.showHeader) {
+        if (profile.showHeader) {
             drawCompactLabHeader(canvas, profile)
-            94f
-        } else {
-            42f
         }
+        // Keep fixed Y start so pre-printed letterhead header space is always preserved
+        var y = 94f
 
         // Title bar
         val barBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_TITLE_BAR_BG }
@@ -473,19 +472,21 @@ object RegisterPdfGenerator {
         pageNumber: Int,
         isFinalPage: Boolean
     ) {
-        val rulePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(195, 190, 192)
-            strokeWidth = 0.7f
-        }
-        canvas.drawLine(MARGIN_LEFT, 786f, MARGIN_RIGHT, 786f, rulePaint)
-
-        if (profile.showFooter && profile.wishLine.isNotBlank()) {
-            val wishPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = COLOR_BLUE_TEXT
-                textSize = 8.2f
-                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD_ITALIC)
+        if (profile.showFooter) {
+            val rulePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(195, 190, 192)
+                strokeWidth = 0.7f
             }
-            canvas.drawText(trimToWidth(profile.wishLine, wishPaint, 380f), MARGIN_LEFT + 2f, 802f, wishPaint)
+            canvas.drawLine(MARGIN_LEFT, 786f, MARGIN_RIGHT, 786f, rulePaint)
+
+            if (profile.wishLine.isNotBlank()) {
+                val wishPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = COLOR_BLUE_TEXT
+                    textSize = 8.2f
+                    typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD_ITALIC)
+                }
+                canvas.drawText(trimToWidth(profile.wishLine, wishPaint, 380f), MARGIN_LEFT + 2f, 802f, wishPaint)
+            }
         }
 
         val pagePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

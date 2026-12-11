@@ -29,7 +29,7 @@ object CbcPdfGenerator {
     private const val MARGIN_RIGHT = 559f
     private const val CONTENT_WIDTH = MARGIN_RIGHT - MARGIN_LEFT
     private const val CONTENT_START_Y = 176f
-    private const val MAX_BODY_Y = 735f
+    private const val FIXED_BODY_LIMIT_Y = 645f
 
     private val COLOR_BURGUNDY = Color.rgb(123, 36, 59)
     private val COLOR_INK = Color.rgb(28, 27, 28)
@@ -94,7 +94,8 @@ object CbcPdfGenerator {
             y = CONTENT_START_Y
         }
 
-        val bodyLimitY = if (profile.showSignature) 645f else MAX_BODY_Y
+        // Keep page breaks and vertical rhythm strictly fixed for pre-printed letterhead alignment
+        val bodyLimitY = FIXED_BODY_LIMIT_Y
 
         for (index in lineItems.indices) {
             val item = lineItems[index]
@@ -771,7 +772,7 @@ object CbcPdfGenerator {
                     textAlign = Paint.Align.RIGHT
                 }
                 val label = if (isFinalPage) "Page $pageNumber" else "Continued on next page  •  Page $pageNumber"
-                canvas.drawText(label, MARGIN_RIGHT - 2f, 761f, pagePaint)
+                canvas.drawText(label, MARGIN_RIGHT - 2f, 763f, pagePaint)
             }
             return
         }

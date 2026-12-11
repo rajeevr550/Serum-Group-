@@ -8,7 +8,7 @@ import {
   evaluateTest,
   widalCellsFor,
   widalOverallResult
-} from './catalog.js?v=20261211c';
+} from './catalog.js?v=20261211d';
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -18,9 +18,10 @@ function el(tag, className, text) {
 }
 
 function buildHeader(profile) {
-  const header = el('div', 'a4-header');
+  const header = el('div', profile.showHeader ? 'a4-header' : 'a4-header a4-slot-hidden');
+  if (!profile.showHeader) header.setAttribute('aria-hidden', 'true');
   const left = el('div');
-  left.appendChild(el('div', 'a4-lab-name', profile.labName));
+  left.appendChild(el('div', 'a4-lab-name', profile.labName || '\u00A0'));
   if (profile.authLine) left.appendChild(el('div', 'a4-auth-line', profile.authLine));
   if (profile.centreSubtitle) left.appendChild(el('div', 'a4-ribbon', profile.centreSubtitle));
 
@@ -34,48 +35,47 @@ function buildHeader(profile) {
 }
 
 function buildFooterAndSign(profile) {
-  const wrap = el('div');
-  if (profile.showSignature) {
-    const signRow = el('div', 'a4-sign-row');
+  const wrap = el('div', 'a4-bottom-slots');
 
-    const c1 = el('div');
-    c1.appendChild(el('div', '', profile.collectionNote));
-    signRow.appendChild(c1);
+  const signRow = el('div', profile.showSignature ? 'a4-sign-row' : 'a4-sign-row a4-slot-hidden');
+  if (!profile.showSignature) signRow.setAttribute('aria-hidden', 'true');
 
-    const c2 = el('div');
-    c2.appendChild(el('div', '', profile.technicianLabel));
-    c2.appendChild(el('div', 'a4-val-bold', profile.centerDoctorName));
-    c2.appendChild(el('div', '', profile.centerDoctorQualification));
-    signRow.appendChild(c2);
+  const c1 = el('div');
+  c1.appendChild(el('div', '', profile.collectionNote || '\u00A0'));
+  signRow.appendChild(c1);
 
-    const c3 = el('div');
-    c3.appendChild(el('div', 'a4-val-bold', profile.rightDoctorName));
-    c3.appendChild(el('div', '', profile.rightDoctorQualification));
-    c3.appendChild(el('div', '', profile.rightDoctorReg));
-    c3.appendChild(el('div', '', profile.rightRoleLabel));
-    signRow.appendChild(c3);
+  const c2 = el('div');
+  c2.appendChild(el('div', '', profile.technicianLabel || '\u00A0'));
+  c2.appendChild(el('div', 'a4-val-bold', profile.centerDoctorName || '\u00A0'));
+  c2.appendChild(el('div', '', profile.centerDoctorQualification || '\u00A0'));
+  signRow.appendChild(c2);
 
-    wrap.appendChild(signRow);
-  }
+  const c3 = el('div');
+  c3.appendChild(el('div', 'a4-val-bold', profile.rightDoctorName || '\u00A0'));
+  c3.appendChild(el('div', '', profile.rightDoctorQualification || '\u00A0'));
+  c3.appendChild(el('div', '', profile.rightDoctorReg || '\u00A0'));
+  c3.appendChild(el('div', '', profile.rightRoleLabel || '\u00A0'));
+  signRow.appendChild(c3);
 
-  if (profile.showFooter) {
-    const footer = el('div', 'a4-footer-bar');
-    footer.appendChild(el('div', '', profile.disclaimer));
-    const badge = el('div', 'a4-val-bold', `${profile.footerBadge} • ${profile.footerTagline}`);
-    badge.style.whiteSpace = 'nowrap';
-    footer.appendChild(badge);
-    wrap.appendChild(footer);
-  }
+  wrap.appendChild(signRow);
+
+  const footer = el('div', profile.showFooter ? 'a4-footer-bar' : 'a4-footer-bar a4-slot-hidden');
+  if (!profile.showFooter) footer.setAttribute('aria-hidden', 'true');
+  footer.appendChild(el('div', '', profile.disclaimer || '\u00A0'));
+  const badge = el('div', 'a4-val-bold', `${profile.footerBadge || ''} • ${profile.footerTagline || ''}`);
+  badge.style.whiteSpace = 'nowrap';
+  footer.appendChild(badge);
+  wrap.appendChild(footer);
+
   return wrap;
 }
 
 export function buildPatientA4Sheet(input, profile) {
   const sheet = el('div', 'a4-sheet');
-  const topSection = el('div');
+  const topSection = el('div', 'a4-top-section');
 
-  if (profile.showHeader) {
-    topSection.appendChild(buildHeader(profile));
-  }
+  // Always reserve exact header space so hiding header keeps pre-printed letterhead alignment fixed
+  topSection.appendChild(buildHeader(profile));
 
   // Patient Metadata Box
   const pBox = el('div', 'a4-patient-box');
@@ -178,7 +178,9 @@ export function buildPatientA4Sheet(input, profile) {
 
     topSection.appendChild(el('div', 'a4-end-line', '****  END  OF  REPORT  ****'));
     if (profile.wishLine) {
-      topSection.appendChild(el('div', 'a4-wish', profile.wishLine));
+      const wish = el('div', profile.showFooter ? 'a4-wish' : 'a4-wish a4-slot-hidden', profile.wishLine);
+      if (!profile.showFooter) wish.setAttribute('aria-hidden', 'true');
+      topSection.appendChild(wish);
     }
   }
 
@@ -189,11 +191,10 @@ export function buildPatientA4Sheet(input, profile) {
 
 export function buildRegisterA4Sheet({ title, subtitle, reports, doctorSummaries, mode, profile }) {
   const sheet = el('div', 'a4-sheet');
-  const topSection = el('div');
+  const topSection = el('div', 'a4-top-section');
 
-  if (profile.showHeader) {
-    topSection.appendChild(buildHeader(profile));
-  }
+  // Always reserve exact header space so pre-printed letterhead alignment stays fixed
+  topSection.appendChild(buildHeader(profile));
 
   topSection.appendChild(el('div', 'a4-panel-heading', title));
   const sub = el('div', '', subtitle);
