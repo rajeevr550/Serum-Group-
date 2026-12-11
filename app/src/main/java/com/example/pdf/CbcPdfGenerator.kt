@@ -190,8 +190,10 @@ object CbcPdfGenerator {
             } else {
                 val panelTests = LabTestCatalog.testsForPanel(panelId)
                 val testsToDraw = if (panelId == TestPanelId.CBC) {
-                    // CBC preserves full 19-row standard sheet when CBC is active
-                    panelTests
+                    // Preserve full 19-row standard CBC sheet; include extended CBC indices only when filled
+                    panelTests.filter { def ->
+                        def.groupHeading != "EXTENDED CBC INDICES" || input.valueOf(def.id).isNotBlank()
+                    }
                 } else {
                     // Other panels print every test where a value was entered
                     panelTests.filter { input.valueOf(it.id).isNotBlank() }

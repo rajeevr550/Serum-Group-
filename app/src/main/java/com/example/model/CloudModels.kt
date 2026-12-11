@@ -272,4 +272,34 @@ object ReportQueryHelper {
         }
         return seen.values.take(12)
     }
+
+    private val muCodeRegex = Regex("(?i)(?:^|[^A-Z0-9])MU0*([0-9]+)$")
+
+    fun extractMuNumber(code: String): Int {
+        val match = muCodeRegex.find(code.trim())
+        return match?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+    }
+
+    fun nextMuPatientCode(
+        existingReports: List<SyncedLabReport>,
+        targetDateDisplay: String = todayDateString(),
+        localHighWater: Int = 0
+    ): String {
+        val targetIso = parseDisplayDateToIso(targetDateDisplay)
+        val daySegment = targetIso.split("-").getOrNull(2)
+            ?: extractDaySegment(targetDateDisplay)
+        val maxFromReports = existingReports
+            .filter { report ->
+                val reportIso = report.reportDateIso.ifBlank {
+                    parseDisplayDateToIso(
+                        report.receivedOn.ifBlank { report.reportedOn },
+                        fallbackIso = ""
+                    )
+                }
+                reportIso == targetIso
+            }
+            .maxOfOrNull { report -> extractMuNumber(report.patientCode) } ?: 0
+        val nextNum = maxOf(maxFromReports, localHighWater) + 1
+        return "140/$daySegment/MU${nextNum.toString().padStart(2, '0')}"
+    }
 }

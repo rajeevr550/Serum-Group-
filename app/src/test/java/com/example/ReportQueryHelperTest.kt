@@ -126,4 +126,27 @@ class ReportQueryHelperTest {
         assertNull(start)
         assertNull(end)
     }
+
+    @Test
+    fun nextMuPatientCode_generatesDateScoped140Format() {
+        // On 08/12/2026 sampleReports has MU01 (r1) and MU04 (r3) -> next is 140/08/MU05
+        assertEquals(
+            "140/08/MU05",
+            ReportQueryHelper.nextMuPatientCode(sampleReports, targetDateDisplay = "08/12/2026")
+        )
+        // On 30/11/2026 no reports exist -> starts fresh at 140/30/MU01
+        assertEquals(
+            "140/30/MU01",
+            ReportQueryHelper.nextMuPatientCode(sampleReports, targetDateDisplay = "30/11/2026")
+        )
+        // Respects local high-water mark when offline
+        assertEquals(
+            "140/30/MU03",
+            ReportQueryHelper.nextMuPatientCode(
+                sampleReports,
+                targetDateDisplay = "30/11/2026",
+                localHighWater = 2
+            )
+        )
+    }
 }

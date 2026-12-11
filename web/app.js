@@ -7,8 +7,12 @@ import {
   activePanelsFor,
   applyAutoCalculations,
   countAbnormalFlags,
+  ddMMyyyyToIso,
+  defaultMuPatientCode,
   displayDoctorName,
   evaluateTest,
+  extractMuNumber,
+  nextMuPatientCode,
   normalizeDoctorName,
   sampleForPanel,
   todayDDMMYYYY,
@@ -54,14 +58,37 @@ const state = {
   selectedDoctorKey: null,
   selectedDoctorName: null,
   profile: loadProfile(),
-  input: freshInput(),
+  input: freshInput(defaultMuPatientCode()),
+  lastAutoCode: defaultMuPatientCode(),
+  localMuHighWaterByIso: {},
+  testSearchQuery: '',
   previewNodeBuilder: null,
   unsubs: []
 };
 
-function freshInput() {
+function freshInput(patientCode = defaultMuPatientCode()) {
   const today = todayDDMMYYYY();
-  return { patientName: '', age: '', sex: 'Male', referredBy: '', patientCode: '', receivedOn: today, reportedOn: today, values: {} };
+  return { patientName: '', age: '', sex: 'Male', referredBy: '', patientCode, receivedOn: today, reportedOn: today, values: {} };
+}
+
+function activeDateDisplay() {
+  return (state.input.receivedOn || state.input.reportedOn || todayDDMMYYYY()).trim();
+}
+
+function computeNextCode(targetDate = activeDateDisplay()) {
+  const iso = ddMMyyyyToIso(targetDate);
+  const localHigh = state.localMuHighWaterByIso[iso] || 0;
+  return nextMuPatientCode(getActiveLabReports(), localHigh, targetDate);
+}
+
+function refreshAutoPatientCodeIfUntouched(targetDate = activeDateDisplay()) {
+  if (!state.editingReportId && (!state.input.patientCode || state.input.patientCode === state.lastAutoCode)) {
+    const nextAuto = computeNextCode(targetDate);
+    state.input.patientCode = nextAuto;
+    state.lastAutoCode = nextAuto;
+    syncPatientInputsToDom();
+    renderEntrySummaryAndLiveA4();
+  }
 }
 
 function loadProfile() {
@@ -109,6 +136,7 @@ function startCloudListeners(user) {
     }),
     subscribeLabReports(user.uid, reports => {
       state.allReports = reports;
+      refreshAutoPatientCodeIfUntouched();
       updateDoctorSuggestions();
       renderReportsTab();
       renderHeaderAndSettings();
@@ -120,6 +148,7 @@ function resolveActiveLab() {
   if (state.userLabs.length > 0) {
     state.activeLab = state.userLabs.find(l => l.id === state.activeLabIdPref) || state.userLabs[0];
   }
+  refreshAutoPatientCodeIfUntouched();
   renderHeaderAndSettings();
   renderReportsTab();
 }
@@ -257,7 +286,8 @@ function renderEntryForm() {
   const container = $('test-fields-container');
   container.replaceChildren();
 
-  if (state.selectedPanel === 'WIDAL') {
+  const q = (state.testSearchQuery || '').trim().toLowerCase();
+  if (!q && state.selectedPanel === 'WIDAL') {
     const topRow = document.createElement('div');
     topRow.style.display = 'flex';
     topRow.style.justifyContent = 'space-between';
@@ -318,15 +348,30 @@ function renderEntryForm() {
     });
     container.appendChild(tbl);
   } else {
-    const tests = ALL_TESTS.filter(t => t.panelId === state.selectedPanel);
+    const tests = q
+      ? ALL_TESTS.filter(t => {
+          const panelTitle = (PANELS.find(p => p.id === t.panelId)?.shortTitle || '').toLowerCase();
+          return t.label.toLowerCase().includes(q) || t.id.toLowerCase().includes(q) || (t.group || '').toLowerCase().includes(q) || panelTitle.includes(q);
+        })
+      : ALL_TESTS.filter(t => t.panelId === state.selectedPanel);
+    if (q && tests.length === 0) {
+      const emptyMsg = document.createElement('div');
+      emptyMsg.style.padding = '16px';
+      emptyMsg.style.color = 'var(--ink-muted)';
+      emptyMsg.textContent = `No tests found for "${state.testSearchQuery}". Try SGPT, SGOT, CBC, Vitamin D, HbA1c, Iron, Urine, or Stool.`;
+      container.appendChild(emptyMsg);
+    }
     let lastGroup = null;
     tests.forEach(def => {
-      if (def.group && def.group !== lastGroup) {
+      const groupHeading = q
+        ? (PANELS.find(p => p.id === def.panelId)?.shortTitle || def.panelId).toUpperCase()
+        : def.group;
+      if (groupHeading && groupHeading !== lastGroup) {
         const g = document.createElement('div');
         g.className = 'test-group-title';
-        g.textContent = def.group;
+        g.textContent = groupHeading;
         container.appendChild(g);
-        lastGroup = def.group;
+        lastGroup = groupHeading;
       }
       const val = state.input.values[def.id] || '';
       const ev = evaluateTest(def, val);
@@ -678,29 +723,43 @@ bindPatientField('in-age', 'age');
 bindPatientField('in-sex', 'sex');
 bindPatientField('in-patient-code', 'patientCode');
 bindPatientField('in-referred-by', 'referredBy');
-bindPatientField('in-received-on', 'receivedOn');
+$('in-received-on').addEventListener('input', e => {
+  state.input.receivedOn = e.target.value;
+  if (/^\d{1,2}[/\-.]\d{1,2}[/\-.]\d{4}$/.test(e.target.value.trim())) {
+    refreshAutoPatientCodeIfUntouched(e.target.value.trim());
+  } else {
+    renderEntrySummaryAndLiveA4();
+  }
+});
 bindPatientField('in-reported-on', 'reportedOn');
+
+$('in-test-search').addEventListener('input', e => {
+  state.testSearchQuery = e.target.value;
+  renderEntryForm();
+});
 
 $('chk-autocalc').onchange = e => { state.autoCalc = e.target.checked; };
 $('btn-auto-code').onclick = () => {
-  const d = new Date();
-  const dd = String(d.getDate()).padStart(2, '0');
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const seq = String(getActiveLabReports().filter(r => r.reportDateIso === todayIso()).length + 1).padStart(2, '0');
-  state.input.patientCode = `${dd}/${mm}/LAB${seq}`;
+  const code = computeNextCode(activeDateDisplay());
+  state.input.patientCode = code;
+  state.lastAutoCode = code;
   syncPatientInputsToDom();
   renderEntrySummaryAndLiveA4();
 };
 
 $('btn-load-sample').onclick = () => {
   const s = sampleForPanel(state.selectedPanel);
-  state.input = { ...freshInput(), ...s, values: { ...s.values } };
+  const nextCode = state.input.patientCode || computeNextCode(activeDateDisplay());
+  state.input = { ...freshInput(nextCode), ...s, patientCode: nextCode, values: { ...s.values } };
   state.editingReportId = null;
   renderEntryForm();
 };
 
 const resetToNewReport = () => {
-  state.input = freshInput();
+  const today = todayDDMMYYYY();
+  const nextCode = computeNextCode(today);
+  state.lastAutoCode = nextCode;
+  state.input = freshInput(nextCode);
   state.editingReportId = null;
   renderEntryForm();
   switchTab('entry');
@@ -711,6 +770,17 @@ $('btn-new-report').onclick = resetToNewReport;
 
 $('btn-save-preview').onclick = async () => {
   // Always switch to Preview FIRST immediately
+  const activeDate = activeDateDisplay();
+  if (!state.input.patientCode.trim()) {
+    state.input.patientCode = computeNextCode(activeDate);
+    state.lastAutoCode = state.input.patientCode;
+    syncPatientInputsToDom();
+  }
+  const iso = ddMMyyyyToIso(activeDate);
+  const usedMu = extractMuNumber(state.input.patientCode);
+  if (usedMu > (state.localMuHighWaterByIso[iso] || 0)) {
+    state.localMuHighWaterByIso[iso] = usedMu;
+  }
   $('full-preview-title').textContent = `${state.input.patientName || 'Patient'} — A4 Report Preview`;
   const snapshot = { ...state.input, values: { ...state.input.values } };
   state.previewNodeBuilder = () => buildPatientA4Sheet(snapshot, state.profile);

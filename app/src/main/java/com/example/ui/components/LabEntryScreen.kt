@@ -33,11 +33,13 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -134,6 +136,7 @@ fun LabEntryScreen(
     val haptic = LocalHapticFeedback.current
     var datePickerTarget by remember { mutableStateOf<String?>(null) }
     var patientExpanded by rememberSaveable { mutableStateOf(true) }
+    var testSearchQuery by rememberSaveable { mutableStateOf("") }
 
     val activePanels = remember(input) { CbcCalculator.activePanels(input) }
     val flaggedCount = remember(input) { CbcCalculator.countAbnormalFlags(input) }
@@ -141,6 +144,24 @@ fun LabEntryScreen(
 
     val panelTests = remember(selectedPanel) {
         LabTestCatalog.testsForPanel(selectedPanel)
+    }
+
+    val searchGroupedSections = remember(testSearchQuery) {
+        val q = testSearchQuery.trim().lowercase(Locale.ROOT)
+        if (q.isEmpty()) {
+            emptyList()
+        } else {
+            LabTestCatalog.allTests
+                .filter { def ->
+                    def.label.lowercase(Locale.ROOT).contains(q) ||
+                        def.id.lowercase(Locale.ROOT).contains(q) ||
+                        def.panelId.shortTitle.lowercase(Locale.ROOT).contains(q) ||
+                        (def.groupHeading?.lowercase(Locale.ROOT)?.contains(q) == true)
+                }
+                .groupBy { it.panelId }
+                .entries
+                .map { (panel, list) -> "${panel.shortTitle.uppercase()} (${list.size})" to list }
+        }
     }
 
     // Group panel tests by groupHeading while preserving order
@@ -449,7 +470,7 @@ fun LabEntryScreen(
                                             value = input.patientCode,
                                             onValueChange = { v -> onUpdatePatientInfo { it.copy(patientCode = v) } },
                                             label = { Text(stringResource(R.string.label_patient_code)) },
-                                            placeholder = { Text("140/26/MU01") },
+                                            placeholder = { Text("140/30/MU01") },
                                             singleLine = true,
                                             trailingIcon = {
                                                 IconButton(
@@ -569,8 +590,88 @@ fun LabEntryScreen(
                     }
                 }
 
-                // Active Test Panel Sections
-                if (selectedPanel == TestPanelId.WIDAL) {
+                // Fast Global Test Search Bar (search SGPT, SGOT, Vitamin D, Iron, etc. across all 12 panels)
+                item(key = "global_test_search") {
+                    OutlinedTextField(
+                        value = testSearchQuery,
+                        onValueChange = { testSearchQuery = it },
+                        placeholder = {
+                            Text(
+                                text = "Search any test (SGPT, SGOT, Vitamin D, HbA1c, Iron...)",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = "Search lab tests",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        },
+                        trailingIcon = {
+                            if (testSearchQuery.isNotBlank()) {
+                                IconButton(onClick = { testSearchQuery = "" }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Clear search"
+                                    )
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("test_search_input")
+                    )
+                }
+
+                // Active Test Panel Sections or Live Global Search Results
+                if (testSearchQuery.isNotBlank()) {
+                    if (searchGroupedSections.isEmpty()) {
+                        item(key = "no_test_search_match") {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "No tests found for \"$testSearchQuery\". Try SGPT, SGOT, CBC, TSH, Vitamin D, Urine, or Stool.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(16.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        items(searchGroupedSections, key = { "search_${it.first}" }) { (sectionTitle, tests) ->
+                            SectionCard(
+                                title = sectionTitle,
+                                icon = Icons.Rounded.Science
+                            ) {
+                                tests.forEachIndexed { idx, def ->
+                                    val rawValue = input.valueOf(def.id)
+                                    TestParameterRow(
+                                        definition = def,
+                                        value = rawValue,
+                                        autoCalcEnabled = autoCalcEnabled,
+                                        isLast = idx == tests.lastIndex,
+                                        onValueChange = { onUpdateTestValue(def.id, it) }
+                                    )
+                                    if (idx < tests.lastIndex) {
+                                        RowDivider()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else if (selectedPanel == TestPanelId.WIDAL) {
                     item(key = "widal_matrix_card") {
                         WidalMatrixCard(
                             input = input,
