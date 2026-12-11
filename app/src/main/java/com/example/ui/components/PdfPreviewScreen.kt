@@ -30,12 +30,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Visibility
@@ -104,6 +107,7 @@ fun PdfPreviewScreen(
     onSaveToUri: (android.net.Uri) -> Unit,
     onSharePdf: () -> Unit,
     onShareWhatsApp: () -> Unit = onSharePdf,
+    onOpenBillReceipt: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -337,7 +341,8 @@ fun PdfPreviewScreen(
 
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.horizontalScroll(rememberScrollState())
                 ) {
                     FilterChip(
                         selected = showHeader,
@@ -404,6 +409,26 @@ fun PdfPreviewScreen(
                         ),
                         modifier = Modifier.testTag("preview_toggle_sign")
                     )
+
+                    if (onOpenBillReceipt != null) {
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onOpenBillReceipt()
+                            },
+                            shape = RoundedCornerShape(18.dp),
+                            label = { Text("Bill PDF") },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.ReceiptLong,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            modifier = Modifier.testTag("preview_open_bill_pdf")
+                        )
+                    }
                 }
             }
         }

@@ -1,6 +1,8 @@
 import {
   ALL_TESTS,
   DEFAULT_LAB_PROFILE,
+  DEFAULT_PANEL_RATES,
+  LAB_PACKAGES,
   MAX_CUSTOM_TESTS,
   PANELS,
   WIDAL_ANTIGENS,
@@ -8,6 +10,8 @@ import {
   activePanelsFor,
   addCustomTest,
   applyAutoCalculations,
+  calculateSuggestedTotal,
+  compareWithPreviousReport,
   countAbnormalFlags,
   countEnteredTests,
   ddMMyyyyToIso,
@@ -15,14 +19,22 @@ import {
   displayDoctorName,
   evaluateTest,
   extractMuNumber,
+  findMatchingPatientHistory,
+  findPackageById,
+  getBillingInfo,
   getCustomTests,
+  getPackageId,
   getPatientPhone,
   getRemarks,
+  getReportStatus,
   nextMuPatientCode,
+  nextReportStatus,
   normalizeDoctorName,
   normalizeWhatsAppPhone,
   patientCategoryLabel,
   removeCustomTest,
+  reportStatusLabel,
+  resolvePanelRates,
   resolveTestDefinition,
   sampleForPanel,
   todayDDMMYYYY,
@@ -30,9 +42,12 @@ import {
   toggleWidalCell,
   widalCellsFor,
   widalOverallResult,
+  withBillingInfo,
+  withPackageId,
   withPatientPhone,
-  withRemarks
-} from './catalog.js?v=20261211g';
+  withRemarks,
+  withReportStatus
+} from './catalog.js?v=20261211h';
 import {
   checkRedirectSignInError,
   deleteSyncedReport,
@@ -47,8 +62,13 @@ import {
   subscribeUserLabs,
   subscribeUserWorkspace,
   switchActiveLab
-} from './firebase-sync.js?v=20261211g';
-import { buildPatientA4Sheet, buildRegisterA4Sheet } from './render-a4.js?v=20261211g';
+} from './firebase-sync.js?v=20261211h';
+import {
+  buildBillReceiptA4Sheet,
+  buildMonthlyDoctorReferralA4Sheet,
+  buildPatientA4Sheet,
+  buildRegisterA4Sheet
+} from './render-a4.js?v=20261211h';
 
 const PROFILE_KEY = 'cbc_lab_web_profile_v1';
 const PENDING_LAB_CODE_KEY = 'cbc_pending_lab_join_code_v1';
@@ -66,6 +86,7 @@ const state = {
   allReports: [],
   reportsMode: 'DATE_WISE',
   datePreset: 'ALL',
+  statusFilter: '',
   startDateIso: '',
   endDateIso: '',
   searchQuery: '',
@@ -76,6 +97,7 @@ const state = {
   lastAutoCode: defaultMuPatientCode(),
   localMuHighWaterByIso: {},
   testSearchQuery: '',
+  historyExpanded: false,
   previewNodeBuilder: null,
   previewReportInput: null,
   unsubs: []
@@ -183,6 +205,7 @@ function startCloudListeners(user) {
       state.allReports = reports;
       refreshAutoPatientCodeIfUntouched();
       updateDoctorSuggestions();
+      renderReturningPatientBanner();
       renderReportsTab();
       renderHeaderAndSettings();
     }, err => showToast(`Reports sync error: ${err.message}`))
@@ -287,7 +310,303 @@ function renderHeaderAndSettings() {
   $('set-address').value = state.profile.address;
   $('set-mobile').value = state.profile.mobile;
   $('set-doc-right').value = state.profile.rightDoctorName;
+  renderBrandingAndRatesSettings();
   renderToggleButtons();
+}
+
+function renderBrandingAndRatesSettings() {
+  const renderPreview = (boxId, dataUrl, placeholder) => {
+    const box = $(boxId);
+    if (!box) return;
+    box.replaceChildren();
+    if (dataUrl && /^data:image\/(png|jpeg|jpg|webp);base64,/i.test(dataUrl)) {
+      const img = document.createElement('img');
+      img.src = dataUrl;
+      img.alt = placeholder;
+      box.appendChild(img);
+    } else {
+      const span = document.createElement('span');
+      span.style.fontSize = '11.5px';
+      span.style.color = 'var(--ink-muted)';
+      span.textContent = placeholder;
+      box.appendChild(span);
+    }
+  };
+  renderPreview('logo-preview-box', state.profile.logoDataUrl, 'No logo uploaded');
+  renderPreview('sign-preview-box', state.profile.signatureDataUrl, 'No signature uploaded');
+
+  const ratesGrid = $('rates-grid');
+  if (!ratesGrid) return;
+  const resolved = resolvePanelRates(state.profile.panelRates);
+  ratesGrid.replaceChildren();
+  PANELS.forEach(panel => {
+    const row = document.createElement('div');
+    row.className = 'rate-row';
+    const lbl = document.createElement('span');
+    lbl.textContent = panel.shortTitle;
+    const inp = document.createElement('input');
+    inp.type = 'number';
+    inp.min = '0';
+    inp.max = '99999';
+    inp.className = 'input';
+    inp.dataset.ratePanel = panel.id;
+    inp.value = String(resolved[panel.id] ?? 200);
+    row.appendChild(lbl);
+    row.appendChild(inp);
+    ratesGrid.appendChild(row);
+  });
+}
+
+function readResizedImageDataUrl(file, maxPx = 420) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read selected image'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Unsupported image format'));
+      img.onload = () => {
+        const scale = Math.min(1, maxPx / Math.max(img.width || 1, img.height || 1));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/png'));
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function renderPackagesStrip() {
+  const strip = $('packages-strip');
+  const bar = $('package-panels-bar');
+  if (!strip || !bar) return;
+  const activePkgId = getPackageId(state.input.values);
+  strip.replaceChildren();
+
+  LAB_PACKAGES.forEach(pkg => {
+    const isSel = activePkgId === pkg.id;
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = `pkg-card ${isSel ? 'active' : ''}`;
+
+    const head = document.createElement('div');
+    head.className = 'pkg-card-head';
+    const t = document.createElement('span');
+    t.textContent = pkg.title;
+    const p = document.createElement('span');
+    p.className = 'pkg-price';
+    p.textContent = `₹${pkg.packageRate}`;
+    head.appendChild(t);
+    head.appendChild(p);
+
+    const sub = document.createElement('div');
+    sub.className = 'pkg-sub';
+    sub.textContent = pkg.subtitle;
+
+    card.appendChild(head);
+    card.appendChild(sub);
+    card.onclick = () => {
+      if (isSel) {
+        state.input.values = withPackageId(state.input.values, null);
+      } else {
+        state.input.values = withPackageId(state.input.values, pkg.id);
+        state.selectedPanel = pkg.panels[0] || 'CBC';
+        const curBill = getBillingInfo(state.input.values);
+        if (!curBill.isConfigured) {
+          state.input.values = withBillingInfo(state.input.values, {
+            totalAmount: pkg.packageRate,
+            discount: 0,
+            paidAmount: pkg.packageRate,
+            paymentMode: curBill.paymentMode || 'Cash'
+          });
+        }
+        showToast(`${pkg.title} selected (₹${pkg.packageRate})`);
+      }
+      renderEntryForm();
+    };
+    strip.appendChild(card);
+  });
+
+  const activePkg = findPackageById(activePkgId);
+  bar.replaceChildren();
+  bar.classList.toggle('hidden', !activePkg);
+  if (activePkg) {
+    const lbl = document.createElement('strong');
+    lbl.style.color = 'var(--teal)';
+    lbl.textContent = `${activePkg.title}:`;
+    bar.appendChild(lbl);
+
+    activePkg.panels.forEach(pid => {
+      const pMeta = PANELS.find(p => p.id === pid);
+      const count = ALL_TESTS.filter(t => t.panelId === pid && (state.input.values[t.id] || '').trim()).length;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `mini-chip ${state.selectedPanel === pid ? 'active' : ''}`;
+      btn.textContent = count > 0 ? `✓ ${pMeta?.shortTitle || pid} (${count})` : (pMeta?.shortTitle || pid);
+      btn.onclick = () => {
+        state.selectedPanel = pid;
+        renderEntryForm();
+      };
+      bar.appendChild(btn);
+    });
+
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = 'btn btn-outline btn-sm';
+    clearBtn.style.marginLeft = 'auto';
+    clearBtn.textContent = 'Clear Pkg';
+    clearBtn.onclick = () => {
+      state.input.values = withPackageId(state.input.values, null);
+      renderPackagesStrip();
+      syncBillingAndStatusToDom();
+    };
+    bar.appendChild(clearBtn);
+  }
+}
+
+function renderReturningPatientBanner() {
+  const card = $('returning-patient-card');
+  if (!card) return;
+  const matches = findMatchingPatientHistory(
+    getActiveLabReports(),
+    state.input.patientName,
+    getPatientPhone(state.input.values),
+    state.editingReportId
+  );
+  card.replaceChildren();
+  if (matches.length === 0) {
+    card.classList.add('hidden');
+    return;
+  }
+  card.classList.remove('hidden');
+  const latest = matches[0];
+  const diffs = compareWithPreviousReport(state.input.values, latest);
+
+  const head = document.createElement('div');
+  head.className = 'history-banner-head';
+
+  const left = document.createElement('div');
+  const strong = document.createElement('strong');
+  strong.style.color = 'var(--slate)';
+  strong.style.fontSize = '12.5px';
+  strong.textContent = `Returning Patient • ${matches.length} previous report${matches.length === 1 ? '' : 's'} (Last: ${latest.reportedOn || latest.reportDateIso || '--'})`;
+  const sub = document.createElement('div');
+  sub.style.fontSize = '11.5px';
+  sub.style.color = 'var(--ink-muted)';
+  sub.textContent = `${(latest.patientName || '').toUpperCase()} • ${latest.age || '--'}Y/${latest.sex || 'M'} • ${displayDoctorName(latest.referredBy)}`;
+  left.appendChild(strong);
+  left.appendChild(sub);
+
+  const right = document.createElement('div');
+  right.style.display = 'flex';
+  right.style.gap = '6px';
+
+  const fillBtn = document.createElement('button');
+  fillBtn.type = 'button';
+  fillBtn.className = 'btn btn-tonal btn-sm';
+  fillBtn.textContent = 'Auto-Fill Details';
+  fillBtn.onclick = () => {
+    if (latest.patientName) state.input.patientName = latest.patientName;
+    if (latest.age) state.input.age = latest.age;
+    if (latest.sex) state.input.sex = latest.sex;
+    if (latest.referredBy) state.input.referredBy = latest.referredBy;
+    const prevPhone = getPatientPhone(latest.values);
+    if (prevPhone) state.input.values = withPatientPhone(state.input.values, prevPhone);
+    syncPatientInputsToDom();
+    refreshNumericFieldStyles($('test-fields-container'));
+    renderEntrySummaryAndLiveA4();
+    showToast('Patient details filled from previous visit');
+  };
+  right.appendChild(fillBtn);
+
+  if (diffs.length > 0) {
+    const cmpBtn = document.createElement('button');
+    cmpBtn.type = 'button';
+    cmpBtn.className = 'btn btn-outline btn-sm';
+    cmpBtn.textContent = state.historyExpanded ? `Hide Compare (${diffs.length})` : `Compare (${diffs.length})`;
+    cmpBtn.onclick = () => {
+      state.historyExpanded = !state.historyExpanded;
+      renderReturningPatientBanner();
+    };
+    right.appendChild(cmpBtn);
+  }
+
+  head.appendChild(left);
+  head.appendChild(right);
+  card.appendChild(head);
+
+  if (state.historyExpanded && diffs.length > 0) {
+    const tbl = document.createElement('table');
+    tbl.className = 'history-compare-table';
+    const hr = document.createElement('tr');
+    ['Test', `Previous (${latest.reportedOn || latest.reportDateIso || '--'})`, 'Current', 'Change'].forEach(h => {
+      const th = document.createElement('th');
+      th.textContent = h;
+      hr.appendChild(th);
+    });
+    tbl.appendChild(hr);
+    diffs.forEach(row => {
+      const tr = document.createElement('tr');
+      const td1 = document.createElement('td'); td1.textContent = row.label;
+      const td2 = document.createElement('td'); td2.textContent = `${row.previousValue}${row.unit ? ` ${row.unit}` : ''}`;
+      const td3 = document.createElement('td'); td3.style.fontWeight = '700'; td3.textContent = `${row.currentValue}${row.unit ? ` ${row.unit}` : ''}`;
+      const td4 = document.createElement('td');
+      const badge = document.createElement('span');
+      badge.className = 'delta-pill';
+      badge.textContent = row.deltaText || 'Same';
+      td4.appendChild(badge);
+      tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3); tr.appendChild(td4);
+      tbl.appendChild(tr);
+    });
+    card.appendChild(tbl);
+  }
+}
+
+function syncBillingAndStatusToDom() {
+  const status = getReportStatus(state.input.values);
+  document.querySelectorAll('#status-chips-row [data-status]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.status === status);
+  });
+
+  const bill = getBillingInfo(state.input.values);
+  const setIfNotFocused = (id, val) => {
+    const elNode = $(id);
+    if (elNode && document.activeElement !== elNode) {
+      elNode.value = val;
+    }
+  };
+  setIfNotFocused('in-bill-total', bill.totalAmount > 0 ? String(bill.totalAmount) : '');
+  setIfNotFocused('in-bill-discount', bill.discount > 0 ? String(bill.discount) : '');
+  setIfNotFocused('in-bill-paid', bill.paidAmount > 0 ? String(bill.paidAmount) : '');
+  const modeEl = $('in-bill-mode');
+  if (modeEl && document.activeElement !== modeEl) modeEl.value = bill.paymentMode || 'Cash';
+
+  const summary = $('bill-summary-text');
+  if (summary) {
+    if (bill.isConfigured) {
+      summary.textContent = `Net Payable: ₹${bill.netAmount}  •  Paid (${bill.paymentMode}): ₹${bill.paidAmount}  •  Balance Due: ₹${bill.dueAmount}`;
+      summary.style.color = bill.dueAmount > 0 ? 'var(--crimson)' : 'var(--teal)';
+    } else {
+      const suggested = calculateSuggestedTotal(state.input.values, state.profile.panelRates);
+      summary.textContent = suggested > 0
+        ? `Suggested Total from Rate List: ₹${suggested} — click Auto Rate to fill`
+        : 'Enter bill amount or tap Auto Rate for 1-click Cash Receipt PDF';
+      summary.style.color = 'var(--ink-muted)';
+    }
+  }
+}
+
+function openBillReceiptPreview(targetInput) {
+  const rep = targetInput || { ...state.input, values: { ...state.input.values } };
+  $('full-preview-title').textContent = `${rep.patientName || 'Patient'} — Cash Receipt / Bill PDF`;
+  state.previewReportInput = rep;
+  state.previewNodeBuilder = () => buildBillReceiptA4Sheet(rep, state.profile);
+  switchTab('preview');
 }
 
 function renderPanelStrip() {
@@ -371,6 +690,9 @@ function syncPatientInputsToDom() {
   $('editing-banner').classList.toggle('hidden', !state.editingReportId);
   updateRangeCategoryBadge();
   renderCustomTestsList();
+  renderPackagesStrip();
+  syncBillingAndStatusToDom();
+  renderReturningPatientBanner();
 }
 
 function updateValue(id, rawVal) {
@@ -378,7 +700,10 @@ function updateValue(id, rawVal) {
   if ((rawVal || '').trim() === '') delete nextVals[id];
   else nextVals[id] = rawVal;
   state.input.values = state.autoCalc ? applyAutoCalculations(nextVals, id) : nextVals;
+  renderPackagesStrip();
   renderPanelStrip();
+  syncBillingAndStatusToDom();
+  renderReturningPatientBanner();
   renderEntrySummaryAndLiveA4();
 }
 
@@ -591,6 +916,16 @@ function getActiveLabReports() {
   return state.allReports.filter(r => r.labId === state.activeLab.id);
 }
 
+function monthRangeIso(offsetMonths = 0) {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = now.getMonth() + offsetMonths;
+  const start = new Date(y, m, 1);
+  const end = new Date(y, m + 1, 0);
+  const fmt = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return { startIso: fmt(start), endIso: fmt(end) };
+}
+
 function getFilteredReports() {
   const base = getActiveLabReports();
   const today = todayIso();
@@ -598,6 +933,8 @@ function getFilteredReports() {
   const yesterday = yDate.toISOString().slice(0, 10);
   const wDate = new Date(); wDate.setDate(wDate.getDate() - 6);
   const last7 = wDate.toISOString().slice(0, 10);
+  const thisMonth = monthRangeIso(0);
+  const lastMonth = monthRangeIso(-1);
   const q = state.searchQuery.trim().toLowerCase();
 
   return base.filter(r => {
@@ -605,8 +942,11 @@ function getFilteredReports() {
     if (state.datePreset === 'TODAY' && iso !== today) return false;
     if (state.datePreset === 'YESTERDAY' && iso !== yesterday) return false;
     if (state.datePreset === 'LAST_7' && iso < last7) return false;
+    if (state.datePreset === 'THIS_MONTH' && (iso < thisMonth.startIso || iso > thisMonth.endIso)) return false;
+    if (state.datePreset === 'LAST_MONTH' && (iso < lastMonth.startIso || iso > lastMonth.endIso)) return false;
     if (state.startDateIso && iso < state.startDateIso) return false;
     if (state.endDateIso && iso > state.endDateIso) return false;
+    if (state.statusFilter && getReportStatus(r.values) !== state.statusFilter) return false;
     if (state.selectedDoctorKey != null) {
       const key = r.referredByNormalized || normalizeDoctorName(r.referredBy);
       if (key !== state.selectedDoctorKey) return false;
@@ -625,10 +965,23 @@ function buildDoctorSummaries(reports) {
   reports.forEach(r => {
     const key = r.referredByNormalized || normalizeDoctorName(r.referredBy);
     if (!map.has(key)) {
-      map.set(key, { key, doctorDisplayName: displayDoctorName(r.referredBy), count: 0, latestDate: r.reportedOn || r.reportDateIso || '--', reports: [] });
+      map.set(key, {
+        key,
+        doctorDisplayName: displayDoctorName(r.referredBy),
+        count: 0,
+        latestDate: r.reportedOn || r.reportDateIso || '--',
+        totalBilled: 0,
+        totalCollected: 0,
+        totalDue: 0,
+        reports: []
+      });
     }
     const entry = map.get(key);
+    const bill = getBillingInfo(r.values);
     entry.count++;
+    entry.totalBilled += bill.netAmount;
+    entry.totalCollected += bill.paidAmount;
+    entry.totalDue += bill.dueAmount;
     entry.reports.push(r);
   });
   return Array.from(map.values()).sort((a, b) => b.count - a.count);
@@ -637,12 +990,24 @@ function buildDoctorSummaries(reports) {
 function renderReportsTab() {
   const activeReports = getActiveLabReports();
   const today = todayIso();
+  const todayReports = activeReports.filter(r => r.reportDateIso === today);
+  const todayCash = todayReports.reduce((sum, r) => sum + getBillingInfo(r.values).paidAmount, 0);
+  const todayDue = todayReports.reduce((sum, r) => sum + getBillingInfo(r.values).dueAmount, 0);
   const filtered = getFilteredReports();
   const doctors = buildDoctorSummaries(filtered);
 
-  $('kpi-today').textContent = String(activeReports.filter(r => r.reportDateIso === today).length);
+  $('kpi-today').textContent = String(todayReports.length);
+  $('kpi-cash').textContent = `₹${todayCash}`;
+  $('kpi-cash-due').textContent = `Due: ₹${todayDue}`;
   $('kpi-total').textContent = String(activeReports.length);
   $('kpi-doctors').textContent = String(buildDoctorSummaries(activeReports).length);
+
+  document.querySelectorAll('#date-presets .chip').forEach(c => {
+    c.classList.toggle('active', !state.startDateIso && !state.endDateIso && c.dataset.preset === state.datePreset);
+  });
+  document.querySelectorAll('#status-filter-strip [data-status-filter]').forEach(btn => {
+    btn.classList.toggle('active', (btn.dataset.statusFilter || '') === state.statusFilter);
+  });
 
   $('mode-date-btn').classList.toggle('active', state.reportsMode === 'DATE_WISE');
   $('mode-doctor-btn').classList.toggle('active', state.reportsMode === 'DOCTOR_WISE');
@@ -680,7 +1045,10 @@ function renderReportsTab() {
       const sub = document.createElement('div');
       sub.style.fontSize = '12.5px';
       sub.style.color = 'var(--ink-muted)';
-      sub.textContent = `${docSum.count} patient${docSum.count === 1 ? '' : 's'} • Latest: ${docSum.latestDate}`;
+      const fin = docSum.totalBilled > 0
+        ? ` • Billed: ₹${docSum.totalBilled} • Paid: ₹${docSum.totalCollected}${docSum.totalDue > 0 ? ` • Due: ₹${docSum.totalDue}` : ''}`
+        : '';
+      sub.textContent = `${docSum.count} patient${docSum.count === 1 ? '' : 's'} • Latest: ${docSum.latestDate}${fin}`;
       left.appendChild(h);
       left.appendChild(sub);
 
@@ -714,16 +1082,61 @@ function renderReportsTab() {
     const item = document.createElement('div');
     item.className = `report-item ${(rep.abnormalCount || 0) > 0 ? 'has-flags' : ''}`;
 
+    const repStatus = getReportStatus(rep.values);
+    const repBill = getBillingInfo(rep.values);
+
     const left = document.createElement('div');
     const title = document.createElement('div');
     title.style.fontWeight = '800';
-    title.textContent = `${(rep.patientName || '').toUpperCase()}`;
+    title.style.display = 'flex';
+    title.style.alignItems = 'center';
+    title.style.flexWrap = 'wrap';
+    title.style.gap = '6px';
+    title.appendChild(document.createTextNode((rep.patientName || '').toUpperCase()));
+
+    const statusBtn = document.createElement('button');
+    statusBtn.type = 'button';
+    statusBtn.className = `status-pill ${repStatus.toLowerCase()}`;
+    statusBtn.title = 'Click to cycle status (Pending → Ready → Delivered)';
+    statusBtn.textContent = reportStatusLabel(repStatus);
+    statusBtn.onclick = async () => {
+      const nextSt = nextReportStatus(repStatus);
+      const updatedValues = withReportStatus(rep.values || {}, nextSt);
+      rep.values = updatedValues;
+      renderReportsTab();
+      if (state.user && state.activeLab) {
+        try {
+          const repInput = {
+            patientName: rep.patientName || '', age: rep.age || '', sex: rep.sex || 'Male',
+            referredBy: rep.referredBy || '', patientCode: rep.patientCode || '',
+            receivedOn: rep.receivedOn || '', reportedOn: rep.reportedOn || '',
+            values: updatedValues
+          };
+          await saveSyncedReport(state.user, state.activeLab, repInput, rep.id);
+          showToast(`Status updated to ${reportStatusLabel(nextSt)}`);
+        } catch (err) {
+          showToast(`Could not sync status: ${err.message}`);
+        }
+      }
+    };
+    title.appendChild(statusBtn);
+
     if ((rep.abnormalCount || 0) > 0) {
       const f = document.createElement('span');
       f.className = 'flag-pill';
       f.textContent = `${rep.abnormalCount} Flagged`;
       title.appendChild(f);
     }
+
+    if (repBill.isConfigured) {
+      const bSpan = document.createElement('span');
+      bSpan.className = `bill-badge ${repBill.dueAmount > 0 ? 'due' : ''}`;
+      bSpan.textContent = repBill.dueAmount > 0
+        ? `₹${repBill.paidAmount}/${repBill.netAmount} • Due ₹${repBill.dueAmount}`
+        : `Paid ₹${repBill.paidAmount} (${repBill.paymentMode})`;
+      title.appendChild(bSpan);
+    }
+
     const meta = document.createElement('div');
     meta.style.fontSize = '12.5px';
     meta.style.color = 'var(--ink-muted)';
@@ -734,22 +1147,30 @@ function renderReportsTab() {
 
     const actions = document.createElement('div');
     actions.style.display = 'flex';
-    actions.style.gap = '8px';
+    actions.style.gap = '6px';
+    actions.style.flexWrap = 'wrap';
+
+    const buildRepInput = () => ({
+      patientName: rep.patientName || '', age: rep.age || '', sex: rep.sex || 'Male',
+      referredBy: rep.referredBy || '', patientCode: rep.patientCode || '',
+      receivedOn: rep.receivedOn || '', reportedOn: rep.reportedOn || '', values: { ...(rep.values || {}) }
+    });
 
     const openBtn = document.createElement('button');
     openBtn.className = 'btn btn-primary btn-sm';
     openBtn.textContent = 'Preview / Print PDF';
     openBtn.onclick = () => {
-      const repInput = {
-        patientName: rep.patientName || '', age: rep.age || '', sex: rep.sex || 'Male',
-        referredBy: rep.referredBy || '', patientCode: rep.patientCode || '',
-        receivedOn: rep.receivedOn || '', reportedOn: rep.reportedOn || '', values: rep.values || {}
-      };
+      const repInput = buildRepInput();
       $('full-preview-title').textContent = `${repInput.patientName} — A4 Report Preview`;
       state.previewReportInput = repInput;
       state.previewNodeBuilder = () => buildPatientA4Sheet(repInput, state.profile);
       switchTab('preview');
     };
+
+    const billBtn = document.createElement('button');
+    billBtn.className = 'btn btn-tonal btn-sm';
+    billBtn.textContent = 'Bill';
+    billBtn.onclick = () => openBillReceiptPreview(buildRepInput());
 
     const editBtn = document.createElement('button');
     editBtn.className = 'btn btn-outline btn-sm';
@@ -757,10 +1178,9 @@ function renderReportsTab() {
     editBtn.onclick = () => {
       state.editingReportId = rep.id;
       state.input = {
-        patientName: rep.patientName || '', age: rep.age || '', sex: rep.sex || 'Male',
-        referredBy: rep.referredBy || '', patientCode: rep.patientCode || '',
-        receivedOn: rep.receivedOn || todayDDMMYYYY(), reportedOn: rep.reportedOn || todayDDMMYYYY(),
-        values: { ...(rep.values || {}) }
+        ...buildRepInput(),
+        receivedOn: rep.receivedOn || todayDDMMYYYY(),
+        reportedOn: rep.reportedOn || todayDDMMYYYY()
       };
       state.selectedPanel = (rep.panels && rep.panels[0]) || 'CBC';
       renderEntryForm();
@@ -777,6 +1197,7 @@ function renderReportsTab() {
     };
 
     actions.appendChild(openBtn);
+    actions.appendChild(billBtn);
     actions.appendChild(editBtn);
     actions.appendChild(delBtn);
 
@@ -897,6 +1318,7 @@ $('btn-offline-mode').onclick = () => {
 const bindPatientField = (id, key) => {
   $(id).addEventListener('input', e => {
     state.input[key] = e.target.value;
+    if (key === 'patientName') renderReturningPatientBanner();
     renderEntrySummaryAndLiveA4();
   });
 };
@@ -917,6 +1339,7 @@ bindPatientField('in-patient-code', 'patientCode');
 bindPatientField('in-referred-by', 'referredBy');
 $('in-patient-phone').addEventListener('input', e => {
   state.input.values = withPatientPhone(state.input.values, e.target.value);
+  renderReturningPatientBanner();
 });
 $('in-received-on').addEventListener('input', e => {
   state.input.receivedOn = e.target.value;
@@ -927,6 +1350,45 @@ $('in-received-on').addEventListener('input', e => {
   }
 });
 bindPatientField('in-reported-on', 'reportedOn');
+
+// Report Status & Billing handlers
+document.querySelectorAll('#status-chips-row [data-status]').forEach(btn => {
+  btn.onclick = () => {
+    state.input.values = withReportStatus(state.input.values, btn.dataset.status);
+    syncBillingAndStatusToDom();
+  };
+});
+
+const readBillingInputs = () => {
+  const total = Math.max(0, parseInt($('in-bill-total').value, 10) || 0);
+  const discount = Math.max(0, parseInt($('in-bill-discount').value, 10) || 0);
+  const paid = Math.max(0, parseInt($('in-bill-paid').value, 10) || 0);
+  const paymentMode = $('in-bill-mode').value || 'Cash';
+  state.input.values = withBillingInfo(state.input.values, { totalAmount: total, discount, paidAmount: paid, paymentMode });
+  syncBillingAndStatusToDom();
+};
+['in-bill-total', 'in-bill-discount', 'in-bill-paid'].forEach(id => $(id).addEventListener('input', readBillingInputs));
+$('in-bill-mode').addEventListener('change', readBillingInputs);
+
+$('btn-auto-rate').onclick = () => {
+  const suggested = calculateSuggestedTotal(state.input.values, state.profile.panelRates);
+  if (suggested <= 0) {
+    showToast('Select a Lab Package or enter test values first');
+    return;
+  }
+  const cur = getBillingInfo(state.input.values);
+  const disc = Math.min(cur.discount, suggested);
+  const net = Math.max(0, suggested - disc);
+  state.input.values = withBillingInfo(state.input.values, {
+    totalAmount: suggested,
+    discount: disc,
+    paidAmount: net,
+    paymentMode: cur.paymentMode || 'Cash'
+  });
+  syncBillingAndStatusToDom();
+  showToast(`Bill auto-calculated: ₹${suggested}`);
+};
+$('btn-entry-bill-pdf').onclick = () => openBillReceiptPreview({ ...state.input, values: { ...state.input.values } });
 
 const handleAddCustomTest = () => {
   const name = $('ct-name').value.trim();
@@ -1052,6 +1514,8 @@ document.querySelectorAll('.toggle-sign-btn').forEach(b => b.onclick = () => {
   state.profile.showSignature = !state.profile.showSignature; persistProfile(); renderToggleButtons(); renderEntrySummaryAndLiveA4(); renderFullPreview();
 });
 
+$('btn-quick-bill').onclick = () => openBillReceiptPreview({ ...state.input, values: { ...state.input.values } });
+$('btn-full-bill').onclick = () => openBillReceiptPreview(state.previewReportInput || { ...state.input, values: { ...state.input.values } });
 $('btn-quick-whatsapp').onclick = () => openWhatsAppShare(state.input);
 $('btn-full-whatsapp').onclick = () => openWhatsAppShare(state.previewReportInput || state.input);
 $('btn-quick-print').onclick = () => printCurrentPreview(() => buildPatientA4Sheet(state.input, state.profile));
@@ -1063,6 +1527,7 @@ $('reports-search').oninput = e => { state.searchQuery = e.target.value; renderR
 $('mode-date-btn').onclick = () => { state.reportsMode = 'DATE_WISE'; renderReportsTab(); };
 $('mode-doctor-btn').onclick = () => { state.reportsMode = 'DOCTOR_WISE'; renderReportsTab(); };
 $('kpi-today-card').onclick = () => { state.datePreset = 'TODAY'; state.startDateIso = ''; state.endDateIso = ''; renderReportsTab(); };
+$('kpi-cash-card').onclick = () => { state.datePreset = 'TODAY'; state.startDateIso = ''; state.endDateIso = ''; state.reportsMode = 'DATE_WISE'; renderReportsTab(); };
 $('kpi-total-card').onclick = () => { state.datePreset = 'ALL'; state.startDateIso = ''; state.endDateIso = ''; renderReportsTab(); };
 $('kpi-doctors-card').onclick = () => { state.reportsMode = 'DOCTOR_WISE'; renderReportsTab(); };
 document.querySelectorAll('#date-presets .chip').forEach(chip => {
@@ -1070,7 +1535,12 @@ document.querySelectorAll('#date-presets .chip').forEach(chip => {
     state.datePreset = chip.dataset.preset;
     state.startDateIso = ''; state.endDateIso = '';
     $('filter-start-date').value = ''; $('filter-end-date').value = '';
-    document.querySelectorAll('#date-presets .chip').forEach(c => c.classList.toggle('active', c === chip));
+    renderReportsTab();
+  };
+});
+document.querySelectorAll('#status-filter-strip [data-status-filter]').forEach(btn => {
+  btn.onclick = () => {
+    state.statusFilter = btn.dataset.statusFilter || '';
     renderReportsTab();
   };
 });
@@ -1080,6 +1550,34 @@ $('btn-clear-doctor-filter').onclick = () => { state.selectedDoctorKey = null; s
 $('btn-export-selected-doc').onclick = () => {
   const f = getFilteredReports();
   openRegisterPreview(`DOCTOR-WISE REGISTER: ${(state.selectedDoctorName || '').toUpperCase()}`, `${f.length} Patients`, f, [], 'DOCTOR');
+};
+$('btn-export-monthly-referral').onclick = () => {
+  const f = getFilteredReports();
+  const docs = buildDoctorSummaries(f);
+  if (docs.length === 0) {
+    showToast('No reports in current date range for Referral Summary');
+    return;
+  }
+  const presetLabel = {
+    ALL: 'All Dates',
+    TODAY: 'Today',
+    YESTERDAY: 'Yesterday',
+    LAST_7: 'Last 7 Days',
+    THIS_MONTH: 'This Month',
+    LAST_MONTH: 'Last Month'
+  }[state.datePreset] || 'Selected Range';
+  const subtitle = state.startDateIso || state.endDateIso
+    ? `${state.startDateIso || '...'} to ${state.endDateIso || '...'} • ${docs.length} Doctors • ${f.length} Patients`
+    : `${presetLabel} • ${docs.length} Doctors • ${f.length} Patients`;
+  $('full-preview-title').textContent = 'Monthly Doctor Referral & Billing Summary';
+  state.previewReportInput = null;
+  state.previewNodeBuilder = () => buildMonthlyDoctorReferralA4Sheet({
+    title: 'MONTHLY DOCTOR REFERRAL & BILLING SUMMARY',
+    subtitle,
+    doctorSummaries: docs,
+    profile: state.profile
+  });
+  switchTab('preview');
 };
 $('btn-export-register').onclick = () => {
   const f = getFilteredReports();
@@ -1144,6 +1642,75 @@ $('btn-reset-settings').onclick = () => {
   renderHeaderAndSettings();
   renderEntrySummaryAndLiveA4();
   showToast('Reset to SERUM GROUP defaults');
+};
+
+// Logo & Signature Image Upload
+$('in-logo-file').addEventListener('change', async e => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    state.profile.logoDataUrl = await readResizedImageDataUrl(file, 360);
+    persistProfile();
+    renderBrandingAndRatesSettings();
+    renderEntrySummaryAndLiveA4();
+    renderFullPreview();
+    showToast('Lab logo updated on PDF header');
+  } catch (err) {
+    showToast(err.message || 'Could not load logo image');
+  }
+  e.target.value = '';
+});
+$('btn-clear-logo').onclick = () => {
+  state.profile.logoDataUrl = '';
+  persistProfile();
+  renderBrandingAndRatesSettings();
+  renderEntrySummaryAndLiveA4();
+  renderFullPreview();
+  showToast('Lab logo removed');
+};
+$('in-sign-file').addEventListener('change', async e => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    state.profile.signatureDataUrl = await readResizedImageDataUrl(file, 360);
+    persistProfile();
+    renderBrandingAndRatesSettings();
+    renderEntrySummaryAndLiveA4();
+    renderFullPreview();
+    showToast('Doctor signature updated on PDF');
+  } catch (err) {
+    showToast(err.message || 'Could not load signature image');
+  }
+  e.target.value = '';
+});
+$('btn-clear-sign').onclick = () => {
+  state.profile.signatureDataUrl = '';
+  persistProfile();
+  renderBrandingAndRatesSettings();
+  renderEntrySummaryAndLiveA4();
+  renderFullPreview();
+  showToast('Doctor signature removed');
+};
+
+// Panel Rate List Save & Reset
+$('btn-save-rates').onclick = () => {
+  const nextRates = {};
+  document.querySelectorAll('#rates-grid input[data-rate-panel]').forEach(inp => {
+    const pid = inp.dataset.ratePanel;
+    const val = Math.max(0, Math.min(99999, parseInt(inp.value, 10) || 0));
+    nextRates[pid] = val;
+  });
+  state.profile.panelRates = nextRates;
+  persistProfile();
+  syncBillingAndStatusToDom();
+  showToast('Test panel rates (₹) saved');
+};
+$('btn-reset-rates').onclick = () => {
+  state.profile.panelRates = { ...DEFAULT_PANEL_RATES };
+  persistProfile();
+  renderBrandingAndRatesSettings();
+  syncBillingAndStatusToDom();
+  showToast('Panel rates reset to defaults');
 };
 
 // Boot auth state listener

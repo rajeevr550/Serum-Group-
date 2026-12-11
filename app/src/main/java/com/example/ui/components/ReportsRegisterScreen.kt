@@ -30,12 +30,15 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.CurrencyRupee
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.LocalHospital
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Summarize
 import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
@@ -85,7 +88,9 @@ import androidx.compose.ui.unit.dp
 import com.example.model.DateFilterPreset
 import com.example.model.DoctorReportSummary
 import com.example.model.LabWorkspaceDoc
+import com.example.model.ReportExtrasCodec
 import com.example.model.ReportQueryHelper
+import com.example.model.ReportStatus
 import com.example.model.ReportsViewMode
 import com.example.model.SyncedLabReport
 import com.example.ui.theme.AlertCrimson
@@ -106,12 +111,15 @@ fun ReportsRegisterScreen(
     activeLab: LabWorkspaceDoc?,
     allReportsCount: Int,
     todayReportsCount: Int = 0,
+    todayCashCollection: Int = 0,
+    todayDueAmount: Int = 0,
     isSyncingReport: Boolean = false,
     filteredReports: List<SyncedLabReport>,
     doctorSummaries: List<DoctorReportSummary>,
     isLoading: Boolean,
     errorMessage: String?,
     searchQuery: String,
+    statusFilter: ReportStatus? = null,
     viewMode: ReportsViewMode,
     datePreset: DateFilterPreset,
     periodLabel: String,
@@ -119,17 +127,21 @@ fun ReportsRegisterScreen(
     selectedDoctorDisplayName: String?,
     isGeneratingPdf: Boolean,
     onSearchQueryChange: (String) -> Unit,
+    onSelectStatusFilter: (ReportStatus?) -> Unit = {},
     onViewModeChange: (ReportsViewMode) -> Unit,
     onSelectDatePreset: (DateFilterPreset) -> Unit,
     onSelectSingleDateIso: (String) -> Unit,
     onSelectDateRangeIso: (String, String) -> Unit,
     onSelectDoctorFilter: (String?, String?) -> Unit,
     onOpenReportPdf: (SyncedLabReport) -> Unit,
+    onOpenReportBillPdf: (SyncedLabReport) -> Unit = {},
+    onCycleReportStatus: (SyncedLabReport) -> Unit = {},
     onEditReport: (SyncedLabReport) -> Unit,
     onDeleteReport: (SyncedLabReport) -> Unit,
     onExportDateWisePdf: () -> Unit,
     onExportDoctorWisePdf: (String, List<SyncedLabReport>) -> Unit,
     onExportAllDoctorsPdf: () -> Unit,
+    onExportMonthlyReferralPdf: () -> Unit = {},
     onCopiedLabCode: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -319,39 +331,55 @@ fun ReportsRegisterScreen(
                 contentPadding = PaddingValues(14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // 3-Tile KPI Bento Header
+                // 2x2 KPI Bento Header (Today, Today Cash ₹, All Synced, Doctors)
                 item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        RegisterKpiTile(
-                            label = "Today",
-                            value = todayReportsCount.toString(),
-                            icon = Icons.Rounded.Today,
-                            accentColor = LabBurgundy,
-                            containerColor = LabBurgundyContainer.copy(alpha = 0.55f),
-                            onClick = { onSelectDatePreset(DateFilterPreset.TODAY) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        RegisterKpiTile(
-                            label = "All Synced",
-                            value = allReportsCount.toString(),
-                            icon = Icons.Rounded.CloudDone,
-                            accentColor = NormalTeal,
-                            containerColor = NormalTealContainer.copy(alpha = 0.65f),
-                            onClick = { onSelectDatePreset(DateFilterPreset.ALL) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        RegisterKpiTile(
-                            label = "Doctors",
-                            value = doctorSummaries.size.toString(),
-                            icon = Icons.Rounded.LocalHospital,
-                            accentColor = ClinicalSlateBlue,
-                            containerColor = ClinicalSlateContainer.copy(alpha = 0.72f),
-                            onClick = { onViewModeChange(ReportsViewMode.DOCTOR_WISE) },
-                            modifier = Modifier.weight(1f)
-                        )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            RegisterKpiTile(
+                                label = "Today Reports",
+                                value = todayReportsCount.toString(),
+                                icon = Icons.Rounded.Today,
+                                accentColor = LabBurgundy,
+                                containerColor = LabBurgundyContainer.copy(alpha = 0.55f),
+                                onClick = { onSelectDatePreset(DateFilterPreset.TODAY) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            RegisterKpiTile(
+                                label = if (todayDueAmount > 0) "Today Cash (Due ₹$todayDueAmount)" else "Today Cash",
+                                value = "₹$todayCashCollection",
+                                icon = Icons.Rounded.CurrencyRupee,
+                                accentColor = NormalTeal,
+                                containerColor = NormalTealContainer.copy(alpha = 0.7f),
+                                onClick = { onSelectDatePreset(DateFilterPreset.TODAY) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            RegisterKpiTile(
+                                label = "All Synced",
+                                value = allReportsCount.toString(),
+                                icon = Icons.Rounded.CloudDone,
+                                accentColor = ClinicalSlateBlue,
+                                containerColor = ClinicalSlateContainer.copy(alpha = 0.72f),
+                                onClick = { onSelectDatePreset(DateFilterPreset.ALL) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            RegisterKpiTile(
+                                label = "Doctors",
+                                value = doctorSummaries.size.toString(),
+                                icon = Icons.Rounded.LocalHospital,
+                                accentColor = LabBurgundy,
+                                containerColor = LabBurgundyContainer.copy(alpha = 0.45f),
+                                onClick = { onViewModeChange(ReportsViewMode.DOCTOR_WISE) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
 
@@ -452,6 +480,31 @@ fun ReportsRegisterScreen(
                                     selectedLeadingIconColor = Color.White
                                 ),
                                 modifier = Modifier.testTag("date_filter_${preset.name.lowercase()}")
+                            )
+                        }
+                    }
+                }
+
+                // Report Status Filter Chips (All / Pending / Ready / Delivered)
+                item {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        item {
+                            FilterChip(
+                                selected = statusFilter == null,
+                                onClick = { onSelectStatusFilter(null) },
+                                label = { Text("All Status") },
+                                modifier = Modifier.testTag("status_filter_all")
+                            )
+                        }
+                        items(ReportStatus.entries) { st ->
+                            FilterChip(
+                                selected = statusFilter == st,
+                                onClick = { onSelectStatusFilter(if (statusFilter == st) null else st) },
+                                label = { Text(st.label) },
+                                modifier = Modifier.testTag("status_filter_${st.code.lowercase()}")
                             )
                         }
                     }
@@ -567,41 +620,68 @@ fun ReportsRegisterScreen(
 
                             Spacer(modifier = Modifier.width(8.dp))
 
-                            Button(
-                                onClick = {
-                                    if (viewMode == ReportsViewMode.DATE_WISE) {
-                                        if (selectedDoctorKey != null && selectedDoctorDisplayName != null) {
-                                            onExportDoctorWisePdf(selectedDoctorDisplayName, filteredReports)
-                                        } else {
-                                            onExportDateWisePdf()
-                                        }
-                                    } else {
-                                        onExportAllDoctorsPdf()
-                                    }
-                                },
-                                enabled = filteredReports.isNotEmpty() && !isGeneratingPdf,
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                modifier = Modifier.testTag("export_register_pdf_button")
+                            Column(
+                                horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                if (isGeneratingPdf) {
-                                    CircularProgressIndicator(
-                                        color = Color.White,
-                                        strokeWidth = 2.dp,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Rounded.PictureAsPdf,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
+                                Button(
+                                    onClick = {
+                                        if (viewMode == ReportsViewMode.DATE_WISE) {
+                                            if (selectedDoctorKey != null && selectedDoctorDisplayName != null) {
+                                                onExportDoctorWisePdf(selectedDoctorDisplayName, filteredReports)
+                                            } else {
+                                                onExportDateWisePdf()
+                                            }
+                                        } else {
+                                            onExportAllDoctorsPdf()
+                                        }
+                                    },
+                                    enabled = filteredReports.isNotEmpty() && !isGeneratingPdf,
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    modifier = Modifier.testTag("export_register_pdf_button")
+                                ) {
+                                    if (isGeneratingPdf) {
+                                        CircularProgressIndicator(
+                                            color = Color.White,
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Rounded.PictureAsPdf,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (viewMode == ReportsViewMode.DATE_WISE) "Register PDF" else "All Doctors PDF",
+                                        style = MaterialTheme.typography.labelMedium
                                     )
                                 }
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = if (viewMode == ReportsViewMode.DATE_WISE) "Register PDF" else "All Doctors PDF",
-                                    style = MaterialTheme.typography.labelMedium
-                                )
+
+                                if (viewMode == ReportsViewMode.DOCTOR_WISE) {
+                                    FilledTonalButton(
+                                        onClick = onExportMonthlyReferralPdf,
+                                        enabled = doctorSummaries.isNotEmpty() && !isGeneratingPdf,
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                        modifier = Modifier.testTag("export_monthly_referral_pdf_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Summarize,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = "Referral ₹ PDF",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -746,6 +826,8 @@ fun ReportsRegisterScreen(
                             SavedReportCard(
                                 report = report,
                                 onOpenPdf = { onOpenReportPdf(report) },
+                                onOpenBillPdf = { onOpenReportBillPdf(report) },
+                                onCycleStatus = { onCycleReportStatus(report) },
                                 onEdit = { onEditReport(report) },
                                 onDelete = { reportPendingDelete = report },
                                 onTapDoctor = {
@@ -821,9 +903,14 @@ private fun DoctorSummaryCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Latest: ${summary.latestDateDisplay}",
+                            text = "Latest: ${summary.latestDateDisplay}" +
+                                if (summary.totalBilled > 0) {
+                                    " • Billed ₹${summary.totalBilled} • Paid ₹${summary.totalCollected}"
+                                } else "",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -878,12 +965,22 @@ private fun DoctorSummaryCard(
 private fun SavedReportCard(
     report: SyncedLabReport,
     onOpenPdf: () -> Unit,
+    onOpenBillPdf: () -> Unit,
+    onCycleStatus: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onTapDoctor: () -> Unit
 ) {
     val doctorLabel = ReportQueryHelper.displayDoctorName(report.referredBy)
     val panelTitles = remember(report.panels) { report.panelShortTitles() }
+    val status = remember(report.values) { ReportExtrasCodec.getStatus(report.values) }
+    val billing = remember(report.values) { ReportExtrasCodec.getBilling(report.values) }
+
+    val (statusBg, statusFg) = when (status) {
+        ReportStatus.PENDING -> Color(0xFFFFF3E0) to Color(0xFFB45309)
+        ReportStatus.READY -> NormalTealContainer to NormalTeal
+        ReportStatus.DELIVERED -> ClinicalSlateContainer to ClinicalSlateBlue
+    }
 
     Card(
         shape = RoundedCornerShape(18.dp),
@@ -911,170 +1008,225 @@ private fun SavedReportCard(
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Person,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = report.patientName.uppercase(),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        val meta = buildString {
-                            if (report.patientCode.isNotBlank()) {
-                                append(report.patientCode)
-                                append(" • ")
-                            }
-                            append(report.age.ifBlank { "--" })
-                            append("Y/")
-                            append(report.sex)
-                        }
-                        Text(
-                            text = meta,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                if (report.abnormalCount > 0L) {
-                    Surface(
-                        color = AlertCrimsonContainer,
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text(
-                            text = "${report.abnormalCount} Flagged",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = AlertCrimson,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-            }
-
-            // Tappable Doctor chip + Test Panels
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onTapDoctor)
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Person,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = report.patientName.uppercase(),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val meta = buildString {
+                                if (report.patientCode.isNotBlank()) {
+                                    append(report.patientCode)
+                                    append(" • ")
+                                }
+                                append(report.age.ifBlank { "--" })
+                                append("Y/")
+                                append(report.sex)
+                            }
+                            Text(
+                                text = meta,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Surface(
+                            color = statusBg,
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onCycleStatus)
+                                .testTag("cycle_status_${report.id}")
+                        ) {
+                            Text(
+                                text = "${status.label} ↻",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = statusFg,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                        if (report.abnormalCount > 0L) {
+                            Surface(
+                                color = AlertCrimsonContainer,
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = "${report.abnormalCount} Flagged",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AlertCrimson,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Tappable Doctor chip + Billing pill + Test Panels
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onTapDoctor)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.LocalHospital,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = doctorLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                    }
+
+                    if (billing.isConfigured) {
+                        Surface(
+                            color = if (billing.dueAmount > 0) AlertCrimsonContainer else NormalTealContainer,
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = if (billing.dueAmount > 0) {
+                                    "₹${billing.netAmount} • Due ₹${billing.dueAmount}"
+                                } else {
+                                    "Paid ₹${billing.cleanPaid} (${billing.paymentMode})"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (billing.dueAmount > 0) AlertCrimson else NormalTeal,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+
+                    panelTitles.forEach { panel ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = panel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider(
+                    thickness = 0.6.dp,
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Button(
+                        onClick = onOpenPdf,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(1.1f)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.LocalHospital,
+                            imageVector = Icons.Rounded.PictureAsPdf,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(13.dp)
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text("PDF", style = MaterialTheme.typography.labelMedium)
+                    }
+
+                    FilledTonalButton(
+                        onClick = onOpenBillPdf,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(0.95f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ReceiptLong,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = doctorLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
+                        Text("Bill", style = MaterialTheme.typography.labelMedium)
                     }
-                }
 
-                panelTitles.forEach { panel ->
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(8.dp)
+                    OutlinedButton(
+                        onClick = onEdit,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(0.9f)
                     ) {
-                        Text(
-                            text = panel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Edit", style = MaterialTheme.typography.labelMedium)
+                    }
+
+                    IconButton(
+                        onClick = onDelete,
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Delete report",
+                            tint = AlertCrimson
                         )
                     }
                 }
             }
-
-            HorizontalDivider(
-                thickness = 0.6.dp,
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Button(
-                    onClick = onOpenPdf,
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    modifier = Modifier.weight(1.2f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PictureAsPdf,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("View PDF")
-                }
-
-                OutlinedButton(
-                    onClick = onEdit,
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Edit,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Edit")
-                }
-
-                IconButton(
-                    onClick = onDelete,
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = "Delete report",
-                        tint = AlertCrimson
-                    )
-                }
-            }
-        }
         }
     }
 }

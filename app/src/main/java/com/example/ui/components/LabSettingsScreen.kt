@@ -53,9 +53,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import android.net.Uri
 import com.example.R
 import com.example.model.LabProfile
 import com.example.model.LabWorkspaceDoc
+import com.example.model.TestPanelId
 import com.example.ui.theme.NormalTeal
 import com.example.ui.theme.NormalTealContainer
 
@@ -74,6 +76,12 @@ fun LabSettingsScreen(
     onSignOut: () -> Unit,
     onSaveProfile: (LabProfile) -> Unit,
     onResetProfile: () -> Unit,
+    onPickLogo: (Uri) -> Unit = {},
+    onClearLogo: () -> Unit = {},
+    onPickSignature: (Uri) -> Unit = {},
+    onClearSignature: () -> Unit = {},
+    onSavePanelRates: (Map<TestPanelId, Int>) -> Unit = {},
+    onResetPanelRates: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val clipboard = LocalClipboardManager.current
@@ -367,6 +375,27 @@ fun LabSettingsScreen(
                         Text(stringResource(R.string.action_save_lab_settings))
                     }
                 }
+            }
+
+            // Real Lab Logo & Doctor Signature Upload (Zero-Permission Android Photo Picker)
+            item(key = "lab_branding_images") {
+                LabBrandingImagesCard(
+                    logoImagePath = labProfile.logoImagePath,
+                    signatureImagePath = labProfile.signatureImagePath,
+                    onPickLogo = onPickLogo,
+                    onClearLogo = onClearLogo,
+                    onPickSignature = onPickSignature,
+                    onClearSignature = onClearSignature
+                )
+            }
+
+            // Editable 23-Panel Test Rate List (₹)
+            item(key = "test_rate_list") {
+                TestRateListCard(
+                    currentRatesEncoded = labProfile.customRatesEncoded,
+                    onSaveRates = onSavePanelRates,
+                    onResetRates = onResetPanelRates
+                )
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }

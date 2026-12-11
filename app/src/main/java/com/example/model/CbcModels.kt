@@ -80,8 +80,14 @@ data class LabProfile(
     val disclaimer: String = "Note: Findings may vary from Lab to Lab due to type of kits used and change in procedure Insulated laboratory finding never convince the final diagnosis of the disease. Please co-relate. This is not meant for Medical Legal Purpose.",
     val showHeader: Boolean = true,
     val showFooter: Boolean = true,
-    val showSignature: Boolean = true
-)
+    val showSignature: Boolean = true,
+    val logoImagePath: String = "",
+    val signatureImagePath: String = "",
+    val customRatesEncoded: String = ""
+) {
+    fun resolvedPanelRates(): Map<TestPanelId, Int> =
+        LabRateListDefaults.resolveRates(customRatesEncoded)
+}
 
 data class CbcReportInput(
     val patientName: String = "",
@@ -103,6 +109,15 @@ data class CbcReportInput(
 
     val customTests: List<CustomTestItem>
         get() = ReportExtrasCodec.getCustomTests(values)
+
+    val reportStatus: ReportStatus
+        get() = ReportExtrasCodec.getStatus(values)
+
+    val billingInfo: ReportBillingInfo
+        get() = ReportExtrasCodec.getBilling(values)
+
+    val selectedPackageId: String?
+        get() = ReportExtrasCodec.getPackageId(values)
 
     fun countEnteredTests(): Int {
         val standardCount = values.count { (k, v) -> !ReportExtrasCodec.isMetaKey(k) && v.isNotBlank() }

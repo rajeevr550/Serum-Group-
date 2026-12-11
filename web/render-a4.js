@@ -4,15 +4,19 @@ import {
   WIDAL_ANTIGENS,
   WIDAL_DILUTIONS,
   activePanelsFor,
+  buildBillLineItems,
   displayDoctorName,
   evaluateTest,
+  getBillingInfo,
   getCustomTests,
+  getPatientPhone,
   getRemarks,
+  resolvePanelRates,
   resolveTestDefinition,
   widalCellsFor,
   widalOverallResult
-} from './catalog.js?v=20261211g';
-import { buildQrSvg } from './qr-code.js?v=20261211g';
+} from './catalog.js?v=20261211h';
+import { buildQrSvg } from './qr-code.js?v=20261211h';
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -21,19 +25,34 @@ function el(tag, className, text) {
   return node;
 }
 
+function isSafeImageDataUrl(url) {
+  return typeof url === 'string' && /^data:image\/(png|jpeg|jpg|webp);base64,/i.test(url);
+}
+
 function buildHeader(profile) {
   const header = el('div', profile.showHeader ? 'a4-header' : 'a4-header a4-slot-hidden');
   if (!profile.showHeader) header.setAttribute('aria-hidden', 'true');
+
+  const leftWrap = el('div', 'a4-header-left');
+  if (isSafeImageDataUrl(profile.logoDataUrl)) {
+    const img = document.createElement('img');
+    img.className = 'a4-logo-img';
+    img.src = profile.logoDataUrl;
+    img.alt = `${profile.labName || 'Lab'} Logo`;
+    leftWrap.appendChild(img);
+  }
+
   const left = el('div');
   left.appendChild(el('div', 'a4-lab-name', profile.labName || '\u00A0'));
   if (profile.authLine) left.appendChild(el('div', 'a4-auth-line', profile.authLine));
   if (profile.centreSubtitle) left.appendChild(el('div', 'a4-ribbon', profile.centreSubtitle));
+  leftWrap.appendChild(left);
 
   const right = el('div', 'a4-contact');
   if (profile.address) right.appendChild(el('div', '', profile.address));
   if (profile.mobile) right.appendChild(el('div', '', profile.mobile));
 
-  header.appendChild(left);
+  header.appendChild(leftWrap);
   header.appendChild(right);
   return header;
 }
@@ -53,6 +72,13 @@ function buildFooterAndSign(profile) {
   signRow.appendChild(c2);
 
   const c3 = el('div');
+  if (isSafeImageDataUrl(profile.signatureDataUrl)) {
+    const sigImg = document.createElement('img');
+    sigImg.className = 'a4-sign-img';
+    sigImg.src = profile.signatureDataUrl;
+    sigImg.alt = 'Authorized Doctor Signature';
+    c3.appendChild(sigImg);
+  }
   c3.appendChild(el('div', 'a4-val-bold', profile.rightDoctorName || '\u00A0'));
   c3.appendChild(el('div', '', profile.rightDoctorQualification || '\u00A0'));
   c3.appendChild(el('div', '', profile.rightDoctorReg || '\u00A0'));
@@ -289,3 +315,173 @@ export function buildRegisterA4Sheet({ title, subtitle, reports, doctorSummaries
   sheet.appendChild(buildFooterAndSign(profile));
   return sheet;
 }
+
+export function buildBillReceiptA4Sheet(input, profile) {
+  const sheet = el('div', 'a4-sheet');
+  const topSection = el('div', 'a4-top-section');
+  topSection.appendChild(buildHeader(profile));
+
+  topSection.appendChild(el('div', 'a4-panel-heading', '**  PATIENT  CASH  RECEIPT  /  BILL  **'));
+
+  const values = input.values || {};
+  const rates = resolvePanelRates(profile.panelRates);
+  const lineItems = buildBillLineItems(values, rates);
+  const billing = getBillingInfo(values);
+  const itemsSum = lineItems.reduce((sum, item) => sum + item.amount, 0);
+  const grossTotal = billing.totalAmount > 0 ? billing.totalAmount : itemsSum;
+  const discount = Math.min(billing.discount, grossTotal);
+  const netPayable = Math.max(0, grossTotal - discount);
+  const paid = billing.isConfigured ? billing.paidAmount : netPayable;
+  const due = Math.max(0, netPayable - paid);
+  const phone = getPatientPhone(values);
+
+  const pBox = el('div', 'a4-patient-box');
+  const rows = [
+    ['Patient Name:-', (input.patientName || 'UNNAMED PATIENT').toUpperCase()],
+    ['Receipt / Code:-', input.patientCode || '--'],
+    ['Age / Sex :-', `${input.age || '--'} Years / ${input.sex || 'Male'}`],
+    ['Bill Date :-', input.reportedOn || input.receivedOn || '--'],
+    ['Referred by :-', input.referredBy || 'Self'],
+    ['Payment Mode :-', billing.paymentMode || 'Cash']
+  ];
+  if (phone) {
+    rows.push(['Mobile No. :-', phone]);
+  }
+  rows.forEach(([label, val]) => {
+    const r = el('div', 'a4-patient-row');
+    r.appendChild(el('span', '', label));
+    r.appendChild(el('strong', '', val));
+    pBox.appendChild(r);
+  });
+  topSection.appendChild(pBox);
+
+  const table = el('table', 'a4-table');
+  const head = el('tr');
+  ['S.No', 'INVESTIGATION / PACKAGE', 'AMOUNT (₹)'].forEach((h, idx) => {
+    const th = el('th', '', h);
+    if (idx === 2) th.style.textAlign = 'right';
+    head.appendChild(th);
+  });
+  table.appendChild(head);
+
+  lineItems.forEach((item, idx) => {
+    const tr = el('tr');
+    tr.appendChild(el('td', '', idx + 1));
+    tr.appendChild(el('td', 'a4-val-bold', item.title));
+    const amt = el('td', 'a4-val-bold', `₹ ${item.amount}`);
+    amt.style.textAlign = 'right';
+    tr.appendChild(amt);
+    table.appendChild(tr);
+  });
+  if (billing.totalAmount > 0 && billing.totalAmount !== itemsSum) {
+    const diff = billing.totalAmount - itemsSum;
+    const tr = el('tr');
+    tr.appendChild(el('td', '', lineItems.length + 1));
+    tr.appendChild(el('td', '', diff > 0 ? 'Additional Lab / Sample Charges' : 'Package / Billing Adjustment'));
+    const amt = el('td', '', `${diff > 0 ? '+' : '-'}₹ ${Math.abs(diff)}`);
+    amt.style.textAlign = 'right';
+    tr.appendChild(amt);
+    table.appendChild(tr);
+  }
+  topSection.appendChild(table);
+
+  const totalsBox = el('div', 'a4-bill-totals');
+  const addTotalRow = (label, value, highlightClass = '') => {
+    const row = el('div', `a4-bill-total-row ${highlightClass}`);
+    row.appendChild(el('span', '', label));
+    row.appendChild(el('strong', '', value));
+    totalsBox.appendChild(row);
+  };
+  addTotalRow('Gross Total', `₹ ${grossTotal}`);
+  if (discount > 0) addTotalRow('Discount', `- ₹ ${discount}`);
+  addTotalRow('Net Payable', `₹ ${netPayable}`, 'net');
+  addTotalRow(`Amount Paid (${billing.paymentMode || 'Cash'})`, `₹ ${paid}`);
+  addTotalRow('Balance Due', `₹ ${due}`, due > 0 ? 'due' : 'paid');
+
+  const stampRow = el('div', 'a4-bill-stamp-row');
+  stampRow.appendChild(
+    el('div', due === 0 ? 'a4-bill-stamp' : 'a4-bill-stamp due', due === 0 ? 'PAID IN FULL' : `BALANCE DUE: ₹ ${due}`)
+  );
+  stampRow.appendChild(totalsBox);
+  topSection.appendChild(stampRow);
+
+  topSection.appendChild(el('div', 'a4-end-line', 'Thank you for choosing our laboratory. Please bring this receipt when collecting printed reports.'));
+
+  sheet.appendChild(topSection);
+  sheet.appendChild(buildFooterAndSign(profile));
+  return sheet;
+}
+
+export function buildMonthlyDoctorReferralA4Sheet({ title, subtitle, doctorSummaries, profile }) {
+  const sheet = el('div', 'a4-sheet');
+  const topSection = el('div', 'a4-top-section');
+  topSection.appendChild(buildHeader(profile));
+
+  topSection.appendChild(el('div', 'a4-panel-heading', title));
+  const sub = el('div', '', subtitle);
+  sub.style.textAlign = 'center';
+  sub.style.fontSize = '11.5px';
+  sub.style.color = '#444';
+  sub.style.marginBottom = '10px';
+  topSection.appendChild(sub);
+
+  const table = el('table', 'a4-table');
+  const h = el('tr');
+  ['S.No', 'Referring Doctor', 'Patients', 'Billed (₹)', 'Collected (₹)', 'Due (₹)'].forEach((c, idx) => {
+    const th = el('th', '', c);
+    if (idx >= 2) th.style.textAlign = 'right';
+    h.appendChild(th);
+  });
+  table.appendChild(h);
+
+  let grandPatients = 0;
+  let grandBilled = 0;
+  let grandCollected = 0;
+  let grandDue = 0;
+
+  doctorSummaries.forEach((docSum, idx) => {
+    grandPatients += docSum.count;
+    grandBilled += docSum.totalBilled || 0;
+    grandCollected += docSum.totalCollected || 0;
+    grandDue += docSum.totalDue || 0;
+
+    const tr = el('tr');
+    tr.appendChild(el('td', '', idx + 1));
+    tr.appendChild(el('td', 'a4-val-bold', docSum.doctorDisplayName));
+    const cCount = el('td', 'a4-val-bold', docSum.count);
+    cCount.style.textAlign = 'right';
+    const cBilled = el('td', '', `₹ ${docSum.totalBilled || 0}`);
+    cBilled.style.textAlign = 'right';
+    const cPaid = el('td', 'a4-val-bold', `₹ ${docSum.totalCollected || 0}`);
+    cPaid.style.textAlign = 'right';
+    const cDue = el('td', (docSum.totalDue || 0) > 0 ? 'a4-val-red' : '', `₹ ${docSum.totalDue || 0}`);
+    cDue.style.textAlign = 'right';
+    tr.appendChild(cCount);
+    tr.appendChild(cBilled);
+    tr.appendChild(cPaid);
+    tr.appendChild(cDue);
+    table.appendChild(tr);
+  });
+
+  const foot = el('tr', 'a4-group-row');
+  foot.style.borderTop = '1.5px solid #444';
+  foot.appendChild(el('td', '', ''));
+  foot.appendChild(el('td', 'a4-val-bold', `GRAND TOTAL (${doctorSummaries.length} Doctors)`));
+  const fPts = el('td', 'a4-val-bold', grandPatients); fPts.style.textAlign = 'right';
+  const fBil = el('td', 'a4-val-bold', `₹ ${grandBilled}`); fBil.style.textAlign = 'right';
+  const fCol = el('td', 'a4-val-bold', `₹ ${grandCollected}`); fCol.style.textAlign = 'right';
+  const fDue = el('td', grandDue > 0 ? 'a4-val-red' : 'a4-val-bold', `₹ ${grandDue}`); fDue.style.textAlign = 'right';
+  foot.appendChild(fPts);
+  foot.appendChild(fBil);
+  foot.appendChild(fCol);
+  foot.appendChild(fDue);
+  table.appendChild(foot);
+
+  topSection.appendChild(table);
+  topSection.appendChild(el('div', 'a4-end-line', `Total Doctors: ${doctorSummaries.length}  •  Total Patients: ${grandPatients}  •  Collected: ₹ ${grandCollected}`));
+
+  sheet.appendChild(topSection);
+  sheet.appendChild(buildFooterAndSign(profile));
+  return sheet;
+}
+

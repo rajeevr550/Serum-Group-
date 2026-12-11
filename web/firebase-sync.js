@@ -27,7 +27,7 @@ import {
   countAbnormalFlags,
   ddMMyyyyToIso,
   normalizeDoctorName
-} from './catalog.js?v=20261211g';
+} from './catalog.js?v=20261211h';
 
 // Public Firebase client config matching app/google-services.json & firebase_applet_config.xml
 // All reads and writes are protected server-side by firestore.rules.

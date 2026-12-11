@@ -97,6 +97,170 @@ object RegisterPdfGenerator {
         )
     }
 
+    fun generateMonthlyDoctorReferralPdf(
+        context: Context,
+        doctorSummaries: List<DoctorReportSummary>,
+        periodLabel: String,
+        profile: LabProfile
+    ): File {
+        val reportsDir = File(context.cacheDir, "reports").apply { mkdirs() }
+        val safePeriod = periodLabel.replace(Regex("[^A-Za-z0-9]+"), "_").trim('_').ifEmpty { "Monthly" }
+        val outFile = File(reportsDir, "Monthly_Doctor_Referral_${safePeriod}.pdf")
+        val document = PdfDocument()
+
+        val totalPatients = doctorSummaries.sumOf { it.reportCount }
+        val totalBilled = doctorSummaries.sumOf { it.totalBilled }
+        val totalCollected = doctorSummaries.sumOf { it.totalCollected }
+        val totalDue = doctorSummaries.sumOf { it.totalDue }
+
+        var pageNumber = 1
+        var page = document.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create())
+        var canvas = page.canvas
+
+        fun drawReferralHeader(c: Canvas): Float {
+            c.drawColor(Color.WHITE)
+            if (profile.showHeader) {
+                drawCompactLabHeader(c, profile)
+            }
+            var y = 94f
+            val barBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_TITLE_BAR_BG }
+            val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = COLOR_BORDER
+                strokeWidth = 0.8f
+            }
+            c.drawRect(MARGIN_LEFT, y, MARGIN_RIGHT, y + 20f, barBg)
+            c.drawLine(MARGIN_LEFT, y, MARGIN_RIGHT, y, borderPaint)
+            c.drawLine(MARGIN_LEFT, y + 20f, MARGIN_RIGHT, y + 20f, borderPaint)
+            val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = COLOR_INK
+                textSize = 10.2f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                textAlign = Paint.Align.CENTER
+            }
+            c.drawText("**  MONTHLY  DOCTOR  REFERRAL  &  BILLING  SUMMARY  **", PAGE_WIDTH / 2f, y + 13.5f, titlePaint)
+            y += 26f
+
+            val subLeftPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = COLOR_BLUE_TEXT
+                textSize = 9.0f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            }
+            val subRightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = COLOR_BURGUNDY
+                textSize = 9.2f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                textAlign = Paint.Align.RIGHT
+            }
+            c.drawText(trimToWidth("Period: $periodLabel  •  Doctors: ${doctorSummaries.size}", subLeftPaint, 380f), MARGIN_LEFT + 2f, y + 9f, subLeftPaint)
+            c.drawText("Patients: $totalPatients", MARGIN_RIGHT - 2f, y + 9f, subRightPaint)
+            y += 16f
+
+            val headBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_BURGUNDY }
+            c.drawRect(MARGIN_LEFT, y, MARGIN_RIGHT, y + 19f, headBg)
+            val colPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = 8.5f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            }
+            val rightColPaint = Paint(colPaint).apply { textAlign = Paint.Align.RIGHT }
+            val textY = y + 12.5f
+            c.drawText("S.No", MARGIN_LEFT + 6f, textY, colPaint)
+            c.drawText("Referring Doctor", MARGIN_LEFT + 38f, textY, colPaint)
+            c.drawText("Patients", MARGIN_LEFT + 292f, textY, rightColPaint)
+            c.drawText("Billed (Rs.)", MARGIN_LEFT + 374f, textY, rightColPaint)
+            c.drawText("Collected (Rs.)", MARGIN_LEFT + 458f, textY, rightColPaint)
+            c.drawText("Due (Rs.)", MARGIN_RIGHT - 6f, textY, rightColPaint)
+            return y + 21f
+        }
+
+        var y = drawReferralHeader(canvas)
+
+        if (doctorSummaries.isEmpty()) {
+            y = drawEmptyNotice(canvas, y)
+        } else {
+            val rowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_INK; textSize = 8.8f }
+            val boldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = COLOR_INK
+                textSize = 8.9f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            }
+            val rightNumPaint = Paint(boldPaint).apply { textAlign = Paint.Align.RIGHT }
+            val tealRightPaint = Paint(rightNumPaint).apply { color = Color.rgb(15, 118, 110) }
+            val redRightPaint = Paint(rightNumPaint).apply { color = COLOR_ALERT_RED }
+            val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_ROW_DIVIDER; strokeWidth = 0.55f }
+
+            doctorSummaries.forEachIndexed { idx, summary ->
+                if (y + 22f > MAX_BODY_Y) {
+                    drawRegisterFooter(canvas, profile, pageNumber, isFinalPage = false)
+                    document.finishPage(page)
+                    pageNumber++
+                    page = document.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create())
+                    canvas = page.canvas
+                    y = drawReferralHeader(canvas)
+                }
+                if (idx % 2 == 1) {
+                    val rowBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_ALT_ROW }
+                    canvas.drawRect(MARGIN_LEFT, y, MARGIN_RIGHT, y + 20f, rowBg)
+                }
+                val baseY = y + 13.5f
+                canvas.drawText("${idx + 1}.", MARGIN_LEFT + 6f, baseY, rowPaint)
+                canvas.drawText(trimToWidth(summary.doctorDisplayName, boldPaint, 210f), MARGIN_LEFT + 38f, baseY, boldPaint)
+                canvas.drawText("${summary.reportCount}", MARGIN_LEFT + 292f, baseY, rightNumPaint)
+                canvas.drawText("Rs. ${summary.totalBilled}", MARGIN_LEFT + 374f, baseY, rightNumPaint)
+                canvas.drawText("Rs. ${summary.totalCollected}", MARGIN_LEFT + 458f, baseY, tealRightPaint)
+                canvas.drawText(
+                    "Rs. ${summary.totalDue}",
+                    MARGIN_RIGHT - 6f,
+                    baseY,
+                    if (summary.totalDue > 0) redRightPaint else rightNumPaint
+                )
+                canvas.drawLine(MARGIN_LEFT, y + 20f, MARGIN_RIGHT, y + 20f, dividerPaint)
+                y += 20.5f
+            }
+        }
+
+        // Grand Total Summary Box
+        if (y + 42f > MAX_BODY_Y) {
+            drawRegisterFooter(canvas, profile, pageNumber, isFinalPage = false)
+            document.finishPage(page)
+            pageNumber++
+            page = document.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create())
+            canvas = page.canvas
+            y = drawReferralHeader(canvas)
+        }
+        y += 10f
+        val totRect = RectF(MARGIN_LEFT, y, MARGIN_RIGHT, y + 32f)
+        canvas.drawRoundRect(totRect, 4f, 4f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_HEADER_BG })
+        canvas.drawRoundRect(
+            totRect,
+            4f,
+            4f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = COLOR_BURGUNDY
+                style = Paint.Style.STROKE
+                strokeWidth = 1f
+            }
+        )
+        val totLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_BURGUNDY
+            textSize = 9.4f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        val totRight = Paint(totLabel).apply { textAlign = Paint.Align.RIGHT }
+        val totBase = y + 20f
+        canvas.drawText("GRAND TOTAL (${doctorSummaries.size} Doctors)", MARGIN_LEFT + 10f, totBase, totLabel)
+        canvas.drawText("$totalPatients", MARGIN_LEFT + 292f, totBase, totRight)
+        canvas.drawText("Rs. $totalBilled", MARGIN_LEFT + 374f, totBase, totRight)
+        canvas.drawText("Rs. $totalCollected", MARGIN_LEFT + 458f, totBase, Paint(totRight).apply { color = Color.rgb(15, 118, 110) })
+        canvas.drawText("Rs. $totalDue", MARGIN_RIGHT - 6f, totBase, Paint(totRight).apply { color = if (totalDue > 0) COLOR_ALERT_RED else COLOR_INK })
+
+        drawRegisterFooter(canvas, profile, pageNumber, isFinalPage = true)
+        document.finishPage(page)
+        FileOutputStream(outFile).use { fos -> document.writeTo(fos) }
+        document.close()
+        return outFile
+    }
+
     private fun buildRegisterDocument(
         context: Context,
         fileName: String,

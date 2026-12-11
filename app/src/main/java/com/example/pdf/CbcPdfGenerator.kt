@@ -5,12 +5,14 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import com.example.data.LabImageStorage
 import com.example.model.CbcCalculator
 import com.example.model.CbcReportInput
 import com.example.model.CustomTestItem
@@ -595,7 +597,13 @@ object CbcPdfGenerator {
         }
         canvas.drawLine(MARGIN_LEFT, 96f, MARGIN_RIGHT, 96f, bottomRulePaint)
 
-        drawHeaderEmblem(canvas, cx = 66f, cy = 48f, radius = 25f)
+        val customLogo = LabImageStorage.loadBitmap(profile.logoImagePath)
+        if (customLogo != null) {
+            drawBitmapFitInside(canvas, customLogo, RectF(40f, 20f, 94f, 74f))
+            customLogo.recycle()
+        } else {
+            drawHeaderEmblem(canvas, cx = 66f, cy = 48f, radius = 25f)
+        }
 
         val labTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_BURGUNDY
@@ -886,7 +894,12 @@ object CbcPdfGenerator {
         }
         canvas.drawText(profile.technicianLabel, 304f, 710f, techPaint)
 
-        // Right: Doctor block + Technician
+        // Right: Optional uploaded Doctor Signature image + Doctor block + Technician
+        val doctorSigBitmap = LabImageStorage.loadBitmap(profile.signatureImagePath)
+        if (doctorSigBitmap != null) {
+            drawBitmapFitInside(canvas, doctorSigBitmap, RectF(446f, 669f, 546f, 687f))
+            doctorSigBitmap.recycle()
+        }
         val rightDocPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_BLUE_TEXT
             textSize = 9.2f
@@ -904,6 +917,19 @@ object CbcPdfGenerator {
             textAlign = Paint.Align.CENTER
         }
         canvas.drawText(profile.rightRoleLabel, 496f, 738f, rightTechPaint)
+    }
+
+    private fun drawBitmapFitInside(canvas: Canvas, bitmap: android.graphics.Bitmap, bounds: RectF) {
+        if (bitmap.width <= 0 || bitmap.height <= 0) return
+        val scale = minOf(bounds.width() / bitmap.width.toFloat(), bounds.height() / bitmap.height.toFloat())
+        val drawW = bitmap.width * scale
+        val drawH = bitmap.height * scale
+        val left = bounds.left + (bounds.width() - drawW) / 2f
+        val top = bounds.top + (bounds.height() - drawH) / 2f
+        val dst = RectF(left, top, left + drawW, top + drawH)
+        val src = Rect(0, 0, bitmap.width, bitmap.height)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        canvas.drawBitmap(bitmap, src, dst, paint)
     }
 
     private fun drawPageFooter(

@@ -170,6 +170,9 @@ object ReportExtrasCodec {
     const val KEY_PATIENT_PHONE = "_meta_phone"
     const val KEY_REMARKS_1 = "_meta_remarks"
     const val KEY_REMARKS_2 = "_meta_remarks2"
+    const val KEY_STATUS = "_meta_status"
+    const val KEY_BILL = "_meta_bill"
+    const val KEY_PACKAGE = "_meta_pkg"
     const val CUSTOM_TEST_PREFIX = "__ct_"
     const val MAX_CUSTOM_TESTS = 15
 
@@ -177,7 +180,39 @@ object ReportExtrasCodec {
         return key == KEY_PATIENT_PHONE ||
             key == KEY_REMARKS_1 ||
             key == KEY_REMARKS_2 ||
+            key == KEY_STATUS ||
+            key == KEY_BILL ||
+            key == KEY_PACKAGE ||
             key.startsWith(CUSTOM_TEST_PREFIX)
+    }
+
+    fun getStatus(values: Map<String, String>): ReportStatus =
+        ReportStatus.fromCode(values[KEY_STATUS])
+
+    fun withStatus(values: Map<String, String>, status: ReportStatus): Map<String, String> {
+        return values.toMutableMap().apply {
+            put(KEY_STATUS, status.code)
+        }
+    }
+
+    fun getBilling(values: Map<String, String>): ReportBillingInfo =
+        ReportBillingInfo.decode(values[KEY_BILL])
+
+    fun withBilling(values: Map<String, String>, billing: ReportBillingInfo): Map<String, String> {
+        val next = values.toMutableMap()
+        val encoded = billing.encode()
+        if (encoded.isBlank()) next.remove(KEY_BILL) else next[KEY_BILL] = encoded
+        return next
+    }
+
+    fun getPackageId(values: Map<String, String>): String? =
+        values[KEY_PACKAGE]?.trim()?.takeIf { it.isNotEmpty() }
+
+    fun withPackageId(values: Map<String, String>, packageId: String?): Map<String, String> {
+        val next = values.toMutableMap()
+        val clean = packageId?.trim().orEmpty().take(40)
+        if (clean.isEmpty()) next.remove(KEY_PACKAGE) else next[KEY_PACKAGE] = clean
+        return next
     }
 
     fun getPatientPhone(values: Map<String, String>): String =

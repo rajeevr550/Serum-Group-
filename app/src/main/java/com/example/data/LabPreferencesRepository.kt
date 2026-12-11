@@ -37,6 +37,9 @@ class LabPreferencesRepository(private val context: Context) {
         val SHOW_FOOTER = booleanPreferencesKey("show_footer")
         val SHOW_SIGNATURE = booleanPreferencesKey("show_signature")
         val AUTO_CALC_ENABLED = booleanPreferencesKey("auto_calc_enabled")
+        val LOGO_IMAGE_PATH = stringPreferencesKey("logo_image_path")
+        val SIGNATURE_IMAGE_PATH = stringPreferencesKey("signature_image_path")
+        val CUSTOM_RATES_ENCODED = stringPreferencesKey("custom_rates_encoded")
     }
 
     private val defaultProfile = LabProfile()
@@ -62,7 +65,10 @@ class LabPreferencesRepository(private val context: Context) {
             disclaimer = prefs[Keys.DISCLAIMER] ?: defaultProfile.disclaimer,
             showHeader = prefs[Keys.SHOW_HEADER] ?: defaultProfile.showHeader,
             showFooter = prefs[Keys.SHOW_FOOTER] ?: defaultProfile.showFooter,
-            showSignature = prefs[Keys.SHOW_SIGNATURE] ?: defaultProfile.showSignature
+            showSignature = prefs[Keys.SHOW_SIGNATURE] ?: defaultProfile.showSignature,
+            logoImagePath = prefs[Keys.LOGO_IMAGE_PATH] ?: defaultProfile.logoImagePath,
+            signatureImagePath = prefs[Keys.SIGNATURE_IMAGE_PATH] ?: defaultProfile.signatureImagePath,
+            customRatesEncoded = prefs[Keys.CUSTOM_RATES_ENCODED] ?: defaultProfile.customRatesEncoded
         )
     }
 
@@ -92,6 +98,27 @@ class LabPreferencesRepository(private val context: Context) {
             prefs[Keys.SHOW_HEADER] = profile.showHeader
             prefs[Keys.SHOW_FOOTER] = profile.showFooter
             prefs[Keys.SHOW_SIGNATURE] = profile.showSignature
+            prefs[Keys.LOGO_IMAGE_PATH] = profile.logoImagePath
+            prefs[Keys.SIGNATURE_IMAGE_PATH] = profile.signatureImagePath
+            prefs[Keys.CUSTOM_RATES_ENCODED] = profile.customRatesEncoded
+        }
+    }
+
+    suspend fun setLogoImagePath(path: String) {
+        context.labDataStore.edit { prefs ->
+            prefs[Keys.LOGO_IMAGE_PATH] = path
+        }
+    }
+
+    suspend fun setSignatureImagePath(path: String) {
+        context.labDataStore.edit { prefs ->
+            prefs[Keys.SIGNATURE_IMAGE_PATH] = path
+        }
+    }
+
+    suspend fun setCustomRatesEncoded(encoded: String) {
+        context.labDataStore.edit { prefs ->
+            prefs[Keys.CUSTOM_RATES_ENCODED] = encoded
         }
     }
 

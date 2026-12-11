@@ -85,6 +85,7 @@ enum class DateFilterPreset(val label: String) {
     YESTERDAY("Yesterday"),
     LAST_7_DAYS("Last 7 Days"),
     THIS_MONTH("This Month"),
+    LAST_MONTH("Last Month"),
     SINGLE_DATE("Pick Date"),
     CUSTOM_RANGE("Date Range")
 }
@@ -94,7 +95,10 @@ data class DoctorReportSummary(
     val normalizedKey: String,
     val reportCount: Int,
     val latestDateDisplay: String,
-    val reports: List<SyncedLabReport>
+    val reports: List<SyncedLabReport>,
+    val totalBilled: Int = 0,
+    val totalCollected: Int = 0,
+    val totalDue: Int = 0
 )
 
 object ReportQueryHelper {
@@ -169,6 +173,14 @@ object ReportQueryHelper {
                 cal.set(Calendar.DAY_OF_MONTH, 1)
                 fmt.format(cal.time) to today
             }
+            DateFilterPreset.LAST_MONTH -> {
+                cal.set(Calendar.DAY_OF_MONTH, 1)
+                cal.add(Calendar.MONTH, -1)
+                val start = fmt.format(cal.time)
+                cal.set(Calendar.DAY_OF_MONTH, cal.getActualMaximum(Calendar.DAY_OF_MONTH))
+                val end = fmt.format(cal.time)
+                start to end
+            }
             DateFilterPreset.SINGLE_DATE -> {
                 val target = singleDateIso.ifBlank { today }
                 target to target
@@ -200,7 +212,8 @@ object ReportQueryHelper {
         searchQuery: String,
         selectedDoctorKey: String?,
         startDateIso: String?,
-        endDateIso: String?
+        endDateIso: String?,
+        statusFilter: ReportStatus? = null
     ): List<SyncedLabReport> {
         val q = searchQuery.trim().lowercase(Locale.ROOT)
         return reports.filter { report ->
@@ -211,6 +224,8 @@ object ReportQueryHelper {
             val docKey = report.referredByNormalized.ifBlank { normalizeDoctorName(report.referredBy) }
             val matchesDoctor = selectedDoctorKey == null || docKey == selectedDoctorKey
 
+            val matchesStatus = statusFilter == null || ReportExtrasCodec.getStatus(report.values) == statusFilter
+
             val matchesSearch = q.isEmpty() ||
                 report.patientName.lowercase(Locale.ROOT).contains(q) ||
                 report.patientCode.lowercase(Locale.ROOT).contains(q) ||
@@ -218,7 +233,7 @@ object ReportQueryHelper {
                 report.reportedOn.lowercase(Locale.ROOT).contains(q) ||
                 ReportExtrasCodec.getPatientPhone(report.values).lowercase(Locale.ROOT).contains(q)
 
-            matchesDate && matchesDoctor && matchesSearch
+            matchesDate && matchesDoctor && matchesStatus && matchesSearch
         }
     }
 
@@ -236,12 +251,18 @@ object ReportQueryHelper {
                 val latestDate = sorted.firstOrNull()?.let {
                     it.reportedOn.ifBlank { formatIsoToDisplay(it.reportDateIso) }
                 }.orEmpty()
+                val billed = sorted.sumOf { ReportExtrasCodec.getBilling(it.values).netAmount }
+                val collected = sorted.sumOf { ReportExtrasCodec.getBilling(it.values).cleanPaid }
+                val due = sorted.sumOf { ReportExtrasCodec.getBilling(it.values).dueAmount }
                 DoctorReportSummary(
                     doctorDisplayName = preferredName,
                     normalizedKey = key,
                     reportCount = sorted.size,
                     latestDateDisplay = latestDate,
-                    reports = sorted
+                    reports = sorted,
+                    totalBilled = billed,
+                    totalCollected = collected,
+                    totalDue = due
                 )
             }
             .sortedWith(

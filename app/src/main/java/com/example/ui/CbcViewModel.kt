@@ -6,21 +6,28 @@ import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.LabImageStorage
 import com.example.data.LabPreferencesRepository
 import com.example.data.LabReportsRepository
 import com.example.model.CbcCalculator
 import com.example.model.CbcReportInput
 import com.example.model.DateFilterPreset
 import com.example.model.DoctorReportSummary
+import com.example.model.LabPackagePreset
 import com.example.model.LabProfile
+import com.example.model.LabRateListDefaults
 import com.example.model.LabWorkspaceDoc
+import com.example.model.PatientHistoryMatcher
+import com.example.model.ReportBillingInfo
 import com.example.model.ReportExtrasCodec
 import com.example.model.ReportQueryHelper
+import com.example.model.ReportStatus
 import com.example.model.ReportsViewMode
 import com.example.model.SyncedLabReport
 import com.example.model.TestPanelId
 import com.example.model.defaultMuPatientCode
 import com.example.model.todayDateString
+import com.example.pdf.BillReceiptPdfGenerator
 import com.example.pdf.CbcPdfGenerator
 import com.example.pdf.PdfActionsHelper
 import com.example.pdf.RegisterPdfGenerator
@@ -50,6 +57,7 @@ enum class AppTab {
 sealed interface PreviewTarget {
     data object CurrentPatientForm : PreviewTarget
     data class SavedPatient(val report: SyncedLabReport) : PreviewTarget
+    data class PatientBillReceipt(val input: CbcReportInput) : PreviewTarget
     data class DateWiseRegister(val periodLabel: String, val reports: List<SyncedLabReport>) : PreviewTarget
     data class DoctorWiseRegister(
         val doctorName: String,
@@ -57,6 +65,10 @@ sealed interface PreviewTarget {
         val reports: List<SyncedLabReport>
     ) : PreviewTarget
     data class AllDoctorsRegister(
+        val periodLabel: String,
+        val summaries: List<DoctorReportSummary>
+    ) : PreviewTarget
+    data class MonthlyDoctorReferral(
         val periodLabel: String,
         val summaries: List<DoctorReportSummary>
     ) : PreviewTarget
@@ -82,14 +94,18 @@ data class CbcUiState(
     val userLabs: List<LabWorkspaceDoc> = emptyList(),
     val allLabReports: List<SyncedLabReport> = emptyList(),
     val todayReportsCount: Int = 0,
+    val todayCashCollection: Int = 0,
+    val todayDueAmount: Int = 0,
     val filteredReports: List<SyncedLabReport> = emptyList(),
     val doctorSummaries: List<DoctorReportSummary> = emptyList(),
     val doctorSuggestions: List<String> = emptyList(),
+    val matchingPatientHistory: List<SyncedLabReport> = emptyList(),
     val periodLabel: String = "All Dates",
     val isLoadingReports: Boolean = true,
     val isJoiningLab: Boolean = false,
     val reportsError: String? = null,
     val searchQuery: String = "",
+    val statusFilter: ReportStatus? = null,
     val reportsViewMode: ReportsViewMode = ReportsViewMode.DATE_WISE,
     val dateFilterPreset: DateFilterPreset = DateFilterPreset.ALL,
     val singleDateIso: String = ReportQueryHelper.todayIsoDate(),
@@ -262,7 +278,10 @@ class CbcViewModel(
             latestRawReports
         }
         val todayIso = ReportQueryHelper.todayIsoDate()
-        val todayCount = scopedReports.count { it.reportDateIso == todayIso }
+        val todayReports = scopedReports.filter { it.reportDateIso == todayIso }
+        val todayCount = todayReports.size
+        val todayCash = todayReports.sumOf { ReportExtrasCodec.getBilling(it.values).cleanPaid }
+        val todayDue = todayReports.sumOf { ReportExtrasCodec.getBilling(it.values).dueAmount }
         val suggestions = ReportQueryHelper.distinctDoctorSuggestions(scopedReports)
 
         _uiState.update { s ->
@@ -277,6 +296,12 @@ class CbcViewModel(
             } else {
                 s.reportInput
             }
+            val historyMatches = PatientHistoryMatcher.findMatchingReports(
+                allReports = scopedReports,
+                patientName = updatedInput.patientName,
+                patientPhone = updatedInput.patientPhone,
+                excludeReportId = s.editingReportId
+            )
             applyDerivedFilters(
                 s.copy(
                     reportInput = updatedInput,
@@ -284,7 +309,10 @@ class CbcViewModel(
                     userLabs = latestLabs,
                     allLabReports = scopedReports,
                     todayReportsCount = todayCount,
-                    doctorSuggestions = suggestions
+                    todayCashCollection = todayCash,
+                    todayDueAmount = todayDue,
+                    doctorSuggestions = suggestions,
+                    matchingPatientHistory = historyMatches
                 )
             )
         }
@@ -303,14 +331,16 @@ class CbcViewModel(
             searchQuery = state.searchQuery,
             selectedDoctorKey = state.selectedDoctorKey,
             startDateIso = start,
-            endDateIso = end
+            endDateIso = end,
+            statusFilter = state.statusFilter
         )
         val doctorSource = ReportQueryHelper.filterReports(
             reports = state.allLabReports,
             searchQuery = state.searchQuery,
             selectedDoctorKey = null,
             startDateIso = start,
-            endDateIso = end
+            endDateIso = end,
+            statusFilter = state.statusFilter
         )
         val doctors = ReportQueryHelper.groupByDoctor(doctorSource)
         return state.copy(
@@ -318,6 +348,16 @@ class CbcViewModel(
             filteredReports = filtered,
             doctorSummaries = doctors
         )
+    }
+
+    private fun recomputeHistory(state: CbcUiState): CbcUiState {
+        val matches = PatientHistoryMatcher.findMatchingReports(
+            allReports = state.allLabReports,
+            patientName = state.reportInput.patientName,
+            patientPhone = state.reportInput.patientPhone,
+            excludeReportId = state.editingReportId
+        )
+        return state.copy(matchingPatientHistory = matches)
     }
 
     private fun maybeBackfillMembers() {
@@ -361,7 +401,7 @@ class CbcViewModel(
             } else {
                 nextInput
             }
-            state.copy(reportInput = resolvedInput)
+            recomputeHistory(state.copy(reportInput = resolvedInput))
         }
     }
 
@@ -394,7 +434,7 @@ class CbcViewModel(
     fun updatePatientPhone(phone: String) {
         _uiState.update { state ->
             val updated = ReportExtrasCodec.withPatientPhone(state.reportInput.values, phone)
-            state.copy(reportInput = state.reportInput.copy(values = updated))
+            recomputeHistory(state.copy(reportInput = state.reportInput.copy(values = updated)))
         }
     }
 
@@ -402,6 +442,114 @@ class CbcViewModel(
         _uiState.update { state ->
             val updated = ReportExtrasCodec.withRemarks(state.reportInput.values, remarks)
             state.copy(reportInput = state.reportInput.copy(values = updated))
+        }
+    }
+
+    fun applyLabPackage(pkg: LabPackagePreset) {
+        _uiState.update { state ->
+            var updatedValues = ReportExtrasCodec.withPackageId(state.reportInput.values, pkg.id)
+            val currentBill = ReportExtrasCodec.getBilling(updatedValues)
+            val nextBill = currentBill.copy(
+                totalAmount = pkg.packageRate,
+                paidAmount = if (currentBill.paidAmount == 0) pkg.packageRate else currentBill.paidAmount
+            )
+            updatedValues = ReportExtrasCodec.withBilling(updatedValues, nextBill)
+            state.copy(
+                selectedPanel = pkg.panels.first(),
+                reportInput = state.reportInput.copy(values = updatedValues),
+                snackbarMessage = "${pkg.title} selected (Rs. ${pkg.packageRate})"
+            )
+        }
+    }
+
+    fun clearLabPackage() {
+        _uiState.update { state ->
+            val updated = ReportExtrasCodec.withPackageId(state.reportInput.values, null)
+            state.copy(reportInput = state.reportInput.copy(values = updated))
+        }
+    }
+
+    fun updateReportStatus(status: ReportStatus) {
+        _uiState.update { state ->
+            val updated = ReportExtrasCodec.withStatus(state.reportInput.values, status)
+            state.copy(reportInput = state.reportInput.copy(values = updated))
+        }
+    }
+
+    fun updateBillingInfo(billing: ReportBillingInfo) {
+        _uiState.update { state ->
+            val updated = ReportExtrasCodec.withBilling(state.reportInput.values, billing)
+            state.copy(reportInput = state.reportInput.copy(values = updated))
+        }
+    }
+
+    fun applyAutoRateTotal() {
+        _uiState.update { state ->
+            val rates = state.labProfile.resolvedPanelRates()
+            val suggested = LabRateListDefaults.calculateSuggestedTotal(
+                input = state.reportInput,
+                rates = rates,
+                packageId = state.reportInput.selectedPackageId
+            )
+            val currentBill = state.reportInput.billingInfo
+            val nextBill = currentBill.copy(
+                totalAmount = suggested,
+                paidAmount = if (!currentBill.isConfigured) suggested else currentBill.paidAmount
+            )
+            val updated = ReportExtrasCodec.withBilling(state.reportInput.values, nextBill)
+            state.copy(
+                reportInput = state.reportInput.copy(values = updated),
+                snackbarMessage = if (suggested > 0) "Auto-calculated bill: Rs. $suggested" else "Enter test values or pick a package first"
+            )
+        }
+    }
+
+    fun applyPreviousPatientDetails(report: SyncedLabReport) {
+        _uiState.update { state ->
+            val phone = ReportExtrasCodec.getPatientPhone(report.values)
+            val nextValues = if (phone.isNotBlank()) {
+                ReportExtrasCodec.withPatientPhone(state.reportInput.values, phone)
+            } else {
+                state.reportInput.values
+            }
+            val updated = state.reportInput.copy(
+                patientName = report.patientName.ifBlank { state.reportInput.patientName },
+                age = report.age.ifBlank { state.reportInput.age },
+                sex = report.sex.ifBlank { state.reportInput.sex },
+                referredBy = report.referredBy.ifBlank { state.reportInput.referredBy },
+                values = nextValues
+            )
+            recomputeHistory(
+                state.copy(
+                    reportInput = updated,
+                    snackbarMessage = "Filled details from ${report.patientName}'s previous visit"
+                )
+            )
+        }
+    }
+
+    fun quickCycleSavedReportStatus(report: SyncedLabReport) {
+        val repo = reportsRepository ?: return
+        val lab = _uiState.value.activeLab ?: return
+        val currentStatus = ReportExtrasCodec.getStatus(report.values)
+        val nextStatus = currentStatus.next()
+        val updatedValues = ReportExtrasCodec.withStatus(report.values, nextStatus)
+        val updatedInput = report.toCbcReportInput().copy(values = updatedValues)
+        viewModelScope.launch {
+            val res = repo.saveReport(
+                lab = lab,
+                input = updatedInput,
+                existingReportId = report.id
+            )
+            _uiState.update { state ->
+                state.copy(
+                    snackbarMessage = if (res.isSuccess) {
+                        "${report.patientName}: Status -> ${nextStatus.label}"
+                    } else {
+                        res.exceptionOrNull()?.localizedMessage ?: "Could not update status"
+                    }
+                )
+            }
         }
     }
 
@@ -583,12 +731,14 @@ class CbcViewModel(
             TestPanelId.entries.firstOrNull { it.name == raw }
         } ?: TestPanelId.CBC
         _uiState.update {
-            it.copy(
-                reportInput = report.toCbcReportInput(),
-                editingReportId = report.id,
-                selectedPanel = firstPanel,
-                selectedTab = AppTab.ENTRY,
-                snackbarMessage = "Editing ${report.patientName}"
+            recomputeHistory(
+                it.copy(
+                    reportInput = report.toCbcReportInput(),
+                    editingReportId = report.id,
+                    selectedPanel = firstPanel,
+                    selectedTab = AppTab.ENTRY,
+                    snackbarMessage = "Editing ${report.patientName}"
+                )
             )
         }
     }
@@ -609,6 +759,11 @@ class CbcViewModel(
                 )
             }
         }
+    }
+
+    fun generateBillReceiptPdf(inputOverride: CbcReportInput? = null) {
+        val targetInput = inputOverride ?: _uiState.value.reportInput
+        renderPreviewTarget(PreviewTarget.PatientBillReceipt(targetInput), switchToPreview = true)
     }
 
     fun exportDateWiseRegisterPdf() {
@@ -639,6 +794,15 @@ class CbcViewModel(
         renderPreviewTarget(target, switchToPreview = true)
     }
 
+    fun exportMonthlyDoctorReferralPdf() {
+        val state = _uiState.value
+        val target = PreviewTarget.MonthlyDoctorReferral(
+            periodLabel = state.periodLabel,
+            summaries = state.doctorSummaries
+        )
+        renderPreviewTarget(target, switchToPreview = true)
+    }
+
     private fun renderPreviewTarget(target: PreviewTarget, switchToPreview: Boolean) {
         previewRenderJob?.cancel()
         val currentState = _uiState.value
@@ -663,6 +827,11 @@ class CbcViewModel(
                             input = target.report.toCbcReportInput(),
                             profile = currentState.labProfile
                         )
+                        is PreviewTarget.PatientBillReceipt -> BillReceiptPdfGenerator.generateBillReceiptPdf(
+                            context = appContext,
+                            input = target.input,
+                            profile = currentState.labProfile
+                        )
                         is PreviewTarget.DateWiseRegister -> RegisterPdfGenerator.generateDateWisePdf(
                             context = appContext,
                             reports = target.reports,
@@ -677,6 +846,12 @@ class CbcViewModel(
                             profile = currentState.labProfile
                         )
                         is PreviewTarget.AllDoctorsRegister -> RegisterPdfGenerator.generateAllDoctorsSummaryPdf(
+                            context = appContext,
+                            doctorSummaries = target.summaries,
+                            periodLabel = target.periodLabel,
+                            profile = currentState.labProfile
+                        )
+                        is PreviewTarget.MonthlyDoctorReferral -> RegisterPdfGenerator.generateMonthlyDoctorReferralPdf(
                             context = appContext,
                             doctorSummaries = target.summaries,
                             periodLabel = target.periodLabel,
@@ -758,6 +933,10 @@ class CbcViewModel(
                 )
             )
         }
+    }
+
+    fun selectStatusFilter(status: ReportStatus?) {
+        _uiState.update { applyDerivedFilters(it.copy(statusFilter = status)) }
     }
 
     // --- Multi-Device Shared Lab Sync Actions ---
@@ -842,6 +1021,7 @@ class CbcViewModel(
         val file = state.generatedPdfFile ?: return
         val activeInput = when (val target = state.previewTarget) {
             is PreviewTarget.SavedPatient -> target.report.toCbcReportInput()
+            is PreviewTarget.PatientBillReceipt -> target.input
             else -> state.reportInput
         }
         PdfActionsHelper.sharePdfOnWhatsApp(
@@ -852,6 +1032,109 @@ class CbcViewModel(
             patientCode = activeInput.patientCode,
             labName = state.labProfile.labName
         )
+    }
+
+    fun saveLogoImage(uri: Uri) {
+        viewModelScope.launch {
+            val savedPath = withContext(Dispatchers.IO) {
+                LabImageStorage.savePickedImage(appContext, uri, LabImageStorage.FILE_LAB_LOGO, maxDimensionPx = 360)
+            }
+            if (savedPath != null) {
+                preferencesRepository.setLogoImagePath(savedPath)
+                _uiState.update {
+                    it.copy(
+                        labProfile = it.labProfile.copy(logoImagePath = savedPath),
+                        snackbarMessage = "Lab logo saved for PDF header"
+                    )
+                }
+                if (_uiState.value.generatedPdfFile != null) {
+                    renderPreviewTarget(_uiState.value.previewTarget, switchToPreview = false)
+                }
+            } else {
+                _uiState.update { it.copy(snackbarMessage = "Could not load selected logo image") }
+            }
+        }
+    }
+
+    fun clearLogoImage() {
+        val oldPath = _uiState.value.labProfile.logoImagePath
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { LabImageStorage.deleteImage(oldPath) }
+            preferencesRepository.setLogoImagePath("")
+            _uiState.update {
+                it.copy(
+                    labProfile = it.labProfile.copy(logoImagePath = ""),
+                    snackbarMessage = "Lab logo removed"
+                )
+            }
+            if (_uiState.value.generatedPdfFile != null) {
+                renderPreviewTarget(_uiState.value.previewTarget, switchToPreview = false)
+            }
+        }
+    }
+
+    fun saveSignatureImage(uri: Uri) {
+        viewModelScope.launch {
+            val savedPath = withContext(Dispatchers.IO) {
+                LabImageStorage.savePickedImage(appContext, uri, LabImageStorage.FILE_DOCTOR_SIGNATURE, maxDimensionPx = 420)
+            }
+            if (savedPath != null) {
+                preferencesRepository.setSignatureImagePath(savedPath)
+                _uiState.update {
+                    it.copy(
+                        labProfile = it.labProfile.copy(signatureImagePath = savedPath),
+                        snackbarMessage = "Doctor signature saved for PDF"
+                    )
+                }
+                if (_uiState.value.generatedPdfFile != null) {
+                    renderPreviewTarget(_uiState.value.previewTarget, switchToPreview = false)
+                }
+            } else {
+                _uiState.update { it.copy(snackbarMessage = "Could not load selected signature image") }
+            }
+        }
+    }
+
+    fun clearSignatureImage() {
+        val oldPath = _uiState.value.labProfile.signatureImagePath
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { LabImageStorage.deleteImage(oldPath) }
+            preferencesRepository.setSignatureImagePath("")
+            _uiState.update {
+                it.copy(
+                    labProfile = it.labProfile.copy(signatureImagePath = ""),
+                    snackbarMessage = "Doctor signature removed"
+                )
+            }
+            if (_uiState.value.generatedPdfFile != null) {
+                renderPreviewTarget(_uiState.value.previewTarget, switchToPreview = false)
+            }
+        }
+    }
+
+    fun savePanelRates(rates: Map<TestPanelId, Int>) {
+        val encoded = LabRateListDefaults.encodeRates(rates)
+        viewModelScope.launch {
+            preferencesRepository.setCustomRatesEncoded(encoded)
+            _uiState.update {
+                it.copy(
+                    labProfile = it.labProfile.copy(customRatesEncoded = encoded),
+                    snackbarMessage = "Test rate list saved"
+                )
+            }
+        }
+    }
+
+    fun resetPanelRates() {
+        viewModelScope.launch {
+            preferencesRepository.setCustomRatesEncoded("")
+            _uiState.update {
+                it.copy(
+                    labProfile = it.labProfile.copy(customRatesEncoded = ""),
+                    snackbarMessage = "Reset test rates to default"
+                )
+            }
+        }
     }
 
     fun toggleShowHeader(show: Boolean) {

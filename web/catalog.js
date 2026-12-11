@@ -55,7 +55,10 @@ export const DEFAULT_LAB_PROFILE = {
   disclaimer: 'Note: Findings may vary from Lab to Lab due to type of kits used and change in procedure Insulated laboratory finding never convince the final diagnosis of the disease. Please co-relate. This is not meant for Medical Legal Purpose.',
   showHeader: true,
   showFooter: true,
-  showSignature: true
+  showSignature: true,
+  logoDataUrl: '',
+  signatureDataUrl: '',
+  panelRates: {}
 };
 
 export const ALL_TESTS = [
@@ -480,11 +483,22 @@ export function evaluateTest(def, rawValue, sex = 'Male', age = '') {
 export const KEY_PATIENT_PHONE = '_meta_phone';
 export const KEY_REMARKS_1 = '_meta_remarks';
 export const KEY_REMARKS_2 = '_meta_remarks2';
+export const KEY_STATUS = '_meta_status';
+export const KEY_BILL = '_meta_bill';
+export const KEY_PACKAGE = '_meta_pkg';
 export const CUSTOM_TEST_PREFIX = '__ct_';
 export const MAX_CUSTOM_TESTS = 15;
 
 export function isMetaKey(key) {
-  return key === KEY_PATIENT_PHONE || key === KEY_REMARKS_1 || key === KEY_REMARKS_2 || String(key || '').startsWith(CUSTOM_TEST_PREFIX);
+  return (
+    key === KEY_PATIENT_PHONE ||
+    key === KEY_REMARKS_1 ||
+    key === KEY_REMARKS_2 ||
+    key === KEY_STATUS ||
+    key === KEY_BILL ||
+    key === KEY_PACKAGE ||
+    String(key || '').startsWith(CUSTOM_TEST_PREFIX)
+  );
 }
 
 export function getPatientPhone(values) {
@@ -762,3 +776,295 @@ export function sampleForPanel(panelId) {
     }
   };
 }
+
+// ---------- Report Status, Billing, Packages, Rates & Patient History ----------
+
+export const REPORT_STATUSES = ['PENDING', 'READY', 'DELIVERED'];
+export const PAYMENT_MODES = ['Cash', 'UPI', 'Card', 'Online'];
+export const DEFAULT_CUSTOM_TEST_RATE = 150;
+
+export function reportStatusLabel(code) {
+  const clean = String(code || '').trim().toUpperCase();
+  if (clean === 'PENDING') return 'Pending';
+  if (clean === 'DELIVERED') return 'Delivered';
+  return 'Ready';
+}
+
+export function getReportStatus(values) {
+  const clean = String((values || {})[KEY_STATUS] || '').trim().toUpperCase();
+  return REPORT_STATUSES.includes(clean) ? clean : 'READY';
+}
+
+export function withReportStatus(values, status) {
+  const next = { ...(values || {}) };
+  const clean = String(status || '').trim().toUpperCase();
+  next[KEY_STATUS] = REPORT_STATUSES.includes(clean) ? clean : 'READY';
+  return next;
+}
+
+export function nextReportStatus(status) {
+  const cur = String(status || '').trim().toUpperCase();
+  if (cur === 'PENDING') return 'READY';
+  if (cur === 'READY') return 'DELIVERED';
+  return 'PENDING';
+}
+
+export function getBillingInfo(values) {
+  const raw = String((values || {})[KEY_BILL] || '').trim();
+  if (!raw) {
+    return {
+      totalAmount: 0,
+      discount: 0,
+      paidAmount: 0,
+      paymentMode: 'Cash',
+      netAmount: 0,
+      dueAmount: 0,
+      isConfigured: false,
+      isFullyPaid: false
+    };
+  }
+  const parts = raw.split('|');
+  const totalAmount = Math.max(0, parseInt(parts[0], 10) || 0);
+  const rawDisc = Math.max(0, parseInt(parts[1], 10) || 0);
+  const discount = Math.min(rawDisc, totalAmount);
+  const paidAmount = Math.max(0, parseInt(parts[2], 10) || 0);
+  const paymentMode = (parts[3] || '').trim() || 'Cash';
+  const netAmount = Math.max(0, totalAmount - discount);
+  const dueAmount = Math.max(0, netAmount - paidAmount);
+  const isConfigured = totalAmount > 0 || paidAmount > 0 || discount > 0;
+  const isFullyPaid = netAmount > 0 && dueAmount === 0;
+  return { totalAmount, discount, paidAmount, paymentMode, netAmount, dueAmount, isConfigured, isFullyPaid };
+}
+
+export function withBillingInfo(values, info) {
+  const next = { ...(values || {}) };
+  const total = Math.max(0, parseInt(info?.totalAmount, 10) || 0);
+  const discount = Math.min(Math.max(0, parseInt(info?.discount, 10) || 0), total);
+  const paid = Math.max(0, parseInt(info?.paidAmount, 10) || 0);
+  const mode = String(info?.paymentMode || 'Cash').replace(/\|/g, '/').trim().slice(0, 16) || 'Cash';
+  if (total === 0 && discount === 0 && paid === 0) {
+    delete next[KEY_BILL];
+  } else {
+    next[KEY_BILL] = `${total}|${discount}|${paid}|${mode}`.slice(0, 60);
+  }
+  return next;
+}
+
+export function getPackageId(values) {
+  const raw = String((values || {})[KEY_PACKAGE] || '').trim();
+  return raw || null;
+}
+
+export function withPackageId(values, packageId) {
+  const next = { ...(values || {}) };
+  const clean = String(packageId || '').trim().slice(0, 40);
+  if (!clean) delete next[KEY_PACKAGE];
+  else next[KEY_PACKAGE] = clean;
+  return next;
+}
+
+export const LAB_PACKAGES = [
+  {
+    id: 'FEVER_PROFILE',
+    title: 'Fever Profile',
+    subtitle: 'CBC • Widal • Malaria/Dengue',
+    panels: ['CBC', 'WIDAL', 'FEVER_SEROLOGY'],
+    packageRate: 650
+  },
+  {
+    id: 'ANC_PREGNANCY',
+    title: 'ANC / Pregnancy',
+    subtitle: 'CBC • Blood Grp • Viral • Sugar • Urine • UPT',
+    panels: ['CBC', 'HAEM_COAG', 'VIRAL_SEROLOGY', 'SUGAR', 'URINE', 'PREGNANCY'],
+    packageRate: 1100
+  },
+  {
+    id: 'LIVER_KIDNEY',
+    title: 'Liver & Kidney',
+    subtitle: 'LFT • KFT • Electrolytes',
+    panels: ['LFT', 'KFT', 'ELECTROLYTES'],
+    packageRate: 950
+  },
+  {
+    id: 'DIABETES_PROFILE',
+    title: 'Diabetes Care',
+    subtitle: 'Blood Sugar • Lipid • KFT',
+    panels: ['SUGAR', 'LIPID', 'KFT'],
+    packageRate: 850
+  },
+  {
+    id: 'HEART_LIPID',
+    title: 'Heart & Lipid',
+    subtitle: 'Lipid • Cardiac • Sugar',
+    panels: ['LIPID', 'CARDIAC', 'SUGAR'],
+    packageRate: 1200
+  },
+  {
+    id: 'FULL_BODY',
+    title: 'Full Body Checkup',
+    subtitle: 'CBC • LFT • KFT • Sugar • Lipid • Thyroid • Urine',
+    panels: ['CBC', 'LFT', 'KFT', 'SUGAR', 'LIPID', 'THYROID', 'URINE'],
+    packageRate: 1650
+  }
+];
+
+export function findPackageById(id) {
+  if (!id) return null;
+  return LAB_PACKAGES.find(p => p.id === id) || null;
+}
+
+export const DEFAULT_PANEL_RATES = {
+  CBC: 250,
+  LFT: 400,
+  SGPT_SGOT: 200,
+  KFT: 400,
+  SUGAR: 100,
+  LIPID: 450,
+  THYROID: 450,
+  WIDAL: 150,
+  FEVER_SEROLOGY: 350,
+  VIRAL_SEROLOGY: 450,
+  ELECTROLYTES: 350,
+  VIT_CARDIAC: 800,
+  CARDIAC: 650,
+  HORMONES: 750,
+  ARTHRITIS: 450,
+  URINE: 100,
+  PREGNANCY: 150,
+  STOOL_SEMEN: 120,
+  SEMEN: 300,
+  HAEM_COAG: 150,
+  COAGULATION: 350,
+  SPUTUM_CULTURE: 450,
+  TUMOR_MARKERS: 900
+};
+
+export function resolvePanelRates(customRates) {
+  const out = { ...DEFAULT_PANEL_RATES };
+  if (customRates && typeof customRates === 'object') {
+    PANELS.forEach(p => {
+      const val = parseInt(customRates[p.id], 10);
+      if (Number.isFinite(val) && val >= 0 && val <= 99999) {
+        out[p.id] = val;
+      }
+    });
+  }
+  return out;
+}
+
+export function buildBillLineItems(values, rates, packageIdOverride) {
+  const v = values || {};
+  const r = resolvePanelRates(rates);
+  const activePanels = activePanelsFor(v);
+  const pkg = findPackageById(packageIdOverride !== undefined ? packageIdOverride : getPackageId(v));
+  const items = [];
+
+  if (pkg && (activePanels.length === 0 || pkg.panels.some(pid => activePanels.includes(pid)))) {
+    items.push({ title: `${pkg.title} Package (${pkg.subtitle})`, amount: pkg.packageRate });
+    activePanels
+      .filter(pid => !pkg.panels.includes(pid))
+      .forEach(pid => {
+        const panel = PANELS.find(p => p.id === pid);
+        items.push({ title: panel ? panel.shortTitle : pid, amount: r[pid] ?? 200 });
+      });
+  } else if (activePanels.length > 0) {
+    activePanels.forEach(pid => {
+      const panel = PANELS.find(p => p.id === pid);
+      items.push({ title: panel ? panel.shortTitle : pid, amount: r[pid] ?? 200 });
+    });
+  }
+
+  getCustomTests(v).forEach(ct => {
+    items.push({ title: ct.name, amount: DEFAULT_CUSTOM_TEST_RATE });
+  });
+
+  if (items.length === 0) {
+    const bill = getBillingInfo(v);
+    items.push({
+      title: 'Pathology Investigation Charges',
+      amount: bill.totalAmount > 0 ? bill.totalAmount : (r.CBC ?? 250)
+    });
+  }
+  return items;
+}
+
+export function calculateSuggestedTotal(values, rates, packageIdOverride) {
+  const v = values || {};
+  const activePanels = activePanelsFor(v);
+  const pkg = findPackageById(packageIdOverride !== undefined ? packageIdOverride : getPackageId(v));
+  if (activePanels.length === 0 && getCustomTests(v).length === 0 && !pkg) return 0;
+  return buildBillLineItems(v, rates, packageIdOverride).reduce((sum, item) => sum + item.amount, 0);
+}
+
+export function normalizePhoneDigits(raw) {
+  const digits = String(raw || '').replace(/\D/g, '');
+  return digits.length > 10 ? digits.slice(-10) : digits;
+}
+
+export function findMatchingPatientHistory(allReports, patientName, patientPhone, excludeReportId = null) {
+  const cleanPhone = normalizePhoneDigits(patientPhone);
+  const cleanName = String(patientName || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (cleanPhone.length < 7 && cleanName.length < 3) return [];
+
+  return (allReports || [])
+    .filter(rep => {
+      if (excludeReportId && rep.id === excludeReportId) return false;
+      const repPhone = normalizePhoneDigits(getPatientPhone(rep.values));
+      const repName = String(rep.patientName || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      const phoneMatch = cleanPhone.length >= 7 && repPhone.length >= 7 && repPhone === cleanPhone;
+      const nameMatch =
+        cleanName.length >= 3 &&
+        repName.length > 0 &&
+        (repName === cleanName || repName.includes(cleanName) || cleanName.includes(repName));
+      return phoneMatch || nameMatch;
+    })
+    .sort((a, b) => {
+      const isoCmp = String(b.reportDateIso || '').localeCompare(String(a.reportDateIso || ''));
+      if (isoCmp !== 0) return isoCmp;
+      return (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0);
+    })
+    .slice(0, 5);
+}
+
+function formatDeltaNum(diff) {
+  const abs = Math.abs(diff);
+  if (abs >= 100 || abs === Math.floor(abs)) return String(Math.round(diff));
+  return diff.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
+}
+
+export function compareWithPreviousReport(currentValues, previousReport) {
+  if (!previousReport || !previousReport.values) return [];
+  const prevVals = previousReport.values;
+  const curVals = currentValues || {};
+  const prevDate = previousReport.reportedOn || previousReport.reportDateIso || '--';
+  const rows = [];
+
+  ALL_TESTS.forEach(def => {
+    const prevRaw = String(prevVals[def.id] || '').trim();
+    const curRaw = String(curVals[def.id] || '').trim();
+    if (!prevRaw || !curRaw) return;
+    const prevNum = Number(prevRaw);
+    const curNum = Number(curRaw);
+    let deltaText;
+    if (Number.isFinite(prevNum) && Number.isFinite(curNum)) {
+      const diff = curNum - prevNum;
+      if (Math.abs(diff) < 0.005) deltaText = 'Same';
+      else deltaText = diff > 0 ? `+${formatDeltaNum(diff)}` : formatDeltaNum(diff);
+    } else if (prevRaw.toLowerCase() === curRaw.toLowerCase()) {
+      deltaText = 'Same';
+    } else {
+      deltaText = 'Changed';
+    }
+    rows.push({
+      testId: def.id,
+      label: def.label,
+      unit: def.unit || '',
+      previousValue: prevRaw,
+      currentValue: curRaw,
+      deltaText,
+      previousDate: prevDate
+    });
+  });
+  return rows;
+}
+

@@ -416,6 +416,8 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
                                 isGeneratingPdf = uiState.isGeneratingPdf,
                                 editingReportId = uiState.editingReportId,
                                 doctorSuggestions = uiState.doctorSuggestions,
+                                matchingPatientHistory = uiState.matchingPatientHistory,
+                                panelRates = uiState.labProfile.resolvedPanelRates(),
                                 onSelectPanel = viewModel::selectPanel,
                                 onUpdatePatientInfo = viewModel::updatePatientInfo,
                                 onUpdateTestValue = viewModel::updateTestValue,
@@ -423,6 +425,13 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
                                 onUpdateRemarks = viewModel::updateRemarks,
                                 onAddCustomTest = viewModel::addCustomTest,
                                 onRemoveCustomTest = viewModel::removeCustomTest,
+                                onApplyPackage = viewModel::applyLabPackage,
+                                onClearPackage = viewModel::clearLabPackage,
+                                onApplyPreviousPatientDetails = viewModel::applyPreviousPatientDetails,
+                                onUpdateReportStatus = viewModel::updateReportStatus,
+                                onUpdateBillingInfo = viewModel::updateBillingInfo,
+                                onAutoCalculateBill = viewModel::applyAutoRateTotal,
+                                onGenerateBillPdf = { viewModel.generateBillReceiptPdf() },
                                 onToggleAutoCalc = viewModel::toggleAutoCalculate,
                                 onAutoCalcIndices = viewModel::autoCalculateIndices,
                                 onAutoPatientCode = viewModel::generateNextPatientCode,
@@ -435,12 +444,15 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
                                 activeLab = uiState.activeLab,
                                 allReportsCount = uiState.allLabReports.size,
                                 todayReportsCount = uiState.todayReportsCount,
+                                todayCashCollection = uiState.todayCashCollection,
+                                todayDueAmount = uiState.todayDueAmount,
                                 isSyncingReport = uiState.isSyncingReport,
                                 filteredReports = uiState.filteredReports,
                                 doctorSummaries = uiState.doctorSummaries,
                                 isLoading = uiState.isLoadingReports,
                                 errorMessage = uiState.reportsError,
                                 searchQuery = uiState.searchQuery,
+                                statusFilter = uiState.statusFilter,
                                 viewMode = uiState.reportsViewMode,
                                 datePreset = uiState.dateFilterPreset,
                                 periodLabel = uiState.periodLabel,
@@ -448,17 +460,23 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
                                 selectedDoctorDisplayName = uiState.selectedDoctorDisplayName,
                                 isGeneratingPdf = uiState.isGeneratingPdf,
                                 onSearchQueryChange = viewModel::updateSearchQuery,
+                                onSelectStatusFilter = viewModel::selectStatusFilter,
                                 onViewModeChange = viewModel::selectReportsViewMode,
                                 onSelectDatePreset = viewModel::selectDateFilterPreset,
                                 onSelectSingleDateIso = viewModel::selectSingleDateIso,
                                 onSelectDateRangeIso = viewModel::selectDateRangeIso,
                                 onSelectDoctorFilter = viewModel::selectDoctorFilter,
                                 onOpenReportPdf = viewModel::openSavedReportPdf,
+                                onOpenReportBillPdf = { report ->
+                                    viewModel.generateBillReceiptPdf(report.toCbcReportInput())
+                                },
+                                onCycleReportStatus = viewModel::quickCycleSavedReportStatus,
                                 onEditReport = viewModel::editSavedReport,
                                 onDeleteReport = viewModel::deleteSavedReport,
                                 onExportDateWisePdf = viewModel::exportDateWiseRegisterPdf,
                                 onExportDoctorWisePdf = viewModel::exportDoctorWiseRegisterPdf,
                                 onExportAllDoctorsPdf = viewModel::exportAllDoctorsSummaryPdf,
+                                onExportMonthlyReferralPdf = viewModel::exportMonthlyDoctorReferralPdf,
                                 onCopiedLabCode = viewModel::notifyCopiedLabCode
                             )
 
@@ -480,7 +498,12 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
                                 },
                                 onSaveToUri = viewModel::savePdfToUri,
                                 onSharePdf = viewModel::shareCurrentPdf,
-                                onShareWhatsApp = viewModel::shareCurrentPdfOnWhatsApp
+                                onShareWhatsApp = viewModel::shareCurrentPdfOnWhatsApp,
+                                onOpenBillReceipt = when (val target = uiState.previewTarget) {
+                                    is com.example.ui.PreviewTarget.CurrentPatientForm -> ({ viewModel.generateBillReceiptPdf() })
+                                    is com.example.ui.PreviewTarget.SavedPatient -> ({ viewModel.generateBillReceiptPdf(target.report.toCbcReportInput()) })
+                                    else -> null
+                                }
                             )
 
                             AppTab.LAB_SETTINGS -> LabSettingsScreen(
@@ -499,7 +522,13 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
                                     }
                                 },
                                 onSaveProfile = viewModel::saveLabProfile,
-                                onResetProfile = viewModel::resetLabProfile
+                                onResetProfile = viewModel::resetLabProfile,
+                                onPickLogo = viewModel::saveLogoImage,
+                                onClearLogo = viewModel::clearLogoImage,
+                                onPickSignature = viewModel::saveSignatureImage,
+                                onClearSignature = viewModel::clearSignatureImage,
+                                onSavePanelRates = viewModel::savePanelRates,
+                                onResetPanelRates = viewModel::resetPanelRates
                             )
                         }
                     }

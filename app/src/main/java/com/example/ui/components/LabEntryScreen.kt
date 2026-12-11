@@ -96,9 +96,14 @@ import com.example.R
 import com.example.model.CbcCalculator
 import com.example.model.CbcReportInput
 import com.example.model.LabInputKind
+import com.example.model.LabPackagePreset
+import com.example.model.LabRateListDefaults
 import com.example.model.LabReferenceRanges
 import com.example.model.LabTestCatalog
 import com.example.model.LabTestDefinition
+import com.example.model.ReportBillingInfo
+import com.example.model.ReportStatus
+import com.example.model.SyncedLabReport
 import com.example.model.TestPanelId
 import com.example.model.ValueFlag
 import com.example.model.WidalMatrixHelper
@@ -123,6 +128,8 @@ fun LabEntryScreen(
     isGeneratingPdf: Boolean,
     editingReportId: String? = null,
     doctorSuggestions: List<String> = emptyList(),
+    matchingPatientHistory: List<SyncedLabReport> = emptyList(),
+    panelRates: Map<TestPanelId, Int> = LabRateListDefaults.defaultRates,
     onSelectPanel: (TestPanelId) -> Unit,
     onUpdatePatientInfo: ((CbcReportInput) -> CbcReportInput) -> Unit,
     onUpdateTestValue: (String, String) -> Unit,
@@ -130,6 +137,13 @@ fun LabEntryScreen(
     onUpdateRemarks: (String) -> Unit = {},
     onAddCustomTest: (name: String, result: String, unit: String, normalRange: String, flag: String) -> Unit = { _, _, _, _, _ -> },
     onRemoveCustomTest: (String) -> Unit = {},
+    onApplyPackage: (LabPackagePreset) -> Unit = {},
+    onClearPackage: () -> Unit = {},
+    onApplyPreviousPatientDetails: (SyncedLabReport) -> Unit = {},
+    onUpdateReportStatus: (ReportStatus) -> Unit = {},
+    onUpdateBillingInfo: (ReportBillingInfo) -> Unit = {},
+    onAutoCalculateBill: () -> Unit = {},
+    onGenerateBillPdf: () -> Unit = {},
     onToggleAutoCalc: (Boolean) -> Unit,
     onAutoCalcIndices: () -> Unit,
     onAutoPatientCode: () -> Unit = {},
@@ -304,6 +318,17 @@ fun LabEntryScreen(
                         onLoadSample = onLoadSample,
                         onClear = onClear,
                         onToggleAutoCalc = onToggleAutoCalc
+                    )
+                }
+
+                // 1-Tap Lab Packages Strip
+                item(key = "lab_packages_strip") {
+                    LabPackagesStrip(
+                        input = input,
+                        selectedPanel = selectedPanel,
+                        onApplyPackage = onApplyPackage,
+                        onClearPackage = onClearPackage,
+                        onSelectPanel = onSelectPanel
                     )
                 }
 
@@ -640,7 +665,18 @@ fun LabEntryScreen(
                     }
                 }
 
-                // Fast Global Test Search Bar (search SGPT, SGOT, Vitamin D, Iron, etc. across all 12 panels)
+                // Returning Patient Previous History & Value Comparison
+                if (matchingPatientHistory.isNotEmpty()) {
+                    item(key = "returning_patient_history") {
+                        ReturningPatientHistoryCard(
+                            currentInput = input,
+                            matchingHistory = matchingPatientHistory,
+                            onApplyPreviousDetails = onApplyPreviousPatientDetails
+                        )
+                    }
+                }
+
+                // Fast Global Test Search Bar (search SGPT, SGOT, Vitamin D, Iron, etc. across all panels)
                 item(key = "global_test_search") {
                     OutlinedTextField(
                         value = testSearchQuery,
@@ -822,6 +858,18 @@ fun LabEntryScreen(
                     ReportRemarksCard(
                         remarks = input.remarks,
                         onRemarksChange = onUpdateRemarks
+                    )
+                }
+
+                // Patient Bill Receipt (₹) & Report Status Tracking
+                item(key = "billing_status_card") {
+                    BillingAndStatusCard(
+                        input = input,
+                        panelRates = panelRates,
+                        onUpdateStatus = onUpdateReportStatus,
+                        onUpdateBilling = onUpdateBillingInfo,
+                        onAutoCalculateBill = onAutoCalculateBill,
+                        onGenerateBillPdf = onGenerateBillPdf
                     )
                 }
 
