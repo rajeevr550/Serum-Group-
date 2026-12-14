@@ -1,14 +1,14 @@
-const CACHE_NAME = 'cbc-lab-shell-v20261211l';
+const CACHE_NAME = 'cbc-lab-shell-v20261214a';
 const APP_SHELL_URLS = [
   './',
   './index.html',
-  './styles.css?v=20261211l',
-  './app.js?v=20261211l',
-  './catalog.js?v=20261211l',
-  './hindi-report.js?v=20261211l',
-  './render-a4.js?v=20261211l',
-  './qr-code.js?v=20261211l',
-  './firebase-sync.js?v=20261211l',
+  './styles.css?v=20261214a',
+  './app.js?v=20261214a',
+  './catalog.js?v=20261214a',
+  './hindi-report.js?v=20261214a',
+  './render-a4.js?v=20261214a',
+  './qr-code.js?v=20261214a',
+  './firebase-sync.js?v=20261214a',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png'

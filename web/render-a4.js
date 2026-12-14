@@ -15,7 +15,7 @@ import {
   resolveTestDefinition,
   widalCellsFor,
   widalOverallResult
-} from './catalog.js?v=20261211l';
+} from './catalog.js?v=20261214a';
 import {
   ageSexHi,
   collectionNoteHi,
@@ -32,8 +32,16 @@ import {
   technicianLabelHi,
   testLabelHi,
   widalAntigenHi
-} from './hindi-report.js?v=20261211l';
-import { buildQrSvg } from './qr-code.js?v=20261211l';
+} from './hindi-report.js?v=20261214a';
+import { buildQrSvg } from './qr-code.js?v=20261214a';
+
+// Conservative A4 body budget (mm) after reserving header, patient box, signature, footer & print safety margin
+const HEADING_MM = 9.2;
+const THEAD_MM = 6.0;
+const GROUP_MM = 6.2;
+const TABLE_GAP_MM = 2.0;
+const WIDAL_BLOCK_MM = 54.0;
+const END_QR_MM = 22.0;
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -74,9 +82,20 @@ function buildHeader(profile) {
   return header;
 }
 
-function buildFooterAndSign(profile) {
+function buildFooterAndSign(profile, pageInfo = null) {
   const hi = Boolean(profile.reportInHindi);
   const wrap = el('div', 'a4-bottom-slots');
+
+  if (pageInfo && pageInfo.totalPages > 1) {
+    const label = pageInfo.isFinalPage
+      ? (hi
+          ? `पृष्ठ ${pageInfo.pageNum} / ${pageInfo.totalPages}`
+          : `Page ${pageInfo.pageNum} of ${pageInfo.totalPages}`)
+      : (hi
+          ? `अगले पृष्ठ पर जारी...  •  पृष्ठ ${pageInfo.pageNum} / ${pageInfo.totalPages}`
+          : `Continued on next page...  •  Page ${pageInfo.pageNum} of ${pageInfo.totalPages}`);
+    wrap.appendChild(el('div', 'a4-page-meta', label));
+  }
 
   const signRow = el('div', profile.showSignature ? 'a4-sign-row' : 'a4-sign-row a4-slot-hidden');
   if (!profile.showSignature) signRow.setAttribute('aria-hidden', 'true');
@@ -116,26 +135,7 @@ function buildFooterAndSign(profile) {
   return wrap;
 }
 
-function buildQrPayload(input, profile, panels, customCount) {
-  const lab = (profile.labName || 'LAB').trim().slice(0, 20);
-  const code = (input.patientCode || 'N/A').trim().slice(0, 20);
-  const name = (input.patientName || 'PATIENT').trim().toUpperCase().slice(0, 24);
-  const dt = (input.reportedOn || input.receivedOn || '').trim().slice(0, 12);
-  const tags = panels.map(pid => PANELS.find(p => p.id === pid)?.shortTitle || pid);
-  if (customCount > 0) tags.push(`+${customCount} Custom`);
-  const summary = tags.join(',').slice(0, 24) || 'LAB';
-  return `LAB:${lab}|ID:${code}|PT:${name}|DT:${dt}|${summary}`.slice(0, 102);
-}
-
-export function buildPatientA4Sheet(input, profile) {
-  const hi = Boolean(profile.reportInHindi);
-  const sheet = el('div', 'a4-sheet');
-  const topSection = el('div', 'a4-top-section');
-
-  // Always reserve exact header space so hiding header keeps pre-printed letterhead alignment fixed
-  topSection.appendChild(buildHeader(profile));
-
-  // Patient Metadata Box
+function buildPatientBox(input, hi) {
   const pBox = el('div', 'a4-patient-box');
   const rawRef = (input.referredBy || '').trim();
   const refDisplay = !rawRef
@@ -155,7 +155,324 @@ export function buildPatientA4Sheet(input, profile) {
     r.appendChild(el('strong', '', val));
     pBox.appendChild(r);
   });
-  topSection.appendChild(pBox);
+  return pBox;
+}
+
+function buildQrPayload(input, profile, panels, customCount) {
+  const lab = (profile.labName || 'LAB').trim().slice(0, 20);
+  const code = (input.patientCode || 'N/A').trim().slice(0, 20);
+  const name = (input.patientName || 'PATIENT').trim().toUpperCase().slice(0, 24);
+  const dt = (input.reportedOn || input.receivedOn || '').trim().slice(0, 12);
+  const tags = panels.map(pid => PANELS.find(p => p.id === pid)?.shortTitle || pid);
+  if (customCount > 0) tags.push(`+${customCount} Custom`);
+  const summary = tags.join(',').slice(0, 24) || 'LAB';
+  return `LAB:${lab}|ID:${code}|PT:${name}|DT:${dt}|${summary}`.slice(0, 102);
+}
+
+function estimateRowHeightMm(label, normal, hi) {
+  const base = hi ? 5.5 : 5.4;
+  const labelLines = Math.max(1, Math.ceil(String(label || '').length / (hi ? 34 : 36)));
+  const normalLines = Math.max(1, Math.ceil(String(normal || '').length / (hi ? 28 : 32)));
+  const extraLines = Math.max(labelLines, normalLines) - 1;
+  return base + extraLines * 4.0;
+}
+
+function estimateRemarksHeightMm(remarks, hi) {
+  if (!remarks) return 0;
+  const lines = Math.max(1, Math.ceil(String(remarks).length / (hi ? 70 : 88)));
+  return 7.5 + lines * 4.2;
+}
+
+function continuationHeading(baseHeading, hi) {
+  const suffix = hi ? ' (क्रमशः)' : ' (Contd.)';
+  return baseHeading.includes(suffix) ? baseHeading : `${baseHeading}${suffix}`;
+}
+
+function buildReportBlocks(input, panels, customTests, hi) {
+  const values = input.values || {};
+  const blocks = [];
+  const defaultCols = hi
+    ? ['जांच का नाम', 'परिणाम', 'इकाई', 'सामान्य सीमा']
+    : ['INVESTIGATION', 'RESULT', 'UNITS', 'NORMAL RANGE'];
+
+  panels.forEach(panelId => {
+    const panelMeta = PANELS.find(p => p.id === panelId);
+    if (!panelMeta) return;
+    const heading = panelHeadingHi(panelId, panelMeta.reportHeading, hi);
+
+    if (panelId === 'WIDAL') {
+      const overall = widalOverallResult(values);
+      const rows = WIDAL_ANTIGENS.map(a => ({
+        label: widalAntigenHi(a.id, a.label, hi),
+        cells: widalCellsFor(values[a.id])
+      }));
+      blocks.push({
+        type: 'widal',
+        panelId,
+        heading,
+        overall,
+        rows,
+        heightMm: WIDAL_BLOCK_MM
+      });
+      return;
+    }
+
+    const tests = ALL_TESTS.filter(t => t.panelId === panelId && (values[t.id] || '').trim());
+    if (tests.length === 0) return;
+
+    const entries = [];
+    let lastGroup = null;
+    tests.forEach(def => {
+      if (def.group && def.group !== lastGroup) {
+        entries.push({
+          type: 'group',
+          title: groupHeadingHi(def.group, hi),
+          heightMm: GROUP_MM
+        });
+        lastGroup = def.group;
+      }
+      const resolved = resolveTestDefinition(def, input.sex, input.age);
+      const ev = evaluateTest(def, values[def.id], input.sex, input.age);
+      const labelText = testLabelHi(def.id, resolved.label, hi);
+      const normalText = normalRangeHi(resolved.normal || '', hi);
+      entries.push({
+        type: 'row',
+        label: labelText,
+        value: resultTextHi(ev.display, hi),
+        red: Boolean(ev.red),
+        unit: resolved.unit || '',
+        normal: normalText,
+        heightMm: estimateRowHeightMm(labelText, normalText, hi)
+      });
+    });
+
+    blocks.push({
+      type: 'table',
+      panelId,
+      heading,
+      columns: defaultCols,
+      entries
+    });
+  });
+
+  if (customTests.length > 0) {
+    const entries = customTests.map(ct => {
+      const normalText = normalRangeHi(ct.normalRange || '', hi);
+      return {
+        type: 'row',
+        label: ct.name,
+        value: resultTextHi(ct.display, hi),
+        red: Boolean(ct.red),
+        unit: ct.unit || '',
+        normal: normalText,
+        heightMm: estimateRowHeightMm(ct.name, normalText, hi)
+      };
+    });
+    blocks.push({
+      type: 'table',
+      panelId: 'CUSTOM',
+      heading: customPanelHeadingHi(hi),
+      columns: defaultCols,
+      entries
+    });
+  }
+
+  return blocks;
+}
+
+function segmentHeightMm(seg) {
+  if (seg.type === 'widal') return seg.heightMm;
+  return HEADING_MM + THEAD_MM + TABLE_GAP_MM + seg.entries.reduce((s, e) => s + e.heightMm, 0);
+}
+
+function pageUsedMm(page) {
+  return page.segments.reduce((s, seg) => s + segmentHeightMm(seg), 0);
+}
+
+function paginateReportBlocks(blocks, tailHeightMm, budgetMm, hi) {
+  if (blocks.length === 0) {
+    return [{ segments: [] }];
+  }
+
+  const pages = [];
+  const startPage = () => {
+    const p = { segments: [] };
+    pages.push(p);
+    return p;
+  };
+  let page = startPage();
+
+  blocks.forEach(block => {
+    if (block.type === 'widal') {
+      if (page.segments.length > 0 && pageUsedMm(page) + block.heightMm > budgetMm) {
+        page = startPage();
+      }
+      page.segments.push({ ...block });
+      return;
+    }
+
+    const entries = block.entries;
+    const overhead = HEADING_MM + THEAD_MM + TABLE_GAP_MM;
+    const totalEntriesHeight = entries.reduce((s, e) => s + e.heightMm, 0);
+    const fullPanelHeight = overhead + totalEntriesHeight;
+
+    // Minimum height required to start this panel cleanly on the current page (heading + header + at least 2 rows or full panel)
+    let minStartEntries = 0;
+    let rowCount = 0;
+    for (let i = 0; i < entries.length; i++) {
+      minStartEntries += entries[i].heightMm;
+      if (entries[i].type === 'row') rowCount++;
+      if (rowCount >= 2) break;
+    }
+    const minStartHeight = overhead + minStartEntries;
+
+    if (page.segments.length > 0) {
+      const currentUsed = pageUsedMm(page);
+      // Prefer keeping compact panels (<= 48% of a page, e.g. LFT/KFT/Sugar/Lipid) intact on the next page
+      const keepWholeOnNextPage = fullPanelHeight <= budgetMm * 0.48 && currentUsed + fullPanelHeight > budgetMm;
+      const cannotStartCleanly = currentUsed + minStartHeight > budgetMm;
+      if (keepWholeOnNextPage || cannotStartCleanly) {
+        page = startPage();
+      }
+    }
+
+    let seg = {
+      type: 'table',
+      panelId: block.panelId,
+      heading: block.heading,
+      isContinuation: false,
+      columns: block.columns,
+      entries: []
+    };
+
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      const lookahead = (entry.type === 'group' && i + 1 < entries.length) ? entries[i + 1].heightMm : 0;
+      const projected = pageUsedMm(page) + segmentHeightMm(seg) + entry.heightMm + lookahead;
+
+      if (seg.entries.length > 0 && projected > budgetMm) {
+        page.segments.push(seg);
+        page = startPage();
+        seg = {
+          type: 'table',
+          panelId: block.panelId,
+          heading: continuationHeading(block.heading, hi),
+          isContinuation: true,
+          columns: block.columns,
+          entries: []
+        };
+      }
+      seg.entries.push(entry);
+    }
+
+    if (seg.entries.length > 0) {
+      page.segments.push(seg);
+    }
+  });
+
+  // Anti-orphan tail check: ensure Remarks + END OF REPORT + QR never appear alone on a blank page without test results
+  const lastPage = pages[pages.length - 1];
+  if (lastPage && pageUsedMm(lastPage) + tailHeightMm > budgetMm) {
+    const nextPage = startPage();
+    if (lastPage.segments.length >= 2) {
+      const moved = lastPage.segments.pop();
+      nextPage.segments.push(moved);
+    } else if (lastPage.segments.length === 1 && lastPage.segments[0].type === 'table') {
+      const onlySeg = lastPage.segments[0];
+      const rowIndices = [];
+      onlySeg.entries.forEach((e, idx) => {
+        if (e.type === 'row') rowIndices.push(idx);
+      });
+      if (rowIndices.length >= 4) {
+        let splitIdx = rowIndices[rowIndices.length - 2];
+        // Also pull preceding group heading if it would become orphaned at the end of lastPage
+        if (splitIdx > 0 && onlySeg.entries[splitIdx - 1].type === 'group') {
+          splitIdx -= 1;
+        }
+        const movedEntries = onlySeg.entries.splice(splitIdx);
+        nextPage.segments.push({
+          type: 'table',
+          panelId: onlySeg.panelId,
+          heading: continuationHeading(onlySeg.heading, hi),
+          isContinuation: true,
+          columns: onlySeg.columns,
+          entries: movedEntries
+        });
+      }
+    }
+  }
+
+  return pages;
+}
+
+function renderSegmentNode(seg, hi) {
+  const frag = document.createDocumentFragment();
+  frag.appendChild(el('div', 'a4-panel-heading', seg.heading));
+
+  if (seg.type === 'widal') {
+    const wSummary = el('table', 'a4-table');
+    const head = el('tr');
+    head.appendChild(el('th', '', hi ? 'जांच का नाम' : 'INVESTIGATION'));
+    head.appendChild(el('th', '', hi ? 'परिणाम' : 'RESULT'));
+    wSummary.appendChild(head);
+    const r = el('tr');
+    r.appendChild(el('td', 'a4-val-bold', hi ? 'विडाल जांच (WIDAL)' : 'WIDAL TEST'));
+    r.appendChild(el('td', seg.overall === 'POSITIVE' ? 'a4-val-red' : 'a4-val-bold', resultTextHi(seg.overall, hi)));
+    wSummary.appendChild(r);
+    frag.appendChild(wSummary);
+
+    const mtx = el('table', 'a4-table');
+    const mHead = el('tr');
+    mHead.appendChild(el('th', '', hi ? 'एंटीजन (ANTIGEN)' : 'ANTIGEN'));
+    WIDAL_DILUTIONS.forEach(d => {
+      const th = el('th', '', d);
+      th.style.textAlign = 'center';
+      mHead.appendChild(th);
+    });
+    mtx.appendChild(mHead);
+
+    seg.rows.forEach(row => {
+      const tr = el('tr');
+      tr.appendChild(el('td', '', row.label));
+      row.cells.forEach(isPos => {
+        const td = el('td', isPos ? 'a4-val-red' : '', isPos ? '(+)' : '(-)');
+        td.style.textAlign = 'center';
+        tr.appendChild(td);
+      });
+      mtx.appendChild(tr);
+    });
+    frag.appendChild(mtx);
+    return frag;
+  }
+
+  const table = el('table', 'a4-table');
+  const trH = el('tr');
+  seg.columns.forEach(h => trH.appendChild(el('th', '', h)));
+  table.appendChild(trH);
+
+  seg.entries.forEach(entry => {
+    if (entry.type === 'group') {
+      const gr = el('tr', 'a4-group-row');
+      const td = el('td', '', entry.title);
+      td.colSpan = 4;
+      gr.appendChild(td);
+      table.appendChild(gr);
+    } else {
+      const tr = el('tr');
+      tr.appendChild(el('td', '', entry.label));
+      tr.appendChild(el('td', entry.red ? 'a4-val-red' : 'a4-val-bold', entry.value));
+      tr.appendChild(el('td', '', entry.unit));
+      tr.appendChild(el('td', '', entry.normal));
+      table.appendChild(tr);
+    }
+  });
+  frag.appendChild(table);
+  return frag;
+}
+
+export function buildPatientA4Sheet(input, profile) {
+  const hi = Boolean(profile.reportInHindi);
+  const stack = el('div', 'a4-pages-stack');
 
   const values = input.values || {};
   const panels = activePanelsFor(values);
@@ -163,6 +480,10 @@ export function buildPatientA4Sheet(input, profile) {
   const remarks = getRemarks(values);
 
   if (panels.length === 0 && customTests.length === 0) {
+    const sheet = el('div', 'a4-sheet');
+    const topSection = el('div', 'a4-top-section');
+    topSection.appendChild(buildHeader(profile));
+    topSection.appendChild(buildPatientBox(input, hi));
     const empty = el(
       'div',
       '',
@@ -174,179 +495,148 @@ export function buildPatientA4Sheet(input, profile) {
     empty.style.textAlign = 'center';
     empty.style.color = '#777';
     topSection.appendChild(empty);
-  } else {
-    panels.forEach(panelId => {
-      const panelMeta = PANELS.find(p => p.id === panelId);
-      if (!panelMeta) return;
-      topSection.appendChild(el('div', 'a4-panel-heading', panelHeadingHi(panelId, panelMeta.reportHeading, hi)));
-
-      if (panelId === 'WIDAL') {
-        const overall = widalOverallResult(values);
-        const wSummary = el('table', 'a4-table');
-        const head = el('tr');
-        head.appendChild(el('th', '', hi ? 'जांच का नाम' : 'INVESTIGATION'));
-        head.appendChild(el('th', '', hi ? 'परिणाम' : 'RESULT'));
-        wSummary.appendChild(head);
-        const r = el('tr');
-        r.appendChild(el('td', 'a4-val-bold', hi ? 'विडाल जांच (WIDAL)' : 'WIDAL TEST'));
-        r.appendChild(el('td', overall === 'POSITIVE' ? 'a4-val-red' : 'a4-val-bold', resultTextHi(overall, hi)));
-        wSummary.appendChild(r);
-        topSection.appendChild(wSummary);
-
-        const mtx = el('table', 'a4-table');
-        const mHead = el('tr');
-        mHead.appendChild(el('th', '', hi ? 'एंटीजन (ANTIGEN)' : 'ANTIGEN'));
-        WIDAL_DILUTIONS.forEach(d => {
-          const th = el('th', '', d);
-          th.style.textAlign = 'center';
-          mHead.appendChild(th);
-        });
-        mtx.appendChild(mHead);
-
-        WIDAL_ANTIGENS.forEach(a => {
-          const tr = el('tr');
-          tr.appendChild(el('td', '', widalAntigenHi(a.id, a.label, hi)));
-          const cells = widalCellsFor(values[a.id]);
-          cells.forEach(isPos => {
-            const td = el('td', isPos ? 'a4-val-red' : '', isPos ? '(+)' : '(-)');
-            td.style.textAlign = 'center';
-            tr.appendChild(td);
-          });
-          mtx.appendChild(tr);
-        });
-        topSection.appendChild(mtx);
-      } else {
-        const table = el('table', 'a4-table');
-        const trH = el('tr');
-        (hi ? ['जांच का नाम', 'परिणाम', 'इकाई', 'सामान्य सीमा'] : ['INVESTIGATION', 'RESULT', 'UNITS', 'NORMAL RANGE']).forEach(h => {
-          trH.appendChild(el('th', '', h));
-        });
-        table.appendChild(trH);
-
-        const tests = ALL_TESTS.filter(t => t.panelId === panelId && (values[t.id] || '').trim());
-        let lastGroup = null;
-        tests.forEach(def => {
-          if (def.group && def.group !== lastGroup) {
-            const gr = el('tr', 'a4-group-row');
-            const td = el('td', '', groupHeadingHi(def.group, hi));
-            td.colSpan = 4;
-            gr.appendChild(td);
-            table.appendChild(gr);
-            lastGroup = def.group;
-          }
-          const resolved = resolveTestDefinition(def, input.sex, input.age);
-          const ev = evaluateTest(def, values[def.id], input.sex, input.age);
-          const tr = el('tr');
-          tr.appendChild(el('td', '', testLabelHi(def.id, resolved.label, hi)));
-          tr.appendChild(el('td', ev.red ? 'a4-val-red' : 'a4-val-bold', resultTextHi(ev.display, hi)));
-          tr.appendChild(el('td', '', resolved.unit || ''));
-          tr.appendChild(el('td', '', normalRangeHi(resolved.normal || '', hi)));
-          table.appendChild(tr);
-        });
-        topSection.appendChild(table);
-      }
-    });
-
-    if (customTests.length > 0) {
-      topSection.appendChild(el('div', 'a4-panel-heading', customPanelHeadingHi(hi)));
-      const cTable = el('table', 'a4-table');
-      const trH = el('tr');
-      (hi ? ['जांच का नाम', 'परिणाम', 'इकाई', 'सामान्य सीमा'] : ['INVESTIGATION', 'RESULT', 'UNITS', 'NORMAL RANGE']).forEach(h => trH.appendChild(el('th', '', h)));
-      cTable.appendChild(trH);
-      customTests.forEach(ct => {
-        const tr = el('tr');
-        tr.appendChild(el('td', '', ct.name));
-        tr.appendChild(el('td', ct.red ? 'a4-val-red' : 'a4-val-bold', resultTextHi(ct.display, hi)));
-        tr.appendChild(el('td', '', ct.unit || ''));
-        tr.appendChild(el('td', '', normalRangeHi(ct.normalRange || '', hi)));
-        cTable.appendChild(tr);
-      });
-      topSection.appendChild(cTable);
-    }
-
-    if (remarks) {
-      const remBox = el('div', 'a4-remarks-box');
-      remBox.appendChild(el('strong', '', hi ? 'टिप्पणी / सलाह: ' : 'Note / Remarks: '));
-      remBox.appendChild(document.createTextNode(remarksTextHi(remarks, hi)));
-      topSection.appendChild(remBox);
-    }
-
-    const endQrRow = el('div', 'a4-end-qr-row');
-    const endCenter = el('div', 'a4-end-center');
-    endCenter.appendChild(el('div', 'a4-end-line', hi ? '****  रिपोर्ट समाप्त  ****' : '****  END  OF  REPORT  ****'));
-    if (profile.wishLine) {
-      const wish = el('div', profile.showFooter ? 'a4-wish' : 'a4-wish a4-slot-hidden', profile.wishLine);
-      if (!profile.showFooter) wish.setAttribute('aria-hidden', 'true');
-      endCenter.appendChild(wish);
-    }
-    endQrRow.appendChild(endCenter);
-
-    const qrWrap = el('div', 'a4-qr-wrap');
-    qrWrap.appendChild(buildQrSvg(buildQrPayload(input, profile, panels, customTests.length), 56));
-    qrWrap.appendChild(el('div', 'a4-qr-caption', hi ? 'सत्यापन स्कैन' : 'Scan to Verify'));
-    endQrRow.appendChild(qrWrap);
-    topSection.appendChild(endQrRow);
+    sheet.appendChild(topSection);
+    sheet.appendChild(buildFooterAndSign(profile, { pageNum: 1, totalPages: 1, isFinalPage: true }));
+    stack.appendChild(sheet);
+    return stack;
   }
 
-  sheet.appendChild(topSection);
-  sheet.appendChild(buildFooterAndSign(profile));
-  return sheet;
+  const budgetMm = 170;
+  const tailHeightMm = END_QR_MM + estimateRemarksHeightMm(remarks, hi);
+  const blocks = buildReportBlocks(input, panels, customTests, hi);
+  const pages = paginateReportBlocks(blocks, tailHeightMm, budgetMm, hi);
+  const totalPages = pages.length;
+
+  pages.forEach((pageData, idx) => {
+    const isFinalPage = idx === totalPages - 1;
+    const sheet = el('div', 'a4-sheet');
+    const topSection = el('div', 'a4-top-section');
+
+    // Always reserve exact header space on every page so pre-printed letterhead alignment stays fixed
+    topSection.appendChild(buildHeader(profile));
+    topSection.appendChild(buildPatientBox(input, hi));
+
+    pageData.segments.forEach(seg => {
+      topSection.appendChild(renderSegmentNode(seg, hi));
+    });
+
+    if (isFinalPage) {
+      if (remarks) {
+        const remBox = el('div', 'a4-remarks-box');
+        remBox.appendChild(el('strong', '', hi ? 'टिप्पणी / सलाह: ' : 'Note / Remarks: '));
+        remBox.appendChild(document.createTextNode(remarksTextHi(remarks, hi)));
+        topSection.appendChild(remBox);
+      }
+
+      const endQrRow = el('div', 'a4-end-qr-row');
+      const endCenter = el('div', 'a4-end-center');
+      endCenter.appendChild(el('div', 'a4-end-line', hi ? '****  रिपोर्ट समाप्त  ****' : '****  END  OF  REPORT  ****'));
+      if (profile.wishLine) {
+        const wish = el('div', profile.showFooter ? 'a4-wish' : 'a4-wish a4-slot-hidden', profile.wishLine);
+        if (!profile.showFooter) wish.setAttribute('aria-hidden', 'true');
+        endCenter.appendChild(wish);
+      }
+      endQrRow.appendChild(endCenter);
+
+      const qrWrap = el('div', 'a4-qr-wrap');
+      qrWrap.appendChild(buildQrSvg(buildQrPayload(input, profile, panels, customTests.length), 56));
+      qrWrap.appendChild(el('div', 'a4-qr-caption', hi ? 'सत्यापन स्कैन' : 'Scan to Verify'));
+      endQrRow.appendChild(qrWrap);
+      topSection.appendChild(endQrRow);
+    }
+
+    sheet.appendChild(topSection);
+    sheet.appendChild(
+      buildFooterAndSign(profile, {
+        pageNum: idx + 1,
+        totalPages,
+        isFinalPage
+      })
+    );
+    stack.appendChild(sheet);
+  });
+
+  return stack;
 }
 
 export function buildRegisterA4Sheet({ title, subtitle, reports, doctorSummaries, mode, profile }) {
-  const sheet = el('div', 'a4-sheet');
-  const topSection = el('div', 'a4-top-section');
-
-  // Always reserve exact header space so pre-printed letterhead alignment stays fixed
-  topSection.appendChild(buildHeader(profile));
-
-  topSection.appendChild(el('div', 'a4-panel-heading', title));
-  const sub = el('div', '', subtitle);
-  sub.style.textAlign = 'center';
-  sub.style.fontSize = '11.5px';
-  sub.style.color = '#444';
-  sub.style.marginBottom = '10px';
-  topSection.appendChild(sub);
-
-  const table = el('table', 'a4-table');
-  if (mode === 'ALL_DOCTORS') {
-    const h = el('tr');
-    ['S.No', 'Doctor Name', 'Total Patients', 'Latest Report Date'].forEach(c => h.appendChild(el('th', '', c)));
-    table.appendChild(h);
-    doctorSummaries.forEach((docSum, idx) => {
-      const tr = el('tr');
-      tr.appendChild(el('td', '', idx + 1));
-      tr.appendChild(el('td', 'a4-val-bold', docSum.doctorDisplayName));
-      tr.appendChild(el('td', 'a4-val-bold', docSum.count));
-      tr.appendChild(el('td', '', docSum.latestDate));
-      table.appendChild(tr);
-    });
+  const stack = el('div', 'a4-pages-stack');
+  const sourceList = mode === 'ALL_DOCTORS' ? doctorSummaries : reports;
+  const rowsPerPage = 24;
+  const chunks = [];
+  if (sourceList.length === 0) {
+    chunks.push([]);
   } else {
-    const h = el('tr');
-    ['S.No', 'Date', 'Patient Name', 'Age/Sex', 'Referred By', 'Tests'].forEach(c => h.appendChild(el('th', '', c)));
-    table.appendChild(h);
-    reports.forEach((r, idx) => {
-      const tr = el('tr');
-      tr.appendChild(el('td', '', idx + 1));
-      tr.appendChild(el('td', '', r.reportedOn || r.reportDateIso || '--'));
-      tr.appendChild(el('td', 'a4-val-bold', (r.patientName || '').toUpperCase()));
-      tr.appendChild(el('td', '', `${r.age || '--'}Y/${r.sex || 'M'}`));
-      tr.appendChild(el('td', '', displayDoctorName(r.referredBy)));
-      const panelNames = (r.panels || []).map(pid => PANELS.find(p => p.id === pid)?.shortTitle || pid).join(', ');
-      tr.appendChild(el('td', '', panelNames || 'Lab'));
-      table.appendChild(tr);
-    });
+    for (let i = 0; i < sourceList.length; i += rowsPerPage) {
+      chunks.push(sourceList.slice(i, i + rowsPerPage));
+    }
   }
-  topSection.appendChild(table);
-  topSection.appendChild(el('div', 'a4-end-line', `Total Records: ${mode === 'ALL_DOCTORS' ? doctorSummaries.length : reports.length}`));
 
-  sheet.appendChild(topSection);
-  sheet.appendChild(buildFooterAndSign(profile));
-  return sheet;
+  chunks.forEach((chunk, pageIdx) => {
+    const isFinalPage = pageIdx === chunks.length - 1;
+    const sheet = el('div', 'a4-sheet');
+    const topSection = el('div', 'a4-top-section');
+    topSection.appendChild(buildHeader(profile));
+    topSection.appendChild(el('div', 'a4-panel-heading', pageIdx > 0 ? `${title} (Contd.)` : title));
+    const sub = el('div', '', subtitle);
+    sub.style.textAlign = 'center';
+    sub.style.fontSize = '11.5px';
+    sub.style.color = '#444';
+    sub.style.marginBottom = '10px';
+    topSection.appendChild(sub);
+
+    const table = el('table', 'a4-table');
+    const startIndex = pageIdx * rowsPerPage;
+    if (mode === 'ALL_DOCTORS') {
+      const h = el('tr');
+      ['S.No', 'Doctor Name', 'Total Patients', 'Latest Report Date'].forEach(c => h.appendChild(el('th', '', c)));
+      table.appendChild(h);
+      chunk.forEach((docSum, idx) => {
+        const tr = el('tr');
+        tr.appendChild(el('td', '', startIndex + idx + 1));
+        tr.appendChild(el('td', 'a4-val-bold', docSum.doctorDisplayName));
+        tr.appendChild(el('td', 'a4-val-bold', docSum.count));
+        tr.appendChild(el('td', '', docSum.latestDate));
+        table.appendChild(tr);
+      });
+    } else {
+      const h = el('tr');
+      ['S.No', 'Date', 'Patient Name', 'Age/Sex', 'Referred By', 'Tests'].forEach(c => h.appendChild(el('th', '', c)));
+      table.appendChild(h);
+      chunk.forEach((r, idx) => {
+        const tr = el('tr');
+        tr.appendChild(el('td', '', startIndex + idx + 1));
+        tr.appendChild(el('td', '', r.reportedOn || r.reportDateIso || '--'));
+        tr.appendChild(el('td', 'a4-val-bold', (r.patientName || '').toUpperCase()));
+        tr.appendChild(el('td', '', `${r.age || '--'}Y/${r.sex || 'M'}`));
+        tr.appendChild(el('td', '', displayDoctorName(r.referredBy)));
+        const panelNames = (r.panels || []).map(pid => PANELS.find(p => p.id === pid)?.shortTitle || pid).join(', ');
+        tr.appendChild(el('td', '', panelNames || 'Lab'));
+        table.appendChild(tr);
+      });
+    }
+    topSection.appendChild(table);
+    if (isFinalPage) {
+      topSection.appendChild(el('div', 'a4-end-line', `Total Records: ${sourceList.length}`));
+    }
+
+    sheet.appendChild(topSection);
+    sheet.appendChild(
+      buildFooterAndSign(profile, {
+        pageNum: pageIdx + 1,
+        totalPages: chunks.length,
+        isFinalPage
+      })
+    );
+    stack.appendChild(sheet);
+  });
+
+  return stack;
 }
 
 export function buildBillReceiptA4Sheet(input, profile) {
   const hi = Boolean(profile.reportInHindi);
+  const stack = el('div', 'a4-pages-stack');
   const sheet = el('div', 'a4-sheet');
   const topSection = el('div', 'a4-top-section');
   topSection.appendChild(buildHeader(profile));
@@ -467,80 +757,114 @@ export function buildBillReceiptA4Sheet(input, profile) {
   );
 
   sheet.appendChild(topSection);
-  sheet.appendChild(buildFooterAndSign(profile));
-  return sheet;
+  sheet.appendChild(buildFooterAndSign(profile, { pageNum: 1, totalPages: 1, isFinalPage: true }));
+  stack.appendChild(sheet);
+  return stack;
 }
 
 export function buildMonthlyDoctorReferralA4Sheet({ title, subtitle, doctorSummaries, profile }) {
-  const sheet = el('div', 'a4-sheet');
-  const topSection = el('div', 'a4-top-section');
-  topSection.appendChild(buildHeader(profile));
-
-  topSection.appendChild(el('div', 'a4-panel-heading', title));
-  const sub = el('div', '', subtitle);
-  sub.style.textAlign = 'center';
-  sub.style.fontSize = '11.5px';
-  sub.style.color = '#444';
-  sub.style.marginBottom = '10px';
-  topSection.appendChild(sub);
-
-  const table = el('table', 'a4-table');
-  const h = el('tr');
-  ['S.No', 'Referring Doctor', 'Patients', 'Billed (₹)', 'Collected (₹)', 'Due (₹)'].forEach((c, idx) => {
-    const th = el('th', '', c);
-    if (idx >= 2) th.style.textAlign = 'right';
-    h.appendChild(th);
-  });
-  table.appendChild(h);
+  const stack = el('div', 'a4-pages-stack');
+  const rowsPerPage = 22;
+  const chunks = [];
+  if (doctorSummaries.length === 0) {
+    chunks.push([]);
+  } else {
+    for (let i = 0; i < doctorSummaries.length; i += rowsPerPage) {
+      chunks.push(doctorSummaries.slice(i, i + rowsPerPage));
+    }
+  }
 
   let grandPatients = 0;
   let grandBilled = 0;
   let grandCollected = 0;
   let grandDue = 0;
-
-  doctorSummaries.forEach((docSum, idx) => {
+  doctorSummaries.forEach(docSum => {
     grandPatients += docSum.count;
     grandBilled += docSum.totalBilled || 0;
     grandCollected += docSum.totalCollected || 0;
     grandDue += docSum.totalDue || 0;
-
-    const tr = el('tr');
-    tr.appendChild(el('td', '', idx + 1));
-    tr.appendChild(el('td', 'a4-val-bold', docSum.doctorDisplayName));
-    const cCount = el('td', 'a4-val-bold', docSum.count);
-    cCount.style.textAlign = 'right';
-    const cBilled = el('td', '', `₹ ${docSum.totalBilled || 0}`);
-    cBilled.style.textAlign = 'right';
-    const cPaid = el('td', 'a4-val-bold', `₹ ${docSum.totalCollected || 0}`);
-    cPaid.style.textAlign = 'right';
-    const cDue = el('td', (docSum.totalDue || 0) > 0 ? 'a4-val-red' : '', `₹ ${docSum.totalDue || 0}`);
-    cDue.style.textAlign = 'right';
-    tr.appendChild(cCount);
-    tr.appendChild(cBilled);
-    tr.appendChild(cPaid);
-    tr.appendChild(cDue);
-    table.appendChild(tr);
   });
 
-  const foot = el('tr', 'a4-group-row');
-  foot.style.borderTop = '1.5px solid #444';
-  foot.appendChild(el('td', '', ''));
-  foot.appendChild(el('td', 'a4-val-bold', `GRAND TOTAL (${doctorSummaries.length} Doctors)`));
-  const fPts = el('td', 'a4-val-bold', grandPatients); fPts.style.textAlign = 'right';
-  const fBil = el('td', 'a4-val-bold', `₹ ${grandBilled}`); fBil.style.textAlign = 'right';
-  const fCol = el('td', 'a4-val-bold', `₹ ${grandCollected}`); fCol.style.textAlign = 'right';
-  const fDue = el('td', grandDue > 0 ? 'a4-val-red' : 'a4-val-bold', `₹ ${grandDue}`); fDue.style.textAlign = 'right';
-  foot.appendChild(fPts);
-  foot.appendChild(fBil);
-  foot.appendChild(fCol);
-  foot.appendChild(fDue);
-  table.appendChild(foot);
+  chunks.forEach((chunk, pageIdx) => {
+    const isFinalPage = pageIdx === chunks.length - 1;
+    const sheet = el('div', 'a4-sheet');
+    const topSection = el('div', 'a4-top-section');
+    topSection.appendChild(buildHeader(profile));
 
-  topSection.appendChild(table);
-  topSection.appendChild(el('div', 'a4-end-line', `Total Doctors: ${doctorSummaries.length}  •  Total Patients: ${grandPatients}  •  Collected: ₹ ${grandCollected}`));
+    topSection.appendChild(el('div', 'a4-panel-heading', pageIdx > 0 ? `${title} (Contd.)` : title));
+    const sub = el('div', '', subtitle);
+    sub.style.textAlign = 'center';
+    sub.style.fontSize = '11.5px';
+    sub.style.color = '#444';
+    sub.style.marginBottom = '10px';
+    topSection.appendChild(sub);
 
-  sheet.appendChild(topSection);
-  sheet.appendChild(buildFooterAndSign(profile));
-  return sheet;
+    const table = el('table', 'a4-table');
+    const h = el('tr');
+    ['S.No', 'Referring Doctor', 'Patients', 'Billed (₹)', 'Collected (₹)', 'Due (₹)'].forEach((c, idx) => {
+      const th = el('th', '', c);
+      if (idx >= 2) th.style.textAlign = 'right';
+      h.appendChild(th);
+    });
+    table.appendChild(h);
+
+    const startIndex = pageIdx * rowsPerPage;
+    chunk.forEach((docSum, idx) => {
+      const tr = el('tr');
+      tr.appendChild(el('td', '', startIndex + idx + 1));
+      tr.appendChild(el('td', 'a4-val-bold', docSum.doctorDisplayName));
+      const cCount = el('td', 'a4-val-bold', docSum.count);
+      cCount.style.textAlign = 'right';
+      const cBilled = el('td', '', `₹ ${docSum.totalBilled || 0}`);
+      cBilled.style.textAlign = 'right';
+      const cPaid = el('td', 'a4-val-bold', `₹ ${docSum.totalCollected || 0}`);
+      cPaid.style.textAlign = 'right';
+      const cDue = el('td', (docSum.totalDue || 0) > 0 ? 'a4-val-red' : '', `₹ ${docSum.totalDue || 0}`);
+      cDue.style.textAlign = 'right';
+      tr.appendChild(cCount);
+      tr.appendChild(cBilled);
+      tr.appendChild(cPaid);
+      tr.appendChild(cDue);
+      table.appendChild(tr);
+    });
+
+    if (isFinalPage) {
+      const foot = el('tr', 'a4-group-row');
+      foot.style.borderTop = '1.5px solid #444';
+      foot.appendChild(el('td', '', ''));
+      foot.appendChild(el('td', 'a4-val-bold', `GRAND TOTAL (${doctorSummaries.length} Doctors)`));
+      const fPts = el('td', 'a4-val-bold', grandPatients); fPts.style.textAlign = 'right';
+      const fBil = el('td', 'a4-val-bold', `₹ ${grandBilled}`); fBil.style.textAlign = 'right';
+      const fCol = el('td', 'a4-val-bold', `₹ ${grandCollected}`); fCol.style.textAlign = 'right';
+      const fDue = el('td', grandDue > 0 ? 'a4-val-red' : 'a4-val-bold', `₹ ${grandDue}`); fDue.style.textAlign = 'right';
+      foot.appendChild(fPts);
+      foot.appendChild(fBil);
+      foot.appendChild(fCol);
+      foot.appendChild(fDue);
+      table.appendChild(foot);
+    }
+
+    topSection.appendChild(table);
+    if (isFinalPage) {
+      topSection.appendChild(
+        el(
+          'div',
+          'a4-end-line',
+          `Total Doctors: ${doctorSummaries.length}  •  Total Patients: ${grandPatients}  •  Collected: ₹ ${grandCollected}`
+        )
+      );
+    }
+
+    sheet.appendChild(topSection);
+    sheet.appendChild(
+      buildFooterAndSign(profile, {
+        pageNum: pageIdx + 1,
+        totalPages: chunks.length,
+        isFinalPage
+      })
+    );
+    stack.appendChild(sheet);
+  });
+
+  return stack;
 }
-

@@ -78,110 +78,250 @@ object CbcPdfGenerator {
 
         val hindi = profile.reportInHindi
         val lineItems = buildLineItems(input, hindi)
+        // Keep page breaks and vertical rhythm strictly fixed for pre-printed letterhead alignment
+        val maxBodyHeight = FIXED_BODY_LIMIT_Y - CONTENT_START_Y
+        val pages = paginateLineItems(
+            lineItems = lineItems,
+            maxBodyHeight = maxBodyHeight,
+            endMarkerReserve = 44f,
+            hindi = hindi
+        )
         val document = PdfDocument()
 
-        var pageNumber = 1
-        var page = document.startPage(
-            PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create()
-        )
-        var canvas = page.canvas
-        drawPageChrome(canvas, input, profile)
-        var y = CONTENT_START_Y
-
-        fun startNextPage() {
-            drawPageFooter(canvas, profile, isFinalPage = false, pageNumber = pageNumber, wishY = null)
-            document.finishPage(page)
-            pageNumber++
-            page = document.startPage(
+        pages.forEachIndexed { pageIndex, pageItems ->
+            val pageNumber = pageIndex + 1
+            val isFinalPage = pageIndex == pages.lastIndex
+            val page = document.startPage(
                 PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create()
             )
-            canvas = page.canvas
+            val canvas = page.canvas
             drawPageChrome(canvas, input, profile)
-            y = CONTENT_START_Y
-        }
+            var y = CONTENT_START_Y
 
-        // Keep page breaks and vertical rhythm strictly fixed for pre-printed letterhead alignment
-        val bodyLimitY = FIXED_BODY_LIMIT_Y
-
-        for (index in lineItems.indices) {
-            val item = lineItems[index]
-            val requiredHeight = itemHeight(item)
-
-            // Keep PanelBanner + TableColumnsHeader + first row together cleanly
-            val extraLookahead = if (item is ReportLineItem.PanelBanner) 46f else 0f
-
-            if (y + requiredHeight + extraLookahead > bodyLimitY && y > CONTENT_START_Y + 20f) {
-                startNextPage()
-            }
-
-            when (item) {
-                is ReportLineItem.PanelBanner -> {
-                    drawPanelTitleBar(canvas, item.title, y)
-                    y += 22f
-                }
-                is ReportLineItem.TableColumnsHeader -> {
-                    drawTableColumnHeaders(canvas, y, item.showUnitsAndRange, hindi)
-                    y += 18f
-                }
-                is ReportLineItem.GroupHeading -> {
-                    y += 15.5f
-                    drawGroupHeading(canvas, item.title, y)
-                }
-                is ReportLineItem.TestRow -> {
-                    y += 16.0f
-                    drawEvaluatedRow(canvas, item.evaluated, y, item.showUnitsAndRange, hindi)
-                }
-                is ReportLineItem.WidalMatrixBlock -> {
-                    drawWidalMatrix(canvas, item, y, hindi)
-                    y += 126f
-                }
-                is ReportLineItem.CustomRow -> {
-                    y += 16.0f
-                    drawCustomTestRow(canvas, item.item, y, hindi)
-                }
-                is ReportLineItem.RemarksBlock -> {
-                    y += drawRemarksBlock(canvas, item.text, y, hindi)
-                }
-                is ReportLineItem.PanelSpacer -> {
-                    y += item.height
+            for (item in pageItems) {
+                when (item) {
+                    is ReportLineItem.PanelBanner -> {
+                        drawPanelTitleBar(canvas, item.title, y)
+                        y += 22f
+                    }
+                    is ReportLineItem.TableColumnsHeader -> {
+                        drawTableColumnHeaders(canvas, y, item.showUnitsAndRange, hindi)
+                        y += 18f
+                    }
+                    is ReportLineItem.GroupHeading -> {
+                        y += 15.5f
+                        drawGroupHeading(canvas, item.title, y)
+                    }
+                    is ReportLineItem.TestRow -> {
+                        y += 16.0f
+                        drawEvaluatedRow(canvas, item.evaluated, y, item.showUnitsAndRange, hindi)
+                    }
+                    is ReportLineItem.WidalMatrixBlock -> {
+                        drawWidalMatrix(canvas, item, y, hindi)
+                        y += 126f
+                    }
+                    is ReportLineItem.CustomRow -> {
+                        y += 16.0f
+                        drawCustomTestRow(canvas, item.item, y, hindi)
+                    }
+                    is ReportLineItem.RemarksBlock -> {
+                        y += drawRemarksBlock(canvas, item.text, y, hindi)
+                    }
+                    is ReportLineItem.PanelSpacer -> {
+                        y += item.height
+                    }
                 }
             }
-        }
 
-        // End of report marker
-        if (y + 44f > bodyLimitY) {
-            startNextPage()
-        }
-        y += 22f
-        val endPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = COLOR_INK
-            textSize = 9.5f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD_ITALIC)
-            textAlign = Paint.Align.CENTER
-        }
-        val endLabel = if (hindi) "****  रिपोर्ट समाप्त  ****" else "****  END OF REPORT  ****"
-        canvas.drawText(endLabel, PAGE_WIDTH / 2f, y, endPaint)
+            val wishY = if (isFinalPage) {
+                y += 22f
+                val endPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = COLOR_INK
+                    textSize = 9.5f
+                    typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD_ITALIC)
+                    textAlign = Paint.Align.CENTER
+                }
+                val endLabel = if (hindi) "****  रिपोर्ट समाप्त  ****" else "****  END OF REPORT  ****"
+                canvas.drawText(endLabel, PAGE_WIDTH / 2f, y, endPaint)
 
-        drawVerificationQr(canvas, input, profile)
+                drawVerificationQr(canvas, input, profile)
+                (y + 18f).coerceAtMost(656f)
+            } else {
+                null
+            }
 
-        val wishY = (y + 18f).coerceAtMost(656f)
-        if (profile.showSignature) {
-            drawSignatureBand(canvas, profile)
+            if (profile.showSignature) {
+                drawSignatureBand(canvas, profile)
+            }
+            drawPageFooter(
+                canvas = canvas,
+                profile = profile,
+                isFinalPage = isFinalPage,
+                pageNumber = pageNumber,
+                wishY = wishY
+            )
+            document.finishPage(page)
         }
-        drawPageFooter(
-            canvas = canvas,
-            profile = profile,
-            isFinalPage = true,
-            pageNumber = pageNumber,
-            wishY = wishY
-        )
-        document.finishPage(page)
 
         FileOutputStream(outFile).use { fos ->
             document.writeTo(fos)
         }
         document.close()
         return outFile
+    }
+
+    private fun continuationBannerTitle(baseTitle: String, hindi: Boolean): String {
+        val suffix = if (hindi) " (क्रमशः)" else " (Contd.)"
+        return if (baseTitle.endsWith(suffix)) baseTitle else "$baseTitle$suffix"
+    }
+
+    private fun paginateLineItems(
+        lineItems: List<ReportLineItem>,
+        maxBodyHeight: Float,
+        endMarkerReserve: Float,
+        hindi: Boolean
+    ): List<List<ReportLineItem>> {
+        if (lineItems.isEmpty()) return listOf(emptyList())
+
+        val pages = mutableListOf<MutableList<ReportLineItem>>()
+        var currentPage = mutableListOf<ReportLineItem>()
+        var usedHeight = 0f
+        pages += currentPage
+
+        var activeBannerTitle: String? = null
+        var activeColumnsHeader: ReportLineItem.TableColumnsHeader? = null
+
+        fun startFreshPage(repeatActivePanelHeader: Boolean) {
+            currentPage = mutableListOf()
+            usedHeight = 0f
+            pages += currentPage
+            if (repeatActivePanelHeader && activeBannerTitle != null) {
+                val contBanner = ReportLineItem.PanelBanner(
+                    continuationBannerTitle(activeBannerTitle!!, hindi)
+                )
+                currentPage += contBanner
+                usedHeight += itemHeight(contBanner)
+                activeColumnsHeader?.let { colHdr ->
+                    currentPage += colHdr
+                    usedHeight += itemHeight(colHdr)
+                }
+            }
+        }
+
+        for (index in lineItems.indices) {
+            val item = lineItems[index]
+            if (item is ReportLineItem.PanelSpacer && currentPage.isEmpty()) {
+                continue
+            }
+
+            val reqHeight = itemHeight(item)
+            val isRowLike = item is ReportLineItem.TestRow ||
+                item is ReportLineItem.CustomRow ||
+                item is ReportLineItem.GroupHeading
+
+            val lookahead = when (item) {
+                is ReportLineItem.PanelBanner -> {
+                    // Measure this panel's total height so compact panels (e.g. LFT/KFT) stay intact on next page
+                    var panelTotal = reqHeight
+                    var j = index + 1
+                    while (j < lineItems.size &&
+                        lineItems[j] !is ReportLineItem.PanelBanner &&
+                        lineItems[j] !is ReportLineItem.RemarksBlock
+                    ) {
+                        if (lineItems[j] is ReportLineItem.PanelSpacer &&
+                            j + 1 < lineItems.size &&
+                            lineItems[j + 1] is ReportLineItem.PanelBanner
+                        ) {
+                            break
+                        }
+                        panelTotal += itemHeight(lineItems[j])
+                        j++
+                    }
+                    if (panelTotal <= maxBodyHeight * 0.48f) {
+                        panelTotal - reqHeight
+                    } else {
+                        // Keep banner + column header + at least 2 rows together
+                        56f
+                    }
+                }
+                is ReportLineItem.GroupHeading -> {
+                    if (index + 1 < lineItems.size) itemHeight(lineItems[index + 1]) else 0f
+                }
+                else -> 0f
+            }
+
+            if (currentPage.isNotEmpty() && usedHeight + reqHeight + lookahead > maxBodyHeight) {
+                // Trim trailing spacer before breaking page
+                while (currentPage.isNotEmpty() && currentPage.last() is ReportLineItem.PanelSpacer) {
+                    usedHeight -= itemHeight(currentPage.removeAt(currentPage.lastIndex))
+                }
+                if (item is ReportLineItem.PanelSpacer) {
+                    continue
+                }
+                startFreshPage(repeatActivePanelHeader = isRowLike)
+            }
+
+            when (item) {
+                is ReportLineItem.PanelBanner -> {
+                    activeBannerTitle = item.title
+                    activeColumnsHeader = null
+                }
+                is ReportLineItem.TableColumnsHeader -> {
+                    activeColumnsHeader = item
+                }
+                is ReportLineItem.RemarksBlock -> {
+                    activeBannerTitle = null
+                    activeColumnsHeader = null
+                }
+                else -> Unit
+            }
+
+            currentPage += item
+            usedHeight += reqHeight
+        }
+
+        // Anti-orphan tail check: never push END OF REPORT onto a blank page with zero test results
+        val lastPage = pages.last()
+        val lastUsed = lastPage.sumOf { itemHeight(it).toDouble() }.toFloat()
+        if (lastUsed + endMarkerReserve > maxBodyHeight) {
+            val bannerIndices = lastPage.indices.filter { lastPage[it] is ReportLineItem.PanelBanner }
+            val newLastPage = mutableListOf<ReportLineItem>()
+
+            if (bannerIndices.size >= 2) {
+                val moveFrom = bannerIndices.last()
+                val moved = lastPage.subList(moveFrom, lastPage.size).toList()
+                lastPage.subList(moveFrom, lastPage.size).clear()
+                while (lastPage.isNotEmpty() && lastPage.last() is ReportLineItem.PanelSpacer) {
+                    lastPage.removeAt(lastPage.lastIndex)
+                }
+                newLastPage += moved
+            } else {
+                val rowIndices = lastPage.indices.filter {
+                    lastPage[it] is ReportLineItem.TestRow || lastPage[it] is ReportLineItem.CustomRow
+                }
+                if (rowIndices.size >= 4) {
+                    var splitIdx = rowIndices[rowIndices.size - 2]
+                    if (splitIdx > 0 && lastPage[splitIdx - 1] is ReportLineItem.GroupHeading) {
+                        splitIdx -= 1
+                    }
+                    val panelBanner = lastPage.firstOrNull { it is ReportLineItem.PanelBanner } as? ReportLineItem.PanelBanner
+                    val colHeader = lastPage.firstOrNull { it is ReportLineItem.TableColumnsHeader } as? ReportLineItem.TableColumnsHeader
+                    if (panelBanner != null) {
+                        newLastPage += ReportLineItem.PanelBanner(continuationBannerTitle(panelBanner.title, hindi))
+                    }
+                    if (colHeader != null) {
+                        newLastPage += colHeader
+                    }
+                    val moved = lastPage.subList(splitIdx, lastPage.size).toList()
+                    lastPage.subList(splitIdx, lastPage.size).clear()
+                    newLastPage += moved
+                }
+            }
+
+            pages += newLastPage
+        }
+
+        return pages
     }
 
     private fun buildLineItems(input: CbcReportInput, hindi: Boolean): List<ReportLineItem> {

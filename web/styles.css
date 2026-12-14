@@ -54,6 +54,14 @@ html, body {
   -webkit-overflow-scrolling: touch;
 }
 
+.a4-pages-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+}
+
 .a4-scale-frame {
   position: relative;
   overflow: hidden;
@@ -799,6 +807,7 @@ html, body {
 
 .a4-sheet {
   width: 210mm;
+  height: 296mm;
   min-height: 296mm;
   background: #fff;
   color: #111;
@@ -809,6 +818,29 @@ html, body {
   justify-content: space-between;
   font-family: Arial, Helvetica, sans-serif;
   position: relative;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.a4-top-section {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.a4-bottom-slots {
+  flex-shrink: 0;
+  margin-top: auto;
+}
+
+.a4-page-meta {
+  text-align: right;
+  font-size: 9.5px;
+  font-weight: 700;
+  font-style: italic;
+  color: #555;
+  margin: 2px 0 0;
+  line-height: 1.25;
 }
 
 .a4-slot-hidden {
@@ -819,9 +851,15 @@ html, body {
 
 .entry-split .a4-sheet {
   width: 100%;
+  height: auto;
   min-height: 760px;
   padding: 20px 22px;
   font-size: 12px;
+  overflow: visible;
+}
+
+.entry-split .a4-top-section {
+  overflow: visible;
 }
 
 .a4-header {
@@ -913,25 +951,27 @@ html, body {
   width: 100%;
   border-collapse: collapse;
   font-size: 12px;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
 }
 
 .a4-table th {
   text-align: left;
   font-size: 11px;
   border-bottom: 1px solid #555;
-  padding: 4px 4px;
+  padding: 3.5px 4px;
   color: #111;
 }
 
 .a4-table td {
-  padding: 3px 4px;
+  padding: 2.5px 4px;
+  line-height: 1.25;
   vertical-align: middle;
 }
 
 .a4-group-row td {
   font-weight: 800;
-  padding-top: 7px;
+  padding-top: 6px;
+  padding-bottom: 2px;
   font-size: 11.5px;
   color: #111;
 }
@@ -1007,8 +1047,8 @@ html, body {
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
-  margin-top: 20px;
-  padding-top: 10px;
+  margin-top: 10px;
+  padding-top: 6px;
   min-height: 21mm;
   font-size: 11.5px;
   text-align: center;
@@ -1019,7 +1059,7 @@ html, body {
 }
 
 .a4-footer-bar {
-  margin-top: 10px;
+  margin-top: 6px;
   border-top: 2px solid var(--burgundy);
   padding-top: 6px;
   min-height: 16mm;
@@ -1065,17 +1105,51 @@ html, body {
 
   #print-stage {
     display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  #print-stage .a4-pages-stack {
+    display: block !important;
+    gap: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
   }
 
   #print-stage .a4-sheet {
     width: 210mm !important;
+    height: 296mm !important;
     min-height: 296mm !important;
+    max-height: 296mm !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
     transform: none !important;
     box-shadow: none !important;
     margin: 0 !important;
     padding: 10mm 13mm 10mm !important;
     font-size: 12px !important;
-    page-break-after: always;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    break-after: page !important;
+    page-break-after: always !important;
+  }
+
+  #print-stage .a4-sheet:last-child {
+    break-after: auto !important;
+    page-break-after: auto !important;
+  }
+
+  #print-stage .a4-top-section {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+  }
+
+  #print-stage .a4-bottom-slots {
+    flex-shrink: 0 !important;
+    margin-top: auto !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
   }
 
   #print-stage .a4-slot-hidden {
@@ -1704,9 +1778,11 @@ html, body {
 
   .entry-split .a4-sheet {
     width: 210mm;
+    height: 296mm;
     min-height: 296mm;
     padding: 10mm 13mm 10mm;
     font-size: 12px;
+    overflow: hidden;
   }
 
   .entry-split .a4-header {

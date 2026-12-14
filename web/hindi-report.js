@@ -14,7 +14,7 @@ import {
   reportStatusLabel,
   widalCellsFor,
   widalOverallResult
-} from './catalog.js?v=20261211l';
+} from './catalog.js?v=20261214a';
 
 export const PANEL_HEADINGS_HI = {
   CBC: '**  सम्पूर्ण रक्त गणना जांच रिपोर्ट (CBC)  **',

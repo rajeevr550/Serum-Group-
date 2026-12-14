@@ -47,7 +47,7 @@ import {
   withPatientPhone,
   withRemarks,
   withReportStatus
-} from './catalog.js?v=20261211l';
+} from './catalog.js?v=20261214a';
 import {
   checkRedirectSignInError,
   deleteSyncedReport,
@@ -62,14 +62,14 @@ import {
   subscribeUserLabs,
   subscribeUserWorkspace,
   switchActiveLab
-} from './firebase-sync.js?v=20261211l';
+} from './firebase-sync.js?v=20261214a';
 import {
   buildBillReceiptA4Sheet,
   buildMonthlyDoctorReferralA4Sheet,
   buildPatientA4Sheet,
   buildRegisterA4Sheet
-} from './render-a4.js?v=20261211l';
-import { buildWhatsAppSummaryText } from './hindi-report.js?v=20261211l';
+} from './render-a4.js?v=20261214a';
+import { buildWhatsAppSummaryText } from './hindi-report.js?v=20261214a';
 
 const MEDIRX_URL = 'https://rajeevr550.github.io/MediRx-/';
 
@@ -451,41 +451,47 @@ function syncResponsiveNavLabels() {
 
 function fitA4Frame(container) {
   if (!container) return;
-  const frame = container.querySelector('.a4-scale-frame');
-  const sheet = frame ? frame.querySelector('.a4-sheet') : null;
-  if (!frame || !sheet) return;
+  const frames = Array.from(container.querySelectorAll('.a4-scale-frame'));
+  if (frames.length === 0) return;
 
-  // Desktop split-screen live preview stays fluid 100% inside right pane
-  if (container.id === 'live-a4-container' && window.innerWidth > 768) {
-    sheet.style.transform = 'none';
-    frame.style.width = '100%';
-    frame.style.height = 'auto';
-    return;
-  }
-
+  const isDesktopLive = container.id === 'live-a4-container' && window.innerWidth > 768;
   const cs = window.getComputedStyle(container);
   const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
   const availW = container.clientWidth - padX;
-  if (availW <= 0) return;
 
-  // Temporarily reset transform to measure natural 210mm A4 width/height
-  sheet.style.transform = 'none';
-  frame.style.width = '';
-  frame.style.height = '';
-  const sheetW = sheet.offsetWidth;
-  const sheetH = sheet.offsetHeight;
-  if (sheetW <= 0 || sheetH <= 0) return;
+  frames.forEach(frame => {
+    const sheet = frame.querySelector('.a4-sheet');
+    if (!sheet) return;
 
-  if (availW < sheetW - 2) {
-    const scale = Math.max(0.32, Math.min(1, availW / sheetW));
-    sheet.style.transform = `scale(${scale})`;
-    frame.style.width = `${Math.floor(sheetW * scale)}px`;
-    frame.style.height = `${Math.ceil(sheetH * scale)}px`;
-  } else {
+    // Desktop split-screen live preview stays fluid 100% inside right pane
+    if (isDesktopLive) {
+      sheet.style.transform = 'none';
+      frame.style.width = '100%';
+      frame.style.height = 'auto';
+      return;
+    }
+
+    if (availW <= 0) return;
+
+    // Temporarily reset transform to measure natural 210mm A4 width/height
     sheet.style.transform = 'none';
-    frame.style.width = `${sheetW}px`;
-    frame.style.height = 'auto';
-  }
+    frame.style.width = '';
+    frame.style.height = '';
+    const sheetW = sheet.offsetWidth;
+    const sheetH = sheet.offsetHeight;
+    if (sheetW <= 0 || sheetH <= 0) return;
+
+    if (availW < sheetW - 2) {
+      const scale = Math.max(0.32, Math.min(1, availW / sheetW));
+      sheet.style.transform = `scale(${scale})`;
+      frame.style.width = `${Math.floor(sheetW * scale)}px`;
+      frame.style.height = `${Math.ceil(sheetH * scale)}px`;
+    } else {
+      sheet.style.transform = 'none';
+      frame.style.width = `${sheetW}px`;
+      frame.style.height = 'auto';
+    }
+  });
 }
 
 function fitVisibleA4Sheets() {
@@ -495,12 +501,20 @@ function fitVisibleA4Sheets() {
   });
 }
 
-function mountScaledA4Sheet(container, sheet) {
-  if (!container) return;
-  const frame = document.createElement('div');
-  frame.className = 'a4-scale-frame';
-  frame.appendChild(sheet);
-  container.replaceChildren(frame);
+function mountScaledA4Sheet(container, rootNode) {
+  if (!container || !rootNode) return;
+  const sheets = rootNode.classList && rootNode.classList.contains('a4-sheet')
+    ? [rootNode]
+    : Array.from(rootNode.querySelectorAll('.a4-sheet'));
+  const stack = document.createElement('div');
+  stack.className = 'a4-pages-stack';
+  sheets.forEach(sheet => {
+    const frame = document.createElement('div');
+    frame.className = 'a4-scale-frame';
+    frame.appendChild(sheet);
+    stack.appendChild(frame);
+  });
+  container.replaceChildren(stack);
   requestAnimationFrame(() => fitA4Frame(container));
 }
 
