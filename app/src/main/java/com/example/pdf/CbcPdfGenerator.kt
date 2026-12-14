@@ -109,11 +109,11 @@ object CbcPdfGenerator {
                         y += 18f
                     }
                     is ReportLineItem.GroupHeading -> {
-                        y += 15.5f
+                        y += 16.0f
                         drawGroupHeading(canvas, item.title, y)
                     }
                     is ReportLineItem.TestRow -> {
-                        y += 16.0f
+                        y += 16.4f
                         drawEvaluatedRow(canvas, item.evaluated, y, item.showUnitsAndRange, hindi)
                     }
                     is ReportLineItem.WidalMatrixBlock -> {
@@ -121,7 +121,7 @@ object CbcPdfGenerator {
                         y += 126f
                     }
                     is ReportLineItem.CustomRow -> {
-                        y += 16.0f
+                        y += 16.4f
                         drawCustomTestRow(canvas, item.item, y, hindi)
                     }
                     is ReportLineItem.RemarksBlock -> {
@@ -137,7 +137,7 @@ object CbcPdfGenerator {
                 y += 22f
                 val endPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = COLOR_INK
-                    textSize = 9.5f
+                    textSize = 10.4f
                     typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD_ITALIC)
                     textAlign = Paint.Align.CENTER
                 }
@@ -397,9 +397,9 @@ object CbcPdfGenerator {
     private fun itemHeight(item: ReportLineItem): Float = when (item) {
         is ReportLineItem.PanelBanner -> 22f
         is ReportLineItem.TableColumnsHeader -> 18f
-        is ReportLineItem.GroupHeading -> 15.5f
-        is ReportLineItem.TestRow -> 16.0f
-        is ReportLineItem.CustomRow -> 16.0f
+        is ReportLineItem.GroupHeading -> 16.0f
+        is ReportLineItem.TestRow -> 16.4f
+        is ReportLineItem.CustomRow -> 16.4f
         is ReportLineItem.WidalMatrixBlock -> 126f
         is ReportLineItem.RemarksBlock -> 34f
         is ReportLineItem.PanelSpacer -> item.height
@@ -431,11 +431,11 @@ object CbcPdfGenerator {
 
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_INK
-            textSize = 10.2f
+            textSize = 11.2f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText(title, MARGIN_LEFT + CONTENT_WIDTH / 2f, topY + 12.8f, titlePaint)
+        canvas.drawText(title, MARGIN_LEFT + CONTENT_WIDTH / 2f, topY + 13.0f, titlePaint)
     }
 
     private fun drawTableColumnHeaders(
@@ -446,10 +446,10 @@ object CbcPdfGenerator {
     ) {
         val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_INK
-            textSize = 9.0f
+            textSize = 9.9f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
-        val textY = topY + 11f
+        val textY = topY + 11.5f
         canvas.drawText(if (hindi) "जांच का नाम" else "INVESTIGATION", MARGIN_LEFT + 4f, textY, headerPaint)
         headerPaint.textAlign = Paint.Align.CENTER
         canvas.drawText(if (hindi) "परिणाम" else "RESULT", 296f, textY, headerPaint)
@@ -469,7 +469,7 @@ object CbcPdfGenerator {
     private fun drawGroupHeading(canvas: Canvas, heading: String, baselineY: Float) {
         val sectionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_INK
-            textSize = 8.9f
+            textSize = 9.8f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
         canvas.drawText(heading, MARGIN_LEFT + 4f, baselineY, sectionPaint)
@@ -484,23 +484,23 @@ object CbcPdfGenerator {
     ) {
         val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_INK
-            textSize = 9.1f
+            textSize = 10.2f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
         val unitRangePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_INK
-            textSize = 8.7f
+            textSize = 9.6f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
         val normalValuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_INK
-            textSize = 9.1f
+            textSize = 10.2f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
             textAlign = Paint.Align.CENTER
         }
         val alertValuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_ALERT_RED
-            textSize = 9.3f
+            textSize = 10.4f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
@@ -545,17 +545,17 @@ object CbcPdfGenerator {
     ) {
         val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_INK
-            textSize = 9.1f
+            textSize = 10.2f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
         val unitRangePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_INK
-            textSize = 8.7f
+            textSize = 9.6f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
         val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = if (item.highlightRed) COLOR_ALERT_RED else COLOR_INK
-            textSize = if (item.highlightRed) 9.3f else 9.1f
+            textSize = if (item.highlightRed) 10.4f else 10.2f
             typeface = Typeface.create(
                 Typeface.SANS_SERIF,
                 if (item.highlightRed) Typeface.BOLD else Typeface.NORMAL
@@ -595,7 +595,7 @@ object CbcPdfGenerator {
         val text = if (hindi) "टिप्पणी / सलाह: $translatedRemarks" else "Note / Remarks: $remarks"
         val remarkPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_BLUE_TEXT
-            textSize = 8.6f
+            textSize = 9.5f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.ITALIC)
         }
         // Leave right-side clearance so remarks never overlap verification QR code
@@ -909,12 +909,12 @@ object CbcPdfGenerator {
     private fun drawPatientBox(canvas: Canvas, input: CbcReportInput, hindi: Boolean) {
         val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_INK
-            textSize = 9.5f
+            textSize = 10.2f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
         val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_BLUE_TEXT
-            textSize = 9.5f
+            textSize = 10.4f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
         val boxBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

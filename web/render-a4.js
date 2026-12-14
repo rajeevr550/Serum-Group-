@@ -15,7 +15,7 @@ import {
   resolveTestDefinition,
   widalCellsFor,
   widalOverallResult
-} from './catalog.js?v=20261214a';
+} from './catalog.js?v=20261214b';
 import {
   ageSexHi,
   collectionNoteHi,
@@ -32,16 +32,16 @@ import {
   technicianLabelHi,
   testLabelHi,
   widalAntigenHi
-} from './hindi-report.js?v=20261214a';
-import { buildQrSvg } from './qr-code.js?v=20261214a';
+} from './hindi-report.js?v=20261214b';
+import { buildQrSvg } from './qr-code.js?v=20261214b';
 
 // Conservative A4 body budget (mm) after reserving header, patient box, signature, footer & print safety margin
-const HEADING_MM = 9.2;
-const THEAD_MM = 6.0;
-const GROUP_MM = 6.2;
+const HEADING_MM = 9.8;
+const THEAD_MM = 6.3;
+const GROUP_MM = 6.3;
 const TABLE_GAP_MM = 2.0;
-const WIDAL_BLOCK_MM = 54.0;
-const END_QR_MM = 22.0;
+const WIDAL_BLOCK_MM = 56.0;
+const END_QR_MM = 22.2;
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -170,11 +170,11 @@ function buildQrPayload(input, profile, panels, customCount) {
 }
 
 function estimateRowHeightMm(label, normal, hi) {
-  const base = hi ? 5.5 : 5.4;
-  const labelLines = Math.max(1, Math.ceil(String(label || '').length / (hi ? 34 : 36)));
-  const normalLines = Math.max(1, Math.ceil(String(normal || '').length / (hi ? 28 : 32)));
+  const base = hi ? 5.75 : 5.65;
+  const labelLines = Math.max(1, Math.ceil(String(label || '').length / (hi ? 32 : 34)));
+  const normalLines = Math.max(1, Math.ceil(String(normal || '').length / (hi ? 26 : 30)));
   const extraLines = Math.max(labelLines, normalLines) - 1;
-  return base + extraLines * 4.0;
+  return base + extraLines * 4.2;
 }
 
 function estimateRemarksHeightMm(remarks, hi) {
@@ -501,7 +501,7 @@ export function buildPatientA4Sheet(input, profile) {
     return stack;
   }
 
-  const budgetMm = 170;
+  const budgetMm = 175;
   const tailHeightMm = END_QR_MM + estimateRemarksHeightMm(remarks, hi);
   const blocks = buildReportBlocks(input, panels, customTests, hi);
   const pages = paginateReportBlocks(blocks, tailHeightMm, budgetMm, hi);
@@ -562,7 +562,7 @@ export function buildPatientA4Sheet(input, profile) {
 export function buildRegisterA4Sheet({ title, subtitle, reports, doctorSummaries, mode, profile }) {
   const stack = el('div', 'a4-pages-stack');
   const sourceList = mode === 'ALL_DOCTORS' ? doctorSummaries : reports;
-  const rowsPerPage = 24;
+  const rowsPerPage = 22;
   const chunks = [];
   if (sourceList.length === 0) {
     chunks.push([]);
@@ -764,7 +764,7 @@ export function buildBillReceiptA4Sheet(input, profile) {
 
 export function buildMonthlyDoctorReferralA4Sheet({ title, subtitle, doctorSummaries, profile }) {
   const stack = el('div', 'a4-pages-stack');
-  const rowsPerPage = 22;
+  const rowsPerPage = 20;
   const chunks = [];
   if (doctorSummaries.length === 0) {
     chunks.push([]);

@@ -47,7 +47,7 @@ import {
   withPatientPhone,
   withRemarks,
   withReportStatus
-} from './catalog.js?v=20261214a';
+} from './catalog.js?v=20261214b';
 import {
   checkRedirectSignInError,
   deleteSyncedReport,
@@ -62,14 +62,14 @@ import {
   subscribeUserLabs,
   subscribeUserWorkspace,
   switchActiveLab
-} from './firebase-sync.js?v=20261214a';
+} from './firebase-sync.js?v=20261214b';
 import {
   buildBillReceiptA4Sheet,
   buildMonthlyDoctorReferralA4Sheet,
   buildPatientA4Sheet,
   buildRegisterA4Sheet
-} from './render-a4.js?v=20261214a';
-import { buildWhatsAppSummaryText } from './hindi-report.js?v=20261214a';
+} from './render-a4.js?v=20261214b';
+import { buildWhatsAppSummaryText } from './hindi-report.js?v=20261214b';
 
 const MEDIRX_URL = 'https://rajeevr550.github.io/MediRx-/';
 

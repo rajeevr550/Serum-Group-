@@ -835,7 +835,7 @@ html, body {
 
 .a4-page-meta {
   text-align: right;
-  font-size: 9.5px;
+  font-size: 10.2px;
   font-weight: 700;
   font-style: italic;
   color: #555;
@@ -854,7 +854,7 @@ html, body {
   height: auto;
   min-height: 760px;
   padding: 20px 22px;
-  font-size: 12px;
+  font-size: 13.2px;
   overflow: visible;
 }
 
@@ -878,14 +878,14 @@ html, body {
 }
 
 .a4-lab-name {
-  font-size: 24px;
+  font-size: 25px;
   font-weight: 900;
   color: var(--burgundy);
   letter-spacing: 0.4px;
 }
 
 .a4-auth-line {
-  font-size: 11px;
+  font-size: 11.8px;
   font-weight: 700;
   color: #333;
 }
@@ -895,7 +895,7 @@ html, body {
   margin-top: 4px;
   background: var(--burgundy);
   color: #fff;
-  font-size: 11.5px;
+  font-size: 12.2px;
   font-weight: 700;
   padding: 3px 14px;
   border-radius: 3px;
@@ -903,21 +903,21 @@ html, body {
 
 .a4-contact {
   text-align: right;
-  font-size: 11.5px;
+  font-size: 12.2px;
   font-weight: 700;
   color: #222;
-  line-height: 1.45;
+  line-height: 1.42;
 }
 
 .a4-patient-box {
   display: grid;
   grid-template-columns: 1.25fr 1fr;
-  gap: 4px 16px;
+  gap: 3.5px 16px;
   border: 1.2px solid #888;
   border-radius: 4px;
-  padding: 7px 10px;
-  font-size: 12px;
-  margin-bottom: 10px;
+  padding: 6.5px 10px;
+  font-size: 13px;
+  margin-bottom: 8px;
   background: #fbfbfb;
 }
 
@@ -927,7 +927,7 @@ html, body {
 }
 
 .a4-patient-row span:first-child {
-  min-width: 84px;
+  min-width: 90px;
   color: #333;
 }
 
@@ -938,41 +938,41 @@ html, body {
 .a4-panel-heading {
   text-align: center;
   font-weight: 800;
-  font-size: 12.5px;
+  font-size: 13.5px;
   letter-spacing: 0.4px;
   background: #f1ecef;
   border-top: 1.2px solid #444;
   border-bottom: 1.2px solid #444;
   padding: 4px 6px;
-  margin: 8px 0 4px;
+  margin: 7px 0 3px;
 }
 
 .a4-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 13.2px;
   margin-bottom: 6px;
 }
 
 .a4-table th {
   text-align: left;
-  font-size: 11px;
+  font-size: 12px;
   border-bottom: 1px solid #555;
   padding: 3.5px 4px;
   color: #111;
 }
 
 .a4-table td {
-  padding: 2.5px 4px;
-  line-height: 1.25;
+  padding: 2.3px 4px;
+  line-height: 1.24;
   vertical-align: middle;
 }
 
 .a4-group-row td {
   font-weight: 800;
-  padding-top: 6px;
+  padding-top: 5.5px;
   padding-bottom: 2px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: #111;
 }
 
@@ -986,12 +986,12 @@ html, body {
 }
 
 .a4-remarks-box {
-  margin: 10px 0 6px;
+  margin: 9px 0 6px;
   padding: 6px 9px;
   border: 1px solid #888;
   border-radius: 4px;
   background: #fafafa;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.4;
   color: #1c1c1c;
 }
@@ -1012,7 +1012,7 @@ html, body {
 .a4-end-line {
   text-align: center;
   font-weight: 800;
-  font-size: 11.5px;
+  font-size: 12.5px;
   margin: 6px 0 4px;
 }
 
@@ -1020,7 +1020,7 @@ html, body {
   color: var(--slate);
   font-style: italic;
   font-weight: 700;
-  font-size: 11px;
+  font-size: 12px;
   margin-bottom: 4px;
 }
 
@@ -1037,7 +1037,7 @@ html, body {
 }
 
 .a4-qr-caption {
-  font-size: 8.5px;
+  font-size: 9px;
   font-weight: 700;
   color: #444;
   letter-spacing: 0.2px;
@@ -1047,10 +1047,10 @@ html, body {
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
-  margin-top: 10px;
+  margin-top: 8px;
   padding-top: 6px;
   min-height: 21mm;
-  font-size: 11.5px;
+  font-size: 12.5px;
   text-align: center;
 }
 
@@ -1063,7 +1063,7 @@ html, body {
   border-top: 2px solid var(--burgundy);
   padding-top: 6px;
   min-height: 16mm;
-  font-size: 9.5px;
+  font-size: 10.2px;
   color: #444;
   display: flex;
   justify-content: space-between;
@@ -1127,7 +1127,7 @@ html, body {
     box-shadow: none !important;
     margin: 0 !important;
     padding: 10mm 13mm 10mm !important;
-    font-size: 12px !important;
+    font-size: 13.2px !important;
     break-inside: avoid !important;
     page-break-inside: avoid !important;
     break-after: page !important;
@@ -1781,7 +1781,7 @@ html, body {
     height: 296mm;
     min-height: 296mm;
     padding: 10mm 13mm 10mm;
-    font-size: 12px;
+    font-size: 13.2px;
     overflow: hidden;
   }
 
