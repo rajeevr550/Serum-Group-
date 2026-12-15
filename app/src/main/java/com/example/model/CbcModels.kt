@@ -34,7 +34,8 @@ enum class TestPanelId(
     PREGNANCY("Pregnancy / UPT", "**  REPORT  OF  PREGNANCY  &  ANC  EXAMINATION"),
     STOOL_SEMEN("Stool R/E", "**  REPORT  OF  STOOL  ROUTINE  &  MICROSCOPY"),
     SEMEN("Semen Analysis", "**  REPORT  OF  SEMEN  ANALYSIS"),
-    HAEM_COAG("Blood Grp & ESR", "**  REPORT  OF  HAEMATOLOGY  &  BLOOD  GROUP"),
+    HAEM_COAG("Blood Group", "**  REPORT  OF  BLOOD  GROUP  &  RH"),
+    ESR("ESR (Westergren)", "**  REPORT  OF  ERYTHROCYTE  SEDIMENTATION  RATE"),
     COAGULATION("PT / INR & Coag", "**  REPORT  OF  COAGULATION  PROFILE"),
     SPUTUM_CULTURE("Sputum / TB / Culture", "**  REPORT  OF  MICROBIOLOGY,  TB  &  CULTURE"),
     TUMOR_MARKERS("Tumor Markers", "**  REPORT  OF  TUMOR  MARKERS  PROFILE")
@@ -1811,11 +1812,11 @@ object LabTestCatalog {
             max = 5.0
         ),
 
-        // 9. BLOOD GROUP & ESR / HAEMATOLOGY EXTRA
+        // 9. BLOOD GROUP
         LabTestDefinition(
             id = "blood_group",
             panelId = TestPanelId.HAEM_COAG,
-            groupHeading = "BLOOD GROUP & ESR",
+            groupHeading = "BLOOD GROUP",
             label = "Blood Group (ABO)",
             normalRangeText = "-",
             inputKind = LabInputKind.QUALITATIVE,
@@ -1824,21 +1825,44 @@ object LabTestCatalog {
         LabTestDefinition(
             id = "rh_factor",
             panelId = TestPanelId.HAEM_COAG,
-            groupHeading = "BLOOD GROUP & ESR",
+            groupHeading = "BLOOD GROUP",
             label = "Rh Factor",
             normalRangeText = "-",
             inputKind = LabInputKind.QUALITATIVE,
             quickOptions = listOf("Positive", "Negative")
         ),
+
+        // 10. ESR (Westergren)
         LabTestDefinition(
-            id = "esr",
-            panelId = TestPanelId.HAEM_COAG,
-            groupHeading = "BLOOD GROUP & ESR",
-            label = "ESR (Westergren)",
+            id = "esr_1hr",
+            panelId = TestPanelId.ESR,
+            groupHeading = "ESR (WESTERGREN)",
+            label = "1st Hour ESR",
             unit = "mm/1st hr",
-            normalRangeText = "0 - 20 mm/1st hr",
+            normalRangeText = "0 - 15 mm/1st hr",
             min = 0.0,
-            max = 20.0
+            max = 15.0
+        ),
+        LabTestDefinition(
+            id = "esr_2hr",
+            panelId = TestPanelId.ESR,
+            groupHeading = "ESR (WESTERGREN)",
+            label = "2nd Hour ESR",
+            unit = "mm/2nd hr",
+            normalRangeText = "0 - 30 mm/2nd hr",
+            min = 0.0,
+            max = 30.0
+        ),
+        LabTestDefinition(
+            id = "esr_avg",
+            panelId = TestPanelId.ESR,
+            groupHeading = "ESR (WESTERGREN)",
+            label = "Average ESR",
+            unit = "mm/hr",
+            normalRangeText = "0 - 20 mm/hr",
+            min = 0.0,
+            max = 20.0,
+            autoHint = "Auto: (1st + 2nd) / 2"
         ),
         LabTestDefinition(
             id = "g6pd",
@@ -2457,8 +2481,12 @@ object CbcCalculator {
         )
         TestPanelId.HAEM_COAG -> mapOf(
             "blood_group" to "O",
-            "rh_factor" to "Positive",
-            "esr" to "14"
+            "rh_factor" to "Positive"
+        )
+        TestPanelId.ESR -> mapOf(
+            "esr_1hr" to "12",
+            "esr_2hr" to "16",
+            "esr_avg" to "14.0"
         )
         TestPanelId.COAGULATION -> mapOf(
             "bleeding_time" to "2.5",

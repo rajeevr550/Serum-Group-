@@ -101,7 +101,7 @@ object LabReferenceRanges {
                 else -> null
             }
             "wbc" -> if (isChild) ReferenceRangeOverride(5000.0, 14500.0, "5000 - 14500/cumm") else null
-            "esr" -> when {
+            "esr_1hr", "esr_2hr", "esr_avg" -> when {
                 isChild -> ReferenceRangeOverride(0.0, 10.0, "0 - 10 mm/hr")
                 isFemale -> ReferenceRangeOverride(0.0, 20.0, "0 - 20 mm/hr")
                 else -> ReferenceRangeOverride(0.0, 15.0, "0 - 15 mm/hr")

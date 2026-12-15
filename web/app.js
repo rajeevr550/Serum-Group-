@@ -2,6 +2,7 @@ import {
   ALL_TESTS,
   DEFAULT_LAB_PROFILE,
   DEFAULT_PANEL_RATES,
+  DEFAULT_TEST_RATES,
   LAB_PACKAGES,
   MAX_CUSTOM_TESTS,
   PANELS,
@@ -9,6 +10,11 @@ import {
   WIDAL_DILUTIONS,
   activePanelsFor,
   addCustomTest,
+  addCustomPackage,
+  updatePackage,
+  deletePackage,
+  getAllLabPackages,
+  resolveTestRates,
   applyAutoCalculations,
   calculateSuggestedTotal,
   compareWithPreviousReport,
@@ -668,24 +674,177 @@ function renderBrandingAndRatesSettings() {
 
   const ratesGrid = $('rates-grid');
   if (!ratesGrid) return;
-  const resolved = resolvePanelRates(state.profile.panelRates);
+
+  const mode = state.rateMode || 'tests';
+  const query = String(state.rateSearchQuery || '').trim().toLowerCase();
+
   ratesGrid.replaceChildren();
-  PANELS.forEach(panel => {
+
+  if (mode === 'tests') {
+    const resolvedTests = resolveTestRates(state.profile.testRates);
+    const filteredTests = ALL_TESTS.filter(t => {
+      if (!query) return true;
+      return t.label.toLowerCase().includes(query) || t.panelId.toLowerCase().includes(query) || (t.unit || '').toLowerCase().includes(query);
+    });
+
+    filteredTests.forEach(t => {
+      const row = document.createElement('div');
+      row.className = 'rate-row';
+      const info = document.createElement('div');
+      info.style.display = 'flex';
+      info.style.flexDirection = 'column';
+      info.style.gap = '2px';
+      const lbl = document.createElement('span');
+      lbl.textContent = t.label;
+      const sub = document.createElement('span');
+      sub.style.fontSize = '10.5px';
+      sub.style.color = 'var(--ink-muted)';
+      sub.textContent = `${t.panelId} • Unit: ${t.unit || '-'}`;
+      info.appendChild(lbl);
+      info.appendChild(sub);
+
+      const inp = document.createElement('input');
+      inp.type = 'number';
+      inp.min = '0';
+      inp.max = '99999';
+      inp.className = 'input';
+      inp.dataset.rateTest = t.id;
+      inp.value = String(resolvedTests[t.id] ?? 100);
+
+      row.appendChild(info);
+      row.appendChild(inp);
+      ratesGrid.appendChild(row);
+    });
+  } else {
+    const resolvedPanels = resolvePanelRates(state.profile.panelRates);
+    const filteredPanels = PANELS.filter(p => {
+      if (!query) return true;
+      return p.shortTitle.toLowerCase().includes(query) || p.id.toLowerCase().includes(query);
+    });
+
+    filteredPanels.forEach(panel => {
+      const row = document.createElement('div');
+      row.className = 'rate-row';
+      const lbl = document.createElement('span');
+      lbl.textContent = panel.shortTitle;
+      const inp = document.createElement('input');
+      inp.type = 'number';
+      inp.min = '0';
+      inp.max = '99999';
+      inp.className = 'input';
+      inp.dataset.ratePanel = panel.id;
+      inp.value = String(resolvedPanels[panel.id] ?? 200);
+      row.appendChild(lbl);
+      row.appendChild(inp);
+      ratesGrid.appendChild(row);
+    });
+  }
+
+  renderPackagesMgmtList();
+}
+
+function renderPackagesMgmtList() {
+  const container = $('packages-mgmt-list');
+  if (!container) return;
+  const packages = getAllLabPackages(state.profile);
+  container.replaceChildren();
+
+  packages.forEach(pkg => {
     const row = document.createElement('div');
     row.className = 'rate-row';
-    const lbl = document.createElement('span');
-    lbl.textContent = panel.shortTitle;
-    const inp = document.createElement('input');
-    inp.type = 'number';
-    inp.min = '0';
-    inp.max = '99999';
-    inp.className = 'input';
-    inp.dataset.ratePanel = panel.id;
-    inp.value = String(resolved[panel.id] ?? 200);
-    row.appendChild(lbl);
-    row.appendChild(inp);
-    ratesGrid.appendChild(row);
+    row.style.alignItems = 'flex-start';
+    row.style.background = '#fafafa';
+
+    const info = document.createElement('div');
+    info.style.display = 'flex';
+    info.style.flexDirection = 'column';
+    info.style.gap = '3px';
+    info.style.flex = '1';
+
+    const titleEl = document.createElement('strong');
+    titleEl.textContent = `${pkg.title} — ₹${pkg.packageRate}`;
+    const subEl = document.createElement('span');
+    subEl.style.fontSize = '11px';
+    subEl.style.color = 'var(--ink-muted)';
+    subEl.textContent = pkg.subtitle || pkg.panels.join(', ');
+
+    info.appendChild(titleEl);
+    info.appendChild(subEl);
+
+    const actions = document.createElement('div');
+    actions.style.display = 'flex';
+    actions.style.gap = '4px';
+
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'btn btn-tonal btn-sm';
+    editBtn.textContent = 'Edit';
+    editBtn.onclick = () => openPackageModal(pkg);
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn btn-outline btn-sm';
+    delBtn.style.color = 'var(--error, #d32f2f)';
+    delBtn.textContent = 'Delete';
+    delBtn.onclick = () => {
+      state.profile = deletePackage(state.profile, pkg.id);
+      persistProfile();
+      renderBrandingAndRatesSettings();
+      renderPackagesStrip();
+      showToast(`Package "${pkg.title}" deleted`);
+    };
+
+    actions.appendChild(editBtn);
+    actions.appendChild(delBtn);
+
+    row.appendChild(info);
+    row.appendChild(actions);
+    container.appendChild(row);
   });
+}
+
+function openPackageModal(pkg = null) {
+  const modal = $('modal-pkg');
+  if (!modal) return;
+  $('modal-pkg-id').value = pkg ? pkg.id : '';
+  $('modal-pkg-title').textContent = pkg ? 'Edit Lab Package' : 'Add Lab Package';
+  $('modal-pkg-name').value = pkg ? pkg.title : '';
+  $('modal-pkg-subtitle').value = pkg ? pkg.subtitle : '';
+  $('modal-pkg-price').value = pkg ? pkg.packageRate : '1000';
+
+  const grid = $('modal-pkg-panels-grid');
+  if (grid) {
+    grid.replaceChildren();
+    const selPanels = pkg ? pkg.panels : ['CBC', 'LFT', 'KFT'];
+    PANELS.forEach(p => {
+      const label = document.createElement('label');
+      label.style.display = 'flex';
+      label.style.alignItems = 'center';
+      label.style.gap = '6px';
+      label.style.fontSize = '12px';
+      label.style.cursor = 'pointer';
+
+      const chk = document.createElement('input');
+      chk.type = 'checkbox';
+      chk.value = p.id;
+      chk.checked = selPanels.includes(p.id);
+      chk.dataset.pkgPanelChk = 'true';
+
+      const txt = document.createElement('span');
+      txt.textContent = p.shortTitle;
+
+      label.appendChild(chk);
+      label.appendChild(txt);
+      grid.appendChild(label);
+    });
+  }
+
+  modal.classList.remove('hidden');
+}
+
+function closePackageModal() {
+  const modal = $('modal-pkg');
+  if (modal) modal.classList.add('hidden');
 }
 
 function readResizedImageDataUrl(file, maxPx = 420) {
@@ -2129,25 +2288,91 @@ $('btn-clear-sign').onclick = () => {
   showToast('Doctor signature removed');
 };
 
-// Panel Rate List Save & Reset
+// Rate List & Packages Save/Reset & UI Handlers
+$('in-rate-search').oninput = e => {
+  state.rateSearchQuery = e.target.value;
+  renderBrandingAndRatesSettings();
+};
+$('btn-rate-mode-tests').onclick = () => {
+  state.rateMode = 'tests';
+  $('btn-rate-mode-tests').className = 'btn btn-tonal btn-sm active';
+  $('btn-rate-mode-panels').className = 'btn btn-outline btn-sm';
+  renderBrandingAndRatesSettings();
+};
+$('btn-rate-mode-panels').onclick = () => {
+  state.rateMode = 'panels';
+  $('btn-rate-mode-panels').className = 'btn btn-tonal btn-sm active';
+  $('btn-rate-mode-tests').className = 'btn btn-outline btn-sm';
+  renderBrandingAndRatesSettings();
+};
+
 $('btn-save-rates').onclick = () => {
-  const nextRates = {};
-  document.querySelectorAll('#rates-grid input[data-rate-panel]').forEach(inp => {
-    const pid = inp.dataset.ratePanel;
-    const val = Math.max(0, Math.min(99999, parseInt(inp.value, 10) || 0));
-    nextRates[pid] = val;
-  });
-  state.profile.panelRates = nextRates;
+  const mode = state.rateMode || 'tests';
+  if (mode === 'tests') {
+    const nextRates = { ...(state.profile.testRates || {}) };
+    document.querySelectorAll('#rates-grid input[data-rate-test]').forEach(inp => {
+      const tid = inp.dataset.rateTest;
+      const val = Math.max(0, Math.min(99999, parseInt(inp.value, 10) || 0));
+      nextRates[tid] = val;
+    });
+    state.profile.testRates = nextRates;
+    showToast('Individual test rates (₹) saved');
+  } else {
+    const nextRates = {};
+    document.querySelectorAll('#rates-grid input[data-rate-panel]').forEach(inp => {
+      const pid = inp.dataset.ratePanel;
+      const val = Math.max(0, Math.min(99999, parseInt(inp.value, 10) || 0));
+      nextRates[pid] = val;
+    });
+    state.profile.panelRates = nextRates;
+    showToast('Panel rates (₹) saved');
+  }
   persistProfile();
   syncBillingAndStatusToDom();
-  showToast('Test panel rates (₹) saved');
 };
 $('btn-reset-rates').onclick = () => {
-  state.profile.panelRates = { ...DEFAULT_PANEL_RATES };
+  const mode = state.rateMode || 'tests';
+  if (mode === 'tests') {
+    state.profile.testRates = { ...DEFAULT_TEST_RATES };
+    showToast('Test rates reset to defaults');
+  } else {
+    state.profile.panelRates = { ...DEFAULT_PANEL_RATES };
+    showToast('Panel rates reset to defaults');
+  }
   persistProfile();
   renderBrandingAndRatesSettings();
   syncBillingAndStatusToDom();
-  showToast('Panel rates reset to defaults');
+};
+
+$('btn-open-add-pkg').onclick = () => openPackageModal(null);
+$('modal-pkg-cancel').onclick = closePackageModal;
+$('modal-pkg-save').onclick = () => {
+  const id = $('modal-pkg-id').value;
+  const title = $('modal-pkg-name').value.trim();
+  const subtitle = $('modal-pkg-subtitle').value.trim();
+  const packageRate = parseInt($('modal-pkg-price').value, 10) || 500;
+  const panels = [];
+  document.querySelectorAll('#modal-pkg-panels-grid input[type="checkbox"]').forEach(chk => {
+    if (chk.checked) panels.push(chk.value);
+  });
+
+  if (!title) {
+    showToast('Please enter package name');
+    return;
+  }
+
+  const pkgData = { title, subtitle, packageRate, panels: panels.length > 0 ? panels : ['CBC'] };
+  if (id) {
+    state.profile = updatePackage(state.profile, id, pkgData);
+    showToast(`Package "${title}" updated`);
+  } else {
+    state.profile = addCustomPackage(state.profile, pkgData);
+    showToast(`Package "${title}" added`);
+  }
+  persistProfile();
+  renderBrandingAndRatesSettings();
+  renderPackagesStrip();
+  closePackageModal();
 };
 
 // PWA Install Prompt & Service Worker Registration + Online/Offline Auto-Sync

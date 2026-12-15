@@ -499,26 +499,63 @@
             </div>
           </div>
 
-          <!-- Test Panel Rate List (₹) -->
+          <!-- Itemized Test & Panel Rate List (₹) -->
           <div class="card">
             <div class="card-title">
-              <span>Test Panel Rate List (₹)</span>
+              <span>Test &amp; Panel Rate List (₹)</span>
               <div style="display:flex; gap:6px;">
                 <button type="button" id="btn-save-rates" class="btn btn-primary btn-sm">Save Rates</button>
                 <button type="button" id="btn-reset-rates" class="btn btn-outline btn-sm">Reset Defaults</button>
               </div>
             </div>
+            <div style="display:flex; gap:8px; margin-bottom:10px; align-items:center;">
+              <input id="in-rate-search" class="input" placeholder="Search tests or panels (e.g. Hb, SGPT)..." style="flex:1;" />
+              <div class="btn-group" style="display:flex; gap:4px;">
+                <button type="button" id="btn-rate-mode-tests" class="btn btn-tonal btn-sm active">Tests</button>
+                <button type="button" id="btn-rate-mode-panels" class="btn btn-outline btn-sm">Panels</button>
+              </div>
+            </div>
             <div id="rates-grid" class="rates-grid"></div>
+          </div>
+
+          <!-- Lab Packages Management -->
+          <div class="card">
+            <div class="card-title">
+              <span>Lab Packages Management</span>
+              <button type="button" id="btn-open-add-pkg" class="btn btn-primary btn-sm">+ Add Package</button>
+            </div>
+            <div id="packages-mgmt-list" style="display:grid; gap:8px; max-height:360px; overflow-y:auto; padding-right:4px;"></div>
           </div>
         </div>
       </section>
     </main>
   </div>
 
+  <!-- Add/Edit Package Modal -->
+  <div id="modal-pkg" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-title"><span id="modal-pkg-title">Add Lab Package</span></div>
+      <div style="display:grid; gap:10px; margin-top:10px;">
+        <input type="hidden" id="modal-pkg-id" />
+        <div class="field"><label>Package Name</label><input id="modal-pkg-name" class="input" placeholder="e.g. Comprehensive Health Check" /></div>
+        <div class="field"><label>Subtitle / Included Tests summary</label><input id="modal-pkg-subtitle" class="input" placeholder="e.g. CBC • LFT • KFT • Lipid" /></div>
+        <div class="field"><label>Package Price (₹)</label><input id="modal-pkg-price" type="number" class="input" placeholder="1500" /></div>
+        <div class="field">
+          <label>Included Panels</label>
+          <div id="modal-pkg-panels-grid" style="display:grid; grid-template-columns:repeat(2, 1fr); gap:6px; max-height:160px; overflow-y:auto; border:1px solid var(--border); padding:8px; border-radius:8px;"></div>
+        </div>
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:16px;">
+        <button type="button" id="modal-pkg-cancel" class="btn btn-outline btn-sm">Cancel</button>
+        <button type="button" id="modal-pkg-save" class="btn btn-primary btn-sm">Save Package</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Dedicated Print Container (shown only during window.print()) -->
   <div id="print-stage"></div>
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=20261214b"></script>
+  <script type="module" src="./app.js?v=20261214c"></script>
 </body>
 </html>

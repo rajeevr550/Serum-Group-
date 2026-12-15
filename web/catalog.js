@@ -20,7 +20,8 @@ export const PANELS = [
   { id: 'PREGNANCY', shortTitle: 'Pregnancy / UPT', reportHeading: '**  REPORT  OF  PREGNANCY  &  ANC  EXAMINATION' },
   { id: 'STOOL_SEMEN', shortTitle: 'Stool R/E', reportHeading: '**  REPORT  OF  STOOL  ROUTINE  &  MICROSCOPY' },
   { id: 'SEMEN', shortTitle: 'Semen Analysis', reportHeading: '**  REPORT  OF  SEMEN  ANALYSIS' },
-  { id: 'HAEM_COAG', shortTitle: 'Blood Grp & ESR', reportHeading: '**  REPORT  OF  HAEMATOLOGY  &  BLOOD  GROUP' },
+  { id: 'HAEM_COAG', shortTitle: 'Blood Group', reportHeading: '**  REPORT  OF  BLOOD  GROUP  &  RH' },
+  { id: 'ESR', shortTitle: 'ESR (Westergren)', reportHeading: '**  REPORT  OF  ERYTHROCYTE  SEDIMENTATION  RATE' },
   { id: 'COAGULATION', shortTitle: 'PT / INR & Coag', reportHeading: '**  REPORT  OF  COAGULATION  PROFILE' },
   { id: 'SPUTUM_CULTURE', shortTitle: 'Sputum / TB / Culture', reportHeading: '**  REPORT  OF  MICROBIOLOGY,  TB  &  CULTURE' },
   { id: 'TUMOR_MARKERS', shortTitle: 'Tumor Markers', reportHeading: '**  REPORT  OF  TUMOR  MARKERS  PROFILE' }
@@ -264,10 +265,15 @@ export const ALL_TESTS = [
   { id: 'semen_morphology', panelId: 'SEMEN', group: 'SEMEN ANALYSIS', label: 'Normal Morphology', unit: '%', normal: '4 - 100 %', min: 4, max: 100 },
   { id: 'semen_pus_cells', panelId: 'SEMEN', group: 'SEMEN ANALYSIS', label: 'Semen Pus Cells', unit: '/hpf', normal: '0 - 5 /hpf', min: 0, max: 5 },
 
-  // Blood Group & ESR
-  { id: 'blood_group', panelId: 'HAEM_COAG', group: 'BLOOD GROUP & ESR', label: 'Blood Group (ABO)', unit: '', normal: '-', kind: 'QUAL', options: ['O', 'A', 'B', 'AB'] },
-  { id: 'rh_factor', panelId: 'HAEM_COAG', group: 'BLOOD GROUP & ESR', label: 'Rh Factor', unit: '', normal: '-', kind: 'QUAL', options: ['Positive', 'Negative'] },
-  { id: 'esr', panelId: 'HAEM_COAG', group: 'BLOOD GROUP & ESR', label: 'ESR (Westergren)', unit: 'mm/1st hr', normal: '0 - 20 mm/1st hr', min: 0, max: 20 },
+  // Blood Group
+  { id: 'blood_group', panelId: 'HAEM_COAG', group: 'BLOOD GROUP', label: 'Blood Group (ABO)', unit: '', normal: '-', kind: 'QUAL', options: ['O', 'A', 'B', 'AB'] },
+  { id: 'rh_factor', panelId: 'HAEM_COAG', group: 'BLOOD GROUP', label: 'Rh Factor', unit: '', normal: '-', kind: 'QUAL', options: ['Positive', 'Negative'] },
+
+  // ESR (Westergren)
+  { id: 'esr_1hr', panelId: 'ESR', group: 'ESR (WESTERGREN)', label: '1st Hour ESR', unit: 'mm/1st hr', normal: '0 - 15 mm/1st hr', min: 0, max: 15 },
+  { id: 'esr_2hr', panelId: 'ESR', group: 'ESR (WESTERGREN)', label: '2nd Hour ESR', unit: 'mm/2nd hr', normal: '0 - 30 mm/2nd hr', min: 0, max: 30 },
+  { id: 'esr_avg', panelId: 'ESR', group: 'ESR (WESTERGREN)', label: 'Average ESR', unit: 'mm/hr', normal: '0 - 20 mm/hr', min: 0, max: 20, autoHint: 'Auto: (1st + 2nd) / 2' },
+
   { id: 'g6pd', panelId: 'HAEM_COAG', group: 'SPECIAL HAEMATOLOGY', label: 'G6PD Screening', unit: '', normal: 'Normal', kind: 'QUAL', options: ['Normal', 'Deficient'], abnormal: ['deficient', 'abnormal'] },
   { id: 'sickling_test', panelId: 'HAEM_COAG', group: 'SPECIAL HAEMATOLOGY', label: 'Sickling Test', unit: '', normal: 'Negative', kind: 'QUAL', options: ['Negative', 'Positive'], abnormal: ['positive'] },
   { id: 'coombs_direct', panelId: 'HAEM_COAG', group: 'SPECIAL HAEMATOLOGY', label: 'Direct Coombs Test (DCT)', unit: '', normal: 'Negative', kind: 'QUAL', options: ['Negative', 'Positive'], abnormal: ['positive'] },
@@ -396,7 +402,9 @@ export function resolveTestDefinition(def, sex = 'Male', ageRaw = '') {
     case 'wbc':
       if (isChild) ov = { min: 5000, max: 14500, normal: '5000 - 14500/cumm' };
       break;
-    case 'esr':
+    case 'esr_1hr':
+    case 'esr_2hr':
+    case 'esr_avg':
       if (isChild) ov = { min: 0, max: 10, normal: '0 - 10 mm/hr' };
       else if (isFemale) ov = { min: 0, max: 20, normal: '0 - 20 mm/hr' };
       else ov = { min: 0, max: 15, normal: '0 - 15 mm/hr' };
@@ -623,6 +631,12 @@ export function applyAutoCalculations(values, changedId) {
         if (p != null) next[absKey] = String(Math.round((wbc * p) / 100));
       });
     }
+  }
+  if (changedId === 'esr_1hr' || changedId === 'esr_2hr') {
+    const e1 = num('esr_1hr'), e2 = num('esr_2hr');
+    if (e1 != null && e2 != null) next.esr_avg = ((e1 + e2) / 2.0).toFixed(1);
+    else if (e1 != null) next.esr_avg = e1.toFixed(1);
+    else if (e2 != null) next.esr_avg = e2.toFixed(1);
   }
   if (changedId === 'sgot' || changedId === 'sgpt') {
     const sgot = num('sgot'), sgpt = num('sgpt');
@@ -909,9 +923,66 @@ export const LAB_PACKAGES = [
   }
 ];
 
-export function findPackageById(id) {
+export function getAllLabPackages(profile) {
+  const custom = profile?.customPackages || [];
+  const edited = profile?.editedPackages || {};
+  const base = LAB_PACKAGES.map(p => edited[p.id] ? { ...p, ...edited[p.id] } : p);
+  return [...base, ...custom];
+}
+
+export function findPackageById(id, profile = null) {
   if (!id) return null;
-  return LAB_PACKAGES.find(p => p.id === id) || null;
+  const list = profile ? getAllLabPackages(profile) : LAB_PACKAGES;
+  return list.find(p => p.id === id) || null;
+}
+
+export function addCustomPackage(profile, pkgData) {
+  const nextProfile = { ...(profile || {}) };
+  const custom = [...(nextProfile.customPackages || [])];
+  const id = `pkg_custom_${Date.now()}`;
+  const title = String(pkgData.title || 'Custom Package').trim().slice(0, 40);
+  const subtitle = String(pkgData.subtitle || '').trim().slice(0, 80);
+  const packageRate = Math.max(0, parseInt(pkgData.packageRate, 10) || 500);
+  const panels = Array.isArray(pkgData.panels) ? pkgData.panels : ['CBC'];
+  custom.push({ id, title, subtitle, packageRate, panels });
+  nextProfile.customPackages = custom;
+  return nextProfile;
+}
+
+export function updatePackage(profile, pkgId, pkgData) {
+  const nextProfile = { ...(profile || {}) };
+  const custom = [...(nextProfile.customPackages || [])];
+  const cIndex = custom.findIndex(p => p.id === pkgId);
+  if (cIndex >= 0) {
+    custom[cIndex] = {
+      ...custom[cIndex],
+      title: String(pkgData.title || custom[cIndex].title).trim().slice(0, 40),
+      subtitle: String(pkgData.subtitle || custom[cIndex].subtitle).trim().slice(0, 80),
+      packageRate: Math.max(0, parseInt(pkgData.packageRate, 10) || custom[cIndex].packageRate),
+      panels: Array.isArray(pkgData.panels) ? pkgData.panels : custom[cIndex].panels
+    };
+    nextProfile.customPackages = custom;
+  } else {
+    const edited = { ...(nextProfile.editedPackages || {}) };
+    edited[pkgId] = {
+      title: String(pkgData.title || '').trim().slice(0, 40),
+      subtitle: String(pkgData.subtitle || '').trim().slice(0, 80),
+      packageRate: Math.max(0, parseInt(pkgData.packageRate, 10) || 500),
+      panels: Array.isArray(pkgData.panels) ? pkgData.panels : ['CBC']
+    };
+    nextProfile.editedPackages = edited;
+  }
+  return nextProfile;
+}
+
+export function deletePackage(profile, pkgId) {
+  const nextProfile = { ...(profile || {}) };
+  const custom = (nextProfile.customPackages || []).filter(p => p.id !== pkgId);
+  nextProfile.customPackages = custom;
+  const edited = { ...(nextProfile.editedPackages || {}) };
+  delete edited[pkgId];
+  nextProfile.editedPackages = edited;
+  return nextProfile;
 }
 
 export const DEFAULT_PANEL_RATES = {
@@ -935,6 +1006,7 @@ export const DEFAULT_PANEL_RATES = {
   STOOL_SEMEN: 120,
   SEMEN: 300,
   HAEM_COAG: 150,
+  ESR: 150,
   COAGULATION: 350,
   SPUTUM_CULTURE: 450,
   TUMOR_MARKERS: 900
@@ -953,11 +1025,30 @@ export function resolvePanelRates(customRates) {
   return out;
 }
 
-export function buildBillLineItems(values, rates, packageIdOverride) {
+export const DEFAULT_TEST_RATES = {};
+ALL_TESTS.forEach(t => {
+  DEFAULT_TEST_RATES[t.id] = t.panelId === 'CBC' ? 80 : t.panelId === 'LFT' || t.panelId === 'KFT' || t.panelId === 'LIPID' || t.panelId === 'THYROID' ? 120 : 100;
+});
+
+export function resolveTestRates(customRates) {
+  const out = { ...DEFAULT_TEST_RATES };
+  if (customRates && typeof customRates === 'object') {
+    Object.entries(customRates).forEach(([id, val]) => {
+      const num = parseInt(val, 10);
+      if (Number.isFinite(num) && num >= 0 && num <= 99999) {
+        out[id] = num;
+      }
+    });
+  }
+  return out;
+}
+
+export function buildBillLineItems(values, rates, packageIdOverride, testRates, profile) {
   const v = values || {};
-  const r = resolvePanelRates(rates);
+  const rTest = resolveTestRates(testRates);
+  const rPanel = resolvePanelRates(rates);
   const activePanels = activePanelsFor(v);
-  const pkg = findPackageById(packageIdOverride !== undefined ? packageIdOverride : getPackageId(v));
+  const pkg = findPackageById(packageIdOverride !== undefined ? packageIdOverride : getPackageId(v), profile);
   const items = [];
 
   if (pkg && (activePanels.length === 0 || pkg.panels.some(pid => activePanels.includes(pid)))) {
@@ -966,13 +1057,20 @@ export function buildBillLineItems(values, rates, packageIdOverride) {
       .filter(pid => !pkg.panels.includes(pid))
       .forEach(pid => {
         const panel = PANELS.find(p => p.id === pid);
-        items.push({ title: panel ? panel.shortTitle : pid, amount: r[pid] ?? 200 });
+        items.push({ title: panel ? panel.shortTitle : pid, amount: rPanel[pid] ?? 200 });
       });
-  } else if (activePanels.length > 0) {
-    activePanels.forEach(pid => {
-      const panel = PANELS.find(p => p.id === pid);
-      items.push({ title: panel ? panel.shortTitle : pid, amount: r[pid] ?? 200 });
-    });
+  } else {
+    const enteredTests = ALL_TESTS.filter(t => (v[t.id] || '').trim());
+    if (enteredTests.length > 0) {
+      enteredTests.forEach(t => {
+        items.push({ title: t.label, amount: rTest[t.id] ?? 100 });
+      });
+    } else if (activePanels.length > 0) {
+      activePanels.forEach(pid => {
+        const panel = PANELS.find(p => p.id === pid);
+        items.push({ title: panel ? panel.shortTitle : pid, amount: rPanel[pid] ?? 200 });
+      });
+    }
   }
 
   getCustomTests(v).forEach(ct => {
@@ -983,18 +1081,18 @@ export function buildBillLineItems(values, rates, packageIdOverride) {
     const bill = getBillingInfo(v);
     items.push({
       title: 'Pathology Investigation Charges',
-      amount: bill.totalAmount > 0 ? bill.totalAmount : (r.CBC ?? 250)
+      amount: bill.totalAmount > 0 ? bill.totalAmount : (rPanel.CBC ?? 250)
     });
   }
   return items;
 }
 
-export function calculateSuggestedTotal(values, rates, packageIdOverride) {
+export function calculateSuggestedTotal(values, rates, packageIdOverride, testRates, profile) {
   const v = values || {};
   const activePanels = activePanelsFor(v);
-  const pkg = findPackageById(packageIdOverride !== undefined ? packageIdOverride : getPackageId(v));
-  if (activePanels.length === 0 && getCustomTests(v).length === 0 && !pkg) return 0;
-  return buildBillLineItems(v, rates, packageIdOverride).reduce((sum, item) => sum + item.amount, 0);
+  const pkg = findPackageById(packageIdOverride !== undefined ? packageIdOverride : getPackageId(v), profile);
+  if (activePanels.length === 0 && getCustomTests(v).length === 0 && !pkg && ALL_TESTS.every(t => !String(v[t.id] || '').trim())) return 0;
+  return buildBillLineItems(v, rates, packageIdOverride, testRates, profile).reduce((sum, item) => sum + item.amount, 0);
 }
 
 export function normalizePhoneDigits(raw) {

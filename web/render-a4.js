@@ -647,7 +647,7 @@ export function buildBillReceiptA4Sheet(input, profile) {
 
   const values = input.values || {};
   const rates = resolvePanelRates(profile.panelRates);
-  const lineItems = buildBillLineItems(values, rates);
+  const lineItems = buildBillLineItems(values, rates, undefined, profile?.testRates, profile);
   const billing = getBillingInfo(values);
   const itemsSum = lineItems.reduce((sum, item) => sum + item.amount, 0);
   const grossTotal = billing.totalAmount > 0 ? billing.totalAmount : itemsSum;
