@@ -26,6 +26,7 @@ data class LabTrackPatientEntry(
     val paidAmount: Int = 0,
     val paymentMode: String = "Cash",
     val remarks: String = "",
+    val deliveredInLabTrack: Boolean = false,
     val capturedAtMs: Long = System.currentTimeMillis(),
     val completedInLab: Boolean = false
 )
@@ -34,6 +35,35 @@ object LabTrackPatientParser {
 
     private const val MAX_PAYLOAD_CHARS = 150_000
     private const val MAX_ENTRIES = 60
+
+    private val EXPLICIT_PATIENT_NAME_KEYS = listOf(
+        "patientName", "patient_name", "pName", "ptName", "pt_name"
+    )
+    private val NAME_KEYS = EXPLICIT_PATIENT_NAME_KEYS + listOf("name", "fullName", "full_name", "patient")
+
+    private val EXPLICIT_SAMPLE_CODE_KEYS = listOf(
+        "sampleCode", "sample_code", "sampleId", "sample_id", "sampleNo", "sample_no",
+        "sampleNumber", "sample_number", "labNo", "lab_no", "patientCode", "patient_code",
+        "bookingId", "booking_id", "trackingId", "tracking_id"
+    )
+    private val PATIENT_CODE_KEYS = EXPLICIT_SAMPLE_CODE_KEYS + listOf(
+        "regNo", "reg_no", "receiptNo", "receipt_no", "uhid", "caseId", "case_id", "code"
+    )
+
+    private val MEDIRX_ONLY_KEYS = listOf(
+        "medicines", "medicineList", "drugs", "dosage", "frequency", "prescriptions",
+        "rxId", "rxNo", "chiefComplaint", "complaints", "vitals", "advice", "followUpDate"
+    )
+    private val MASTER_ONLY_KEYS = listOf(
+        "specialization", "qualification", "degree", "commission", "commissionRate",
+        "mciNo", "regNumber", "password", "passwordHash", "normalRange", "refRange",
+        "turnaroundTime", "tat", "isMaster", "labType", "centreType", "outsourceRate", "b2bPrice"
+    )
+    private val PRIORITY_COLLECTION_KEYS = listOf(
+        "samples", "sampleList", "sample_list", "labSamples", "lab_samples",
+        "sampleEntries", "sample_entries", "patients", "patientList", "patient_list",
+        "bookings", "labEntries", "lab_entries", "entries", "records", "items", "data"
+    )
 
     fun parsePayload(rawJson: String?): List<LabTrackPatientEntry> {
         if (rawJson.isNullOrBlank() || rawJson.length > MAX_PAYLOAD_CHARS) return emptyList()
@@ -50,17 +80,17 @@ object LabTrackPatientParser {
                 }
                 trimmed.startsWith("{") -> {
                     val obj = JSONObject(trimmed)
-                    val listArr = obj.optJSONArray("patients")
-                        ?: obj.optJSONArray("entries")
-                        ?: obj.optJSONArray("records")
-                        ?: obj.optJSONArray("items")
-                        ?: obj.optJSONArray("data")
+                    val listArr = PRIORITY_COLLECTION_KEYS.firstNotNullOfOrNull { key ->
+                        obj.optJSONArray(key)
+                    }
                     if (listArr != null) {
                         for (i in 0 until minOf(listArr.length(), MAX_ENTRIES)) {
                             listArr.optJSONObject(i)?.let { rawObjects.add(it) }
                         }
                     } else if (obj.optJSONObject("patient") != null) {
                         rawObjects.add(obj.getJSONObject("patient"))
+                    } else if (obj.optJSONObject("sample") != null) {
+                        rawObjects.add(obj.getJSONObject("sample"))
                     } else {
                         rawObjects.add(obj)
                     }
@@ -68,19 +98,144 @@ object LabTrackPatientParser {
             }
         }
 
-        val dedup = LinkedHashMap<String, LabTrackPatientEntry>()
+        val byKey = LinkedHashMap<String, LabTrackPatientEntry>()
         rawObjects.forEach { obj ->
+            if (!looksLikePatient(obj)) return@forEach
             val parsed = parseSingleObject(obj) ?: return@forEach
-            dedup[parsed.id] = parsed
+            val key = canonicalDedupeKey(parsed)
+            val existing = byKey[key]
+            if (existing == null || richnessScore(parsed) > richnessScore(existing)) {
+                byKey[key] = if (existing != null) {
+                    parsed.copy(completedInLab = existing.completedInLab || parsed.completedInLab)
+                } else {
+                    parsed
+                }
+            }
         }
-        return dedup.values.toList()
+        return byKey.values.toList()
+    }
+
+    private fun looksLikeSampleCodeValue(raw: String): Boolean {
+        val s = raw.trim()
+        if (s.length < 3 || s.length > 40) return false
+        return Regex("^(smp|lab|pt|pat|mu|reg|bk)[-_\\s/]?\\d", RegexOption.IGNORE_CASE).containsMatchIn(s) ||
+            Regex("\\d{4}[-_/]\\d{2,}").containsMatchIn(s)
+    }
+
+    private fun hasAnyValue(obj: JSONObject, keys: List<String>): Boolean {
+        for (k in keys) {
+            if (!obj.has(k) || obj.isNull(k)) continue
+            when (val v = obj.opt(k)) {
+                is JSONArray -> if (v.length() > 0) return true
+                is JSONObject -> if (v.length() > 0) return true
+                is Boolean -> return true
+                is Number -> return true
+                is String -> if (v.isNotBlank()) return true
+            }
+        }
+        return false
+    }
+
+    private fun looksLikePatient(obj: JSONObject): Boolean {
+        val explicitName = firstString(obj, EXPLICIT_PATIENT_NAME_KEYS).trim()
+        val anyName = explicitName.ifBlank { firstString(obj, NAME_KEYS).trim() }
+        if (anyName.length < 2 || anyName.length > 90 || anyName.all { it.isDigit() }) return false
+
+        val explicitSampleCode = firstString(obj, EXPLICIT_SAMPLE_CODE_KEYS).trim()
+        val genericCode = firstString(obj, listOf("code", "regNo", "receiptNo")).trim()
+        val hasExplicitSampleCode = explicitSampleCode.isNotBlank() || looksLikeSampleCodeValue(genericCode)
+
+        if (!hasExplicitSampleCode && hasAnyValue(obj, MEDIRX_ONLY_KEYS)) return false
+
+        if (explicitName.isBlank() && !hasExplicitSampleCode) {
+            if (hasAnyValue(obj, MASTER_ONLY_KEYS)) return false
+            if (Regex("^dr\\.?\\s", RegexOption.IGNORE_CASE).containsMatchIn(anyName)) return false
+            if (obj.has("role") || obj.has("email")) return false
+        }
+
+        val hasAge = hasAnyValue(obj, listOf("age", "patientAge", "patient_age", "pAge", "ageSex", "age_sex"))
+        val hasSex = hasAnyValue(obj, listOf("sex", "gender", "patientSex", "patient_sex", "pSex"))
+        val hasDoctor = hasAnyValue(
+            obj,
+            listOf(
+                "referredBy", "referred_by", "refBy", "ref_by", "refDoctor", "ref_doctor",
+                "doctor", "doctorName", "doctor_name", "drName", "consultant"
+            )
+        )
+        val hasTests = hasAnyValue(
+            obj,
+            listOf(
+                "tests", "selectedTests", "selected_tests", "testNames", "test_names",
+                "panels", "investigations", "testList", "test_list", "test", "testName", "test_name"
+            )
+        )
+        val hasSampleStatusOrBilling = hasAnyValue(
+            obj,
+            listOf(
+                "totalAmount", "total_amount", "paidAmount", "paid_amount", "dueAmount", "balance",
+                "paymentStatus", "payment_status", "payStatus", "labStatus", "lab_status",
+                "deliveryStatus", "delivery_status", "dispatchStatus", "sampleStatus", "reportStatus",
+                "delivered", "isDelivered", "reportDelivered", "inHouseLab", "collectionDate"
+            )
+        )
+        val hasPhone = hasAnyValue(
+            obj,
+            listOf("phone", "mobile", "mobileNo", "mobile_no", "phoneNumber", "whatsapp", "contact")
+        )
+
+        val clinicalSignals = listOf(hasAge, hasSex, hasDoctor, hasTests, hasSampleStatusOrBilling).count { it }
+
+        if (explicitName.isNotBlank()) {
+            return hasExplicitSampleCode || clinicalSignals >= 1 || hasPhone
+        }
+        if (hasExplicitSampleCode) {
+            return clinicalSignals >= 1 || hasPhone
+        }
+        return clinicalSignals >= 2
+    }
+
+    private fun isDeliveredInLabTrack(obj: JSONObject): Boolean {
+        if (obj.optBoolean("delivered", false) ||
+            obj.optBoolean("isDelivered", false) ||
+            obj.optBoolean("reportDelivered", false)
+        ) {
+            return true
+        }
+        val statusKeys = listOf(
+            "deliveryStatus", "delivery_status", "reportStatus", "report_status",
+            "status", "sampleStatus", "sample_status", "dispatchStatus", "labStatus"
+        )
+        for (k in statusKeys) {
+            val low = firstString(obj, listOf(k)).trim().lowercase(Locale.ROOT)
+            if (low.isBlank()) continue
+            if (low == "delivered" || (low.contains("delivered") && !low.contains("undelivered") && !low.contains("not delivered"))) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun richnessScore(entry: LabTrackPatientEntry): Int {
+        var score = 0
+        if (entry.patientCode.isNotBlank()) score += 3
+        if (entry.age.isNotBlank()) score += 2
+        if (entry.referredBy.isNotBlank()) score += 2
+        if (entry.phone.isNotBlank()) score += 2
+        if (entry.testNames.isNotEmpty()) score += 3
+        if (entry.totalAmount > 0) score += 1
+        if (entry.receivedOn.isNotBlank()) score += 1
+        return score
+    }
+
+    private fun canonicalDedupeKey(entry: LabTrackPatientEntry): String {
+        val normCode = entry.patientCode.trim().lowercase(Locale.ROOT)
+        if (normCode.isNotBlank()) return "code:$normCode"
+        val normName = entry.patientName.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
+        return "sig:$normName|${entry.phone}|${entry.age}|${entry.receivedOn}"
     }
 
     private fun parseSingleObject(obj: JSONObject): LabTrackPatientEntry? {
-        val rawName = firstString(
-            obj,
-            "patientName", "patient_name", "name", "fullName", "full_name", "pName", "patient"
-        ).trim()
+        val rawName = firstString(obj, NAME_KEYS).trim()
         if (rawName.length < 2) return null
 
         val cleanName = rawName.take(80)
@@ -94,11 +249,7 @@ object LabTrackPatientParser {
             "doctor_name", "refDoctor", "ref_doctor", "drName", "consultant"
         ).trim().take(80)
 
-        val patientCode = firstString(
-            obj,
-            "patientCode", "patient_code", "labNo", "lab_no", "sampleId", "sample_id",
-            "regNo", "reg_no", "receiptNo", "receipt_no", "uhid", "code", "caseId", "case_id"
-        ).trim().take(40)
+        val patientCode = firstString(obj, PATIENT_CODE_KEYS).trim().take(40)
 
         val rawPhone = firstString(
             obj,
@@ -111,8 +262,9 @@ object LabTrackPatientParser {
 
         val rawDate = firstString(
             obj,
-            "receivedOn", "received_on", "date", "visitDate", "visit_date",
-            "entryDate", "entry_date", "regDate", "reg_date", "createdAt", "created_at", "timestamp"
+            "receivedOn", "received_on", "collectionDate", "collection_date", "sampleDate", "sample_date",
+            "date", "visitDate", "visit_date", "entryDate", "entry_date", "regDate", "reg_date",
+            "createdAt", "created_at", "timestamp"
         )
         val receivedOn = normalizeDisplayDate(rawDate)
         val rawReported = firstString(obj, "reportedOn", "reported_on", "reportDate", "report_date")
@@ -145,15 +297,19 @@ object LabTrackPatientParser {
         val remarks = firstString(obj, "remarks", "remark", "notes", "note", "comment", "clinicalNote")
             .trim().take(240)
 
+        val delivered = isDeliveredInLabTrack(obj)
+
         val rawId = firstString(obj, "id", "_id", "uid", "entryId", "recordId").trim().take(48)
-        val fingerprint = rawId.ifBlank {
-            listOf(
-                cleanName.lowercase(Locale.ROOT).replace(Regex("\\s+"), " "),
-                patientCode.lowercase(Locale.ROOT),
-                phoneDigits,
-                receivedOn
-            ).joinToString("|")
-        }
+        val fingerprint = (if (patientCode.isNotBlank()) "smp:${patientCode.lowercase(Locale.ROOT)}" else "")
+            .ifBlank { rawId }
+            .ifBlank {
+                listOf(
+                    cleanName.lowercase(Locale.ROOT).replace(Regex("\\s+"), " "),
+                    phoneDigits,
+                    age,
+                    receivedOn
+                ).joinToString("|")
+            }
 
         return LabTrackPatientEntry(
             id = fingerprint,
@@ -171,11 +327,13 @@ object LabTrackPatientParser {
             discount = discount,
             paidAmount = paidAmount,
             paymentMode = paymentMode,
-            remarks = remarks
+            remarks = remarks,
+            deliveredInLabTrack = delivered,
+            completedInLab = delivered
         )
     }
 
-    private fun firstString(obj: JSONObject, vararg keys: String): String {
+    private fun firstString(obj: JSONObject, keys: List<String>): String {
         for (k in keys) {
             if (!obj.has(k) || obj.isNull(k)) continue
             val value = obj.opt(k) ?: continue
@@ -184,6 +342,8 @@ object LabTrackPatientParser {
         }
         return ""
     }
+
+    private fun firstString(obj: JSONObject, vararg keys: String): String = firstString(obj, keys.toList())
 
     private fun firstInt(obj: JSONObject, vararg keys: String): Int {
         for (k in keys) {
@@ -256,6 +416,15 @@ object LabTrackPatientParser {
             val millis = if (ts in 1_000_000_000L..9_999_999_999L) ts * 1000L else ts
             if (millis > 1_500_000_000_000L) {
                 return SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(millis))
+            }
+        }
+        // Human-readable date like "14 Dec 2026, 03:06 pm"
+        for (pattern in listOf("dd MMM yyyy, hh:mm a", "dd MMM yyyy", "MMM dd, yyyy")) {
+            val parsed = runCatching {
+                SimpleDateFormat(pattern, Locale.ENGLISH).parse(clean)
+            }.getOrNull()
+            if (parsed != null) {
+                return SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(parsed)
             }
         }
         return ""
@@ -364,8 +533,9 @@ object LabTrackPatientParser {
 
 /**
  * Non-invasive JS observer injected strictly on https://rajeevr550.github.io/Labtrack-Pro/
- * to detect patient entries from localStorage, IndexedDB, form submits, or postMessage
- * and forward sanitized JSON to AndroidLabTrackBridge.
+ * to detect genuine LabTrack Pro sample/patient entries from localStorage, IndexedDB, or form submits
+ * (filtering out Masters, Doctors, Tests, Labs, and same-origin MediRx records) and forward sanitized JSON
+ * to AndroidLabTrackBridge.
  */
 const val LABTRACK_BRIDGE_INJECT_JS = """
 (function() {
@@ -380,10 +550,24 @@ const val LABTRACK_BRIDGE_INJECT_JS = """
     window.print = function() { try { bridge.printPage(); } catch (e) {} };
   }
 
-  var NAME_KEYS = ['patientName','patient_name','name','fullName','full_name','pName','patient'];
-  var EXTRA_KEYS = ['age','patientAge','sex','gender','phone','mobile','mobileNo','doctor','referredBy','refBy','refDoctor','doctorName','tests','selectedTests','testNames','panels','investigations','total','totalAmount','amount','paid','paidAmount','fees','patientCode','labNo','sampleId','regNo','date','visitDate','receivedOn','createdAt'];
-  var SKIP_STORAGE_KEYS = /^(cbc_|firebase:|loglevel|theme|darkMode|__)/i;
+  var EXPLICIT_NAME_KEYS = ['patientName','patient_name','pName','ptName','pt_name'];
+  var NAME_KEYS = EXPLICIT_NAME_KEYS.concat(['name','fullName','full_name','patient']);
+  var EXPLICIT_CODE_KEYS = ['sampleCode','sample_code','sampleId','sample_id','sampleNo','sample_no','sampleNumber','sample_number','labNo','lab_no','patientCode','patient_code','bookingId','booking_id','trackingId','tracking_id'];
+  var SKIP_STORAGE_KEYS = /^(cbc_|medirx|medi_rx|medi-rx|rx_|rx-|prescription|pharmacy|clinic_|firebase:|loglevel|theme|darkMode|__|google|gapi|auth|token|session|sw_|workbox)/i;
+  var NON_SAMPLE_STORAGE_KEY = /(^|[_\-.])(doctors?|refdoctors?|referringdoctors?|tests?|testlist|testmaster|testcatalog|panels?|labs?|outsourcelabs?|centres?|centers?|branches?|masters?|staff|agents?|collectors?|phlebotom\w*|users?|profiles?|settings?|config|preferences?|medicines?|drugs?|prescriptions?|rx|rxlist|templates?|packages?|rates?|prices?|audit|logs?|notifications?|medirx)([_\-.]|$)/i;
+  var PRIORITY_STORAGE_KEY = /(labtrack|lab_track|lab-track|samples?|smp|bookings?)/i;
+  var SKIP_CONTAINER_KEYS = /^(doctors?|refDoctors?|referringDoctors?|tests?|testList|testMaster|testCatalog|panels?|labs?|outsourceLabs?|centres?|centers?|branches?|masters?|staff|collectors?|phlebotomists?|agents?|users?|profiles?|settings?|config|preferences?|medicines?|drugs?|prescriptions?|rx|rxList|templates?|packages?|rates?|prices?|audit|logs?|notifications?|categories?|departments?|syncMeta|meta|labProfile|clinicProfile|doctorProfile)$/i;
+  var PRIORITY_COLLECTION_KEYS = ['samples','sampleList','sample_list','labSamples','lab_samples','sampleEntries','sample_entries','patients','patientList','patient_list','bookings','labEntries','lab_entries'];
+  var MEDIRX_ONLY_KEYS = ['medicines','medicineList','drugs','dosage','frequency','prescriptions','rxId','rxNo','chiefComplaint','complaints','vitals','advice','followUpDate'];
+  var MASTER_ONLY_KEYS = ['specialization','qualification','degree','commission','commissionRate','mciNo','regNumber','password','passwordHash','normalRange','refRange','turnaroundTime','tat','isMaster','labType','centreType','outsourceRate','b2bPrice'];
   var knownFingerprints = new Set();
+
+  function isIgnoredStorageKey(k) {
+    if (!k) return true;
+    if (SKIP_STORAGE_KEYS.test(k)) return true;
+    if (NON_SAMPLE_STORAGE_KEY.test(k) && !/(labtrack|sample)/i.test(k)) return true;
+    return false;
+  }
 
   function pick(obj, keys) {
     for (var i = 0; i < keys.length; i++) {
@@ -393,26 +577,63 @@ const val LABTRACK_BRIDGE_INJECT_JS = """
     return '';
   }
 
+  function hasAnyValue(obj, keys) {
+    for (var i = 0; i < keys.length; i++) {
+      var v = obj[keys[i]];
+      if (v === undefined || v === null) continue;
+      if (Array.isArray(v)) { if (v.length > 0) return true; }
+      else if (typeof v === 'boolean') { return true; }
+      else if (typeof v === 'object') { if (Object.keys(v).length > 0) return true; }
+      else if (String(v).trim() !== '') { return true; }
+    }
+    return false;
+  }
+
+  function looksLikeSampleCodeValue(val) {
+    var s = String(val || '').trim();
+    if (s.length < 3 || s.length > 40) return false;
+    return /^(smp|lab|pt|pat|mu|reg|bk)[-_/\s]?\d/i.test(s) || /\d{4}[-_/]\d{2,}/.test(s);
+  }
+
   function looksLikePatient(obj) {
     if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false;
-    var n = String(pick(obj, NAME_KEYS)).trim();
-    if (n.length < 2 || n.length > 90 || /^\d+$/.test(n)) return false;
-    var hits = 0;
-    for (var i = 0; i < EXTRA_KEYS.length; i++) {
-      if (obj[EXTRA_KEYS[i]] !== undefined && obj[EXTRA_KEYS[i]] !== null && String(obj[EXTRA_KEYS[i]]).trim() !== '') {
-        hits++;
-      }
+    var explicitName = String(pick(obj, EXPLICIT_NAME_KEYS)).trim();
+    var anyName = explicitName || String(pick(obj, NAME_KEYS)).trim();
+    if (anyName.length < 2 || anyName.length > 90 || /^\d+$/.test(anyName)) return false;
+
+    var explicitCode = String(pick(obj, EXPLICIT_CODE_KEYS)).trim();
+    var genericCode = String(pick(obj, ['code','regNo','receiptNo'])).trim();
+    var hasExplicitCode = Boolean(explicitCode) || looksLikeSampleCodeValue(genericCode);
+
+    if (!hasExplicitCode && hasAnyValue(obj, MEDIRX_ONLY_KEYS)) return false;
+    if (!explicitName && !hasExplicitCode) {
+      if (hasAnyValue(obj, MASTER_ONLY_KEYS)) return false;
+      if (/^dr\.?\s/i.test(anyName)) return false;
+      if (obj.role !== undefined || obj.email !== undefined) return false;
     }
-    return hits >= 1;
+
+    var hasAge = hasAnyValue(obj, ['age','patientAge','patient_age','pAge','ageSex','age_sex']);
+    var hasSex = hasAnyValue(obj, ['sex','gender','patientSex','patient_sex','pSex']);
+    var hasDoctor = hasAnyValue(obj, ['referredBy','referred_by','refBy','ref_by','refDoctor','ref_doctor','doctor','doctorName','doctor_name','drName','consultant']);
+    var hasTests = hasAnyValue(obj, ['tests','selectedTests','selected_tests','testNames','test_names','panels','investigations','testList','test_list','test','testName','test_name']);
+    var hasBillingOrStatus = hasAnyValue(obj, ['totalAmount','total_amount','paidAmount','paid_amount','dueAmount','balance','paymentStatus','payment_status','payStatus','labStatus','lab_status','deliveryStatus','delivery_status','dispatchStatus','sampleStatus','reportStatus','delivered','isDelivered','reportDelivered','inHouseLab','collectionDate']);
+    var hasPhone = hasAnyValue(obj, ['phone','mobile','mobileNo','mobile_no','phoneNumber','whatsapp','contact']);
+
+    var signals = (hasAge ? 1 : 0) + (hasSex ? 1 : 0) + (hasDoctor ? 1 : 0) + (hasTests ? 1 : 0) + (hasBillingOrStatus ? 1 : 0);
+    if (explicitName) return hasExplicitCode || signals >= 1 || hasPhone;
+    if (hasExplicitCode) return signals >= 1 || hasPhone;
+    return signals >= 2;
   }
 
   function fingerprintOf(obj) {
+    var code = String(pick(obj, EXPLICIT_CODE_KEYS.concat(['code']))).trim().toLowerCase();
+    if (code) return 'code:' + code;
     return [
-      String(pick(obj, ['id','_id','uid','entryId','recordId'])).trim(),
-      String(pick(obj, NAME_KEYS)).trim().toLowerCase(),
-      String(pick(obj, ['patientCode','labNo','sampleId','regNo','code'])).trim().toLowerCase(),
+      'sig',
+      String(pick(obj, NAME_KEYS)).trim().toLowerCase().replace(/\s+/g, ' '),
       String(pick(obj, ['phone','mobile','mobileNo','contact'])).replace(/\D/g, ''),
-      String(pick(obj, ['date','visitDate','receivedOn','createdAt'])).trim()
+      String(pick(obj, ['age','patientAge','pAge'])).trim(),
+      String(pick(obj, ['date','visitDate','receivedOn','collectionDate','createdAt'])).trim()
     ].join('|');
   }
 
@@ -429,9 +650,22 @@ const val LABTRACK_BRIDGE_INJECT_JS = """
         out.push(val);
         return;
       }
+      var matchedCols = [];
+      for (var c = 0; c < PRIORITY_COLLECTION_KEYS.length; c++) {
+        var ck = PRIORITY_COLLECTION_KEYS[c];
+        if (Array.isArray(val[ck])) matchedCols.push(ck);
+      }
+      if (matchedCols.length > 0) {
+        for (var m = 0; m < matchedCols.length && out.length < 60; m++) {
+          collectFromValue(val[matchedCols[m]], out, depth + 1);
+        }
+        return;
+      }
       var nestedKeys = Object.keys(val);
       for (var j = 0; j < nestedKeys.length && out.length < 60; j++) {
-        var child = val[nestedKeys[j]];
+        var nk = nestedKeys[j];
+        if (SKIP_CONTAINER_KEYS.test(nk)) continue;
+        var child = val[nk];
         if (child && typeof child === 'object') {
           collectFromValue(child, out, depth + 1);
         }
@@ -440,45 +674,50 @@ const val LABTRACK_BRIDGE_INJECT_JS = """
   }
 
   function scanLocalStorage() {
-    var out = [];
+    var priorityOut = [];
+    var fallbackOut = [];
     try {
       for (var i = 0; i < window.localStorage.length; i++) {
         var k = window.localStorage.key(i);
-        if (!k || SKIP_STORAGE_KEYS.test(k)) continue;
+        if (isIgnoredStorageKey(k)) continue;
         var raw = window.localStorage.getItem(k);
         if (!raw || (raw[0] !== '[' && raw[0] !== '{')) continue;
         try {
           var parsed = JSON.parse(raw);
-          collectFromValue(parsed, out, 0);
+          collectFromValue(parsed, PRIORITY_STORAGE_KEY.test(k) ? priorityOut : fallbackOut, 0);
         } catch (e) {}
       }
     } catch (e) {}
-    return out;
+    return { priority: priorityOut, fallback: fallbackOut };
   }
 
   function scanIndexedDb(cb) {
     if (!window.indexedDB || typeof window.indexedDB.databases !== 'function') {
-      cb([]);
+      cb({ priority: [], fallback: [] });
       return;
     }
     window.indexedDB.databases().then(function(dbs) {
       var targets = (dbs || []).filter(function(d) {
-        return d && d.name && !/firebase|workbox|analytics/i.test(d.name);
+        return d && d.name && !/firebase|workbox|analytics|medirx|medi_rx|cbc_/i.test(d.name);
       }).slice(0, 4);
-      if (targets.length === 0) { cb([]); return; }
-      var results = [];
+      if (targets.length === 0) { cb({ priority: [], fallback: [] }); return; }
+      var priorityRes = [];
+      var fallbackRes = [];
       var pending = targets.length;
       function doneOne() {
         pending--;
-        if (pending <= 0) cb(results);
+        if (pending <= 0) cb({ priority: priorityRes, fallback: fallbackRes });
       }
       targets.forEach(function(dbInfo) {
+        var isPrioDb = PRIORITY_STORAGE_KEY.test(dbInfo.name);
         try {
           var req = window.indexedDB.open(dbInfo.name);
           req.onerror = doneOne;
           req.onsuccess = function() {
             var db = req.result;
-            var storeNames = Array.from(db.objectStoreNames || []).slice(0, 6);
+            var storeNames = Array.from(db.objectStoreNames || []).filter(function(sn) {
+              return !SKIP_CONTAINER_KEYS.test(sn);
+            }).slice(0, 6);
             if (storeNames.length === 0) { db.close(); doneOne(); return; }
             var sp = storeNames.length;
             storeNames.forEach(function(sn) {
@@ -486,7 +725,8 @@ const val LABTRACK_BRIDGE_INJECT_JS = """
                 var tx = db.transaction(sn, 'readonly');
                 var getAll = tx.objectStore(sn).getAll();
                 getAll.onsuccess = function() {
-                  collectFromValue(getAll.result || [], results, 0);
+                  var targetArr = (isPrioDb || PRIORITY_STORAGE_KEY.test(sn)) ? priorityRes : fallbackRes;
+                  collectFromValue(getAll.result || [], targetArr, 0);
                   sp--; if (sp <= 0) { db.close(); doneOne(); }
                 };
                 getAll.onerror = function() { sp--; if (sp <= 0) { db.close(); doneOne(); } };
@@ -495,7 +735,7 @@ const val LABTRACK_BRIDGE_INJECT_JS = """
           };
         } catch (e) { doneOne(); }
       });
-    }).catch(function() { cb([]); });
+    }).catch(function() { cb({ priority: [], fallback: [] }); });
   }
 
   function labelForInput(el) {
@@ -549,7 +789,7 @@ const val LABTRACK_BRIDGE_INJECT_JS = """
         p.phone = val;
       } else if (!p.referredBy && /(doctor|refer|ref.?by|dr\.?\s|consultant)/i.test(meta)) {
         p.referredBy = val;
-      } else if (!p.patientCode && /(code|lab.?no|reg.?no|sample.?id|uhid|case.?id|receipt)/i.test(meta)) {
+      } else if (!p.patientCode && /(code|lab.?no|reg.?no|sample.?id|sample.?code|uhid|case.?id|receipt)/i.test(meta)) {
         p.patientCode = val;
       } else if (!p.date && /(date|received|visit)/i.test(meta)) {
         p.date = val;
@@ -598,18 +838,21 @@ const val LABTRACK_BRIDGE_INJECT_JS = """
     }
   }
 
-  // Initial silent seed of existing patients into CBC Lab PDF
   function scanAllAndSend(isManual) {
-    var fromLs = scanLocalStorage();
-    var formEntry = captureFormFields(document);
-    if (formEntry) fromLs.unshift(formEntry);
-    scanIndexedDb(function(fromIdb) {
-      var combined = dedupeList(fromLs.concat(fromIdb));
+    var ls = scanLocalStorage();
+    scanIndexedDb(function(idb) {
+      var allPriority = ls.priority.concat(idb.priority);
+      var allFallback = ls.fallback.concat(idb.fallback);
+      var chosen = allPriority.length > 0 ? allPriority : allFallback;
+      var formEntry = captureFormFields(document);
+      if (formEntry) chosen.unshift(formEntry);
+      var combined = dedupeList(chosen);
+      knownFingerprints = new Set();
       combined.forEach(function(item) { knownFingerprints.add(fingerprintOf(item)); });
       try {
         if (isManual) {
           bridge.onPatientsScanned(JSON.stringify(combined));
-        } else if (combined.length > 0) {
+        } else {
           bridge.onPatientsSeeded(JSON.stringify(combined));
         }
       } catch (e) {}
@@ -623,12 +866,11 @@ const val LABTRACK_BRIDGE_INJECT_JS = """
     }
   };
 
-  // Hook localStorage.setItem for instant live capture
   try {
     var origSetItem = Storage.prototype.setItem;
     Storage.prototype.setItem = function(key, value) {
       origSetItem.apply(this, arguments);
-      if (this === window.localStorage && key && !SKIP_STORAGE_KEYS.test(key) && typeof value === 'string' && (value[0] === '[' || value[0] === '{')) {
+      if (this === window.localStorage && !isIgnoredStorageKey(key) && typeof value === 'string' && (value[0] === '[' || value[0] === '{')) {
         try {
           var parsed = JSON.parse(value);
           var found = [];
@@ -639,30 +881,20 @@ const val LABTRACK_BRIDGE_INJECT_JS = """
     };
   } catch (e) {}
 
-  // Hook form submits and Save/Add button clicks
   document.addEventListener('submit', function(ev) {
     var captured = captureFormFields(ev.target) || captureFormFields(document);
     if (captured) emitNewPatients([captured]);
-    setTimeout(function() {
-      var afterLs = scanLocalStorage();
-      if (afterLs.length > 0) emitNewPatients(afterLs);
-    }, 450);
+    setTimeout(function() { scanAllAndSend(false); }, 450);
   }, true);
 
   document.addEventListener('click', function(ev) {
     var btn = ev.target && ev.target.closest ? ev.target.closest('button, [role="button"], input[type="submit"]') : null;
     if (!btn) return;
     var txt = (btn.textContent || btn.value || '').trim().toLowerCase();
-    if (/(save|add|submit|register|create|entry|book|confirm|done)/i.test(txt)) {
+    if (/(save|add|submit|register|create|entry|book|confirm|done|deliver)/i.test(txt)) {
       var preCaptured = captureFormFields(btn.closest('form') || document);
       if (preCaptured) emitNewPatients([preCaptured]);
-      setTimeout(function() {
-        var afterLs = scanLocalStorage();
-        if (afterLs.length > 0) emitNewPatients(afterLs);
-        scanIndexedDb(function(fromIdb) {
-          if (fromIdb.length > 0) emitNewPatients(fromIdb);
-        });
-      }, 500);
+      setTimeout(function() { scanAllAndSend(false); }, 500);
     }
   }, true);
 

@@ -564,11 +564,16 @@ class CbcViewModel(
         isLiveCapture: Boolean,
         isManualScan: Boolean
     ) {
+        val isFullScan = !isLiveCapture
         if (entries.isEmpty()) {
-            if (isManualScan) {
-                _uiState.update {
-                    it.copy(snackbarMessage = "LabTrack Pro mein koi patient entry nahi mili — pehle patient save karein")
+            _uiState.update { state ->
+                val pruned = if (isFullScan) emptyList() else state.labTrackPatients
+                val msg = if (isManualScan) {
+                    "LabTrack Pro mein koi patient entry nahi mili — pehle patient save karein"
+                } else {
+                    state.snackbarMessage
                 }
+                state.copy(labTrackPatients = pruned, snackbarMessage = msg)
             }
             return
         }
@@ -581,19 +586,22 @@ class CbcViewModel(
             entries.forEach { incoming ->
                 val prev = existingById[incoming.id]
                 val merged = if (prev != null) {
-                    incoming.copy(completedInLab = prev.completedInLab)
+                    incoming.copy(completedInLab = prev.completedInLab || incoming.deliveredInLabTrack)
                 } else {
                     newlyArrived.add(incoming)
-                    incoming
+                    incoming.copy(completedInLab = incoming.deliveredInLabTrack)
                 }
                 mergedMap[merged.id] = merged
             }
-            state.labTrackPatients.forEach { old ->
-                if (!mergedMap.containsKey(old.id)) {
-                    mergedMap[old.id] = old
+            if (!isFullScan) {
+                state.labTrackPatients.forEach { old ->
+                    if (!mergedMap.containsKey(old.id)) {
+                        mergedMap[old.id] = old
+                    }
                 }
             }
             val mergedList = mergedMap.values.take(50)
+            val pendingCount = mergedList.count { !it.completedInLab }
 
             val newest = newlyArrived.firstOrNull() ?: entries.first()
             val formIsBlank = state.reportInput.patientName.isBlank() &&
@@ -619,7 +627,7 @@ class CbcViewModel(
                     isLiveCapture && newlyArrived.isNotEmpty() ->
                         "LabTrack Pro: ${newest.patientName} sync ho gaya — Entry tab mein load karein"
                     isManualScan ->
-                        "LabTrack Pro se ${entries.size} patient${if (entries.size == 1) "" else "s"} sync ho gaye"
+                        "LabTrack Pro sync: $pendingCount pending (total ${mergedList.size})"
                     else -> state.snackbarMessage
                 }
                 state.copy(

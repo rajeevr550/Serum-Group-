@@ -107,9 +107,9 @@ fun LabTrackSyncedPatientsCard(
                         )
                         Text(
                             text = if (pendingCount > 0) {
-                                "$pendingCount pending • Tap patient to auto-fill"
+                                "$pendingCount pending (${patients.size} total in LabTrack) • Tap to fill"
                             } else {
-                                "${patients.size} synced • Tap patient to reload"
+                                "${patients.size} synced (all done) • Tap patient to reload"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

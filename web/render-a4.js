@@ -15,7 +15,7 @@ import {
   resolveTestDefinition,
   widalCellsFor,
   widalOverallResult
-} from './catalog.js?v=20261215c';
+} from './catalog.js?v=20261215d';
 import {
   CS_COLONY,
   CS_INCUBATION,
@@ -37,7 +37,7 @@ import {
   defaultCultureRemarks,
   isCultureGrowth,
   selectedAntibiotics
-} from './clinical-templates.js?v=20261215c';
+} from './clinical-templates.js?v=20261215d';
 import {
   ageSexHi,
   collectionNoteHi,
@@ -54,8 +54,8 @@ import {
   technicianLabelHi,
   testLabelHi,
   widalAntigenHi
-} from './hindi-report.js?v=20261215c';
-import { buildQrSvg } from './qr-code.js?v=20261215c';
+} from './hindi-report.js?v=20261215d';
+import { buildQrSvg } from './qr-code.js?v=20261215d';
 
 // Conservative A4 body budget (mm) after reserving header, patient box, signature, footer & print safety margin
 const HEADING_MM = 9.8;

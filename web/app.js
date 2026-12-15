@@ -57,7 +57,7 @@ import {
   withPatientPhone,
   withRemarks,
   withReportStatus
-} from './catalog.js?v=20261215c';
+} from './catalog.js?v=20261215d';
 import {
   CS_COLONY,
   CS_INCUBATION,
@@ -92,7 +92,7 @@ import {
   isCultureGrowth,
   selectedAntibiotics,
   suggestedWidalImpression
-} from './clinical-templates.js?v=20261215c';
+} from './clinical-templates.js?v=20261215d';
 import {
   checkRedirectSignInError,
   deleteSyncedReport,
@@ -107,26 +107,27 @@ import {
   subscribeUserLabs,
   subscribeUserWorkspace,
   switchActiveLab
-} from './firebase-sync.js?v=20261215c';
+} from './firebase-sync.js?v=20261215d';
 import {
   buildBillReceiptA4Sheet,
   buildMonthlyDoctorReferralA4Sheet,
   buildPatientA4Sheet,
   buildRegisterA4Sheet
-} from './render-a4.js?v=20261215c';
-import { buildWhatsAppSummaryText } from './hindi-report.js?v=20261215c';
+} from './render-a4.js?v=20261215d';
+import { buildWhatsAppSummaryText } from './hindi-report.js?v=20261215d';
 import {
   LABTRACK_ALLOWED_ORIGIN,
   LABTRACK_QUEUE_STORAGE_KEY,
   LABTRACK_URL,
   attachSameOriginIframeHooks,
   extractPatientsFromPayload,
+  isIgnoredLabTrackStorageKey,
   isSameOriginLabTrackWindow,
   loadSavedLabTrackQueue,
   mapTestNamesToPanels,
   saveLabTrackQueue,
   scanLabTrackOriginData
-} from './labtrack-bridge.js?v=20261215c';
+} from './labtrack-bridge.js?v=20261215d';
 
 const MEDIRX_URL = 'https://rajeevr550.github.io/MediRx-/';
 
@@ -537,7 +538,8 @@ async function scanLabTrackNow(showFeedback = false) {
       targetWin = frame.contentWindow;
       attachSameOriginIframeHooks(
         frame,
-        (entries, isLive) => onLabTrackPatientsReceived(entries, isLive, false),
+        (entries, isLive, replaceSynced = false) =>
+          onLabTrackPatientsReceived(entries, isLive, false, { replaceSynced }),
         () => state.profile
       );
     } else if (window.location.origin === LABTRACK_ALLOWED_ORIGIN) {
@@ -553,12 +555,21 @@ async function scanLabTrackNow(showFeedback = false) {
   }
 
   const found = await scanLabTrackOriginData(targetWin, state.profile);
-  onLabTrackPatientsReceived(found, false, showFeedback);
+  onLabTrackPatientsReceived(found, false, showFeedback, { replaceSynced: true });
 }
 
-function onLabTrackPatientsReceived(entries, isLiveCapture = false, isManualScan = false) {
+function onLabTrackPatientsReceived(entries, isLiveCapture = false, isManualScan = false, options = {}) {
+  const { replaceSynced = false, source = 'synced' } = options || {};
   const incoming = Array.isArray(entries) ? entries.filter(e => e && e.patientName) : [];
+
   if (incoming.length === 0) {
+    if (replaceSynced) {
+      // Prune stale auto-synced items while preserving any manually quick-imported entries
+      state.labTrackPatients = state.labTrackPatients.filter(p => p.source === 'manual');
+      saveLabTrackQueue(state.labTrackPatients);
+      renderLabTrackBadgeAndBar();
+      renderLabTrackEntryCard();
+    }
     if (isManualScan) showToast('No patient entries found in LabTrack Pro yet');
     return;
   }
@@ -571,13 +582,16 @@ function onLabTrackPatientsReceived(entries, isLiveCapture = false, isManualScan
     if (!prev) newlyAdded++;
     return {
       ...item,
-      completedInLab: prev ? Boolean(prev.completedInLab) : false,
+      source: prev?.source === 'manual' ? 'manual' : source,
+      completedInLab: Boolean((prev && prev.completedInLab) || item.deliveredInLabTrack),
       capturedAtMs: prev ? prev.capturedAtMs : (item.capturedAtMs || Date.now())
     };
   });
 
   const incomingIds = new Set(mergedIncoming.map(p => p.id));
-  const remainingOld = state.labTrackPatients.filter(p => !incomingIds.has(p.id));
+  const remainingOld = replaceSynced
+    ? state.labTrackPatients.filter(p => p.source === 'manual' && !incomingIds.has(p.id))
+    : state.labTrackPatients.filter(p => !incomingIds.has(p.id));
   state.labTrackPatients = [...mergedIncoming, ...remainingOld].slice(0, 50);
   saveLabTrackQueue(state.labTrackPatients);
 
@@ -589,10 +603,11 @@ function onLabTrackPatientsReceived(entries, isLiveCapture = false, isManualScan
   } else if (isLiveCapture && newest) {
     showToast(`LabTrack Pro: ${newest.patientName} ready in CBC Entry!`);
   } else if (isManualScan) {
+    const pendingCount = state.labTrackPatients.filter(p => !p.completedInLab).length;
     showToast(
       newlyAdded > 0
-        ? `Synced ${newlyAdded} new patient${newlyAdded === 1 ? '' : 's'} from LabTrack Pro!`
-        : `LabTrack Pro synced (${incoming.length} patient${incoming.length === 1 ? '' : 's'} ready)`
+        ? `Synced ${newlyAdded} new patient${newlyAdded === 1 ? '' : 's'} (${pendingCount} pending of ${state.labTrackPatients.length})`
+        : `LabTrack Pro synced (${pendingCount} pending of ${state.labTrackPatients.length})`
     );
   }
 
@@ -742,8 +757,8 @@ function renderLabTrackEntryCard() {
   sub.style.fontSize = '11px';
   sub.style.color = 'var(--ink-muted)';
   sub.textContent = pendingCount > 0
-    ? `${pendingCount} pending • Click any patient to auto-fill Entry form`
-    : `${state.labTrackPatients.length} synced • Click any patient to reload`;
+    ? `${pendingCount} pending (${state.labTrackPatients.length} total in LabTrack) • Click any patient to auto-fill`
+    : `${state.labTrackPatients.length} synced (all done) • Click any patient to reload`;
   left.appendChild(title);
   left.appendChild(sub);
 
@@ -2829,7 +2844,7 @@ if ($('modal-labtrack-save')) {
       showToast('Patient name not detected — paste JSON or "Name: ..." lines');
       return;
     }
-    onLabTrackPatientsReceived(parsed, false, false);
+    onLabTrackPatientsReceived(parsed, false, false, { source: 'manual' });
     applyLabTrackPatient(parsed[0], true);
     $('modal-labtrack-import')?.classList.add('hidden');
   };
@@ -2847,16 +2862,13 @@ window.addEventListener('message', event => {
 });
 
 // Same-origin storage listener (instant live sync when LabTrack Pro runs in another tab or iframe on rajeevr550.github.io)
+let labTrackStorageSyncTimer = null;
 window.addEventListener('storage', event => {
-  if (!event.key || event.key === LABTRACK_QUEUE_STORAGE_KEY || /^(cbc_|firebase:|loglevel|theme|darkMode|__)/i.test(event.key)) {
-    return;
-  }
-  if (typeof event.newValue === 'string' && (event.newValue[0] === '[' || event.newValue[0] === '{')) {
-    const parsed = extractPatientsFromPayload(event.newValue, state.profile);
-    if (parsed.length > 0) {
-      onLabTrackPatientsReceived(parsed, true, false);
-    }
-  }
+  if (isIgnoredLabTrackStorageKey(event.key)) return;
+  if (labTrackStorageSyncTimer) clearTimeout(labTrackStorageSyncTimer);
+  labTrackStorageSyncTimer = setTimeout(() => {
+    scanLabTrackNow(false);
+  }, 250);
 });
 
 function showAuthError(err) {
