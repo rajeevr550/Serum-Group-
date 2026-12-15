@@ -596,10 +596,11 @@ function onLabTrackPatientsReceived(entries, isLiveCapture = false, isManualScan
   saveLabTrackQueue(state.labTrackPatients);
 
   const newest = mergedIncoming[0];
+  const newestDelivered = mergedIncoming.find(p => p.deliveredInLabTrack && !p.completedInLab) || mergedIncoming.find(p => p.deliveredInLabTrack);
   const isEntryBlank = !state.input.patientName.trim() && countEnteredTests(state.input.values) === 0;
-  if (isLiveCapture && state.labTrackAutoFill && newest && isEntryBlank) {
-    applyLabTrackPatient(newest, false);
-    showToast(`LabTrack Pro synced: ${newest.patientName} auto-filled in CBC Entry!`);
+  if ((isLiveCapture || newestDelivered) && (state.labTrackAutoFill || newestDelivered) && newest && isEntryBlank) {
+    applyLabTrackPatient(newestDelivered || newest, false);
+    showToast(`LabTrack Pro delivered: ${(newestDelivered || newest).patientName} auto-filled with tests!`);
   } else if (isLiveCapture && newest) {
     showToast(`LabTrack Pro: ${newest.patientName} ready in CBC Entry!`);
   } else if (isManualScan) {

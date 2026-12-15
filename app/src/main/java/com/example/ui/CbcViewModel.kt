@@ -604,22 +604,24 @@ class CbcViewModel(
             val pendingCount = mergedList.count { !it.completedInLab }
 
             val newest = newlyArrived.firstOrNull() ?: entries.first()
+            val newestDelivered = mergedList.firstOrNull { it.deliveredInLabTrack && !it.completedInLab } ?: newlyArrived.firstOrNull { it.deliveredInLabTrack }
             val formIsBlank = state.reportInput.patientName.isBlank() &&
                 state.reportInput.countEnteredTests() == 0 &&
                 state.editingReportId == null
 
-            if (isLiveCapture && newlyArrived.isNotEmpty() && formIsBlank) {
-                val prefilled = buildInputFromLabTrack(state, newest)
-                val nextPanel = newest.matchedPanels.firstOrNull() ?: state.selectedPanel
+            if ((isLiveCapture || newestDelivered != null) && newlyArrived.isNotEmpty() && formIsBlank) {
+                val targetEntry = newestDelivered ?: newest
+                val prefilled = buildInputFromLabTrack(state, targetEntry)
+                val nextPanel = targetEntry.matchedPanels.firstOrNull() ?: state.selectedPanel
                 recomputeHistory(
                     state.copy(
                         labTrackPatients = mergedList,
                         reportInput = prefilled,
                         selectedPanel = nextPanel,
-                        activeLabTrackPatientId = newest.id,
-                        activeLabTrackPanels = newest.matchedPanels,
-                        activeLabTrackTestNames = newest.testNames,
-                        snackbarMessage = "LabTrack Pro: ${newest.patientName} CBC Lab Entry mein aa gaya!"
+                        activeLabTrackPatientId = targetEntry.id,
+                        activeLabTrackPanels = targetEntry.matchedPanels,
+                        activeLabTrackTestNames = targetEntry.testNames,
+                        snackbarMessage = "LabTrack Pro delivered: ${targetEntry.patientName} entry & tests loaded!"
                     )
                 )
             } else {
