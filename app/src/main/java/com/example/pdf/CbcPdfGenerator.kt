@@ -60,7 +60,7 @@ object CbcPdfGenerator {
         ) : ReportLineItem
         data class CultureReportBlock(
             val testLabel: String,
-            val comment: String,
+            val commentLines: List<String>,
             val remarks: List<String>
         ) : ReportLineItem
         data class CustomRow(val item: CustomTestItem) : ReportLineItem
@@ -368,14 +368,24 @@ object CbcPdfGenerator {
                     }
                     val valResult = input.valueOf(cultureTestId).trim()
                     val isNoGrowth = valResult.contains("no growth", true) || valResult.contains("negative", true)
-                    val commentText = if (isNoGrowth) {
-                        "CULTURE SHOWS \"NO GROWTH\" OF ANY PATHOGENIC ORGANISM AFTER 48 HOURS OF INCUBATION AT 37°C"
+                    val commentLines = if (isNoGrowth) {
+                        listOf(
+                            "SPECIMEN          : Urine (Mid-Stream)",
+                            "CULTURE RESULT    : No Growth",
+                            "INCUBATION        : 48 hours at 37°C (Aerobic)",
+                            "INTERPRETATION    : No significant bacterial growth isolated in the given specimen."
+                        )
                     } else {
-                        "CULTURE SHOWS GROWTH OF $valResult AFTER 48 HOURS OF INCUBATION AT 37°C"
+                        listOf(
+                            "SPECIMEN          : Urine (Mid-Stream)",
+                            "CULTURE RESULT    : Growth of $valResult",
+                            "INCUBATION        : 48 hours at 37°C (Aerobic)",
+                            "INTERPRETATION    : Significant bacterial growth isolated."
+                        )
                     }
                     items += ReportLineItem.CultureReportBlock(
                         testLabel = if (cultureTestId == "urine_culture") "URINE" else "SPECIMEN",
-                        comment = commentText,
+                        commentLines = commentLines,
                         remarks = listOf(
                             "There may be an alteration in the growth characteristic of an organism if the Patient is under a treatment with any antibiotic and if not withdrawn atleast 48 hours prior to this specimen. Hence the interpretation may be done accordingly.",
                             "Sample containing over 10 colonies of organism/ml, only reported as significant growth."
@@ -432,7 +442,7 @@ object CbcPdfGenerator {
         is ReportLineItem.TestRow -> 16.4f
         is ReportLineItem.CustomRow -> 16.4f
         is ReportLineItem.WidalMatrixBlock -> 126f
-        is ReportLineItem.CultureReportBlock -> 110f
+        is ReportLineItem.CultureReportBlock -> 130f
         is ReportLineItem.RemarksBlock -> 34f
         is ReportLineItem.PanelSpacer -> item.height
     }
@@ -1288,7 +1298,7 @@ object CbcPdfGenerator {
             strokeWidth = 1f
         }
 
-        val commRect = RectF(MARGIN_LEFT, topY + 22f, MARGIN_RIGHT, topY + 62f)
+        val commRect = RectF(MARGIN_LEFT, topY + 22f, MARGIN_RIGHT, topY + 82f)
         canvas.drawRoundRect(commRect, 6f, 6f, boxPaint)
         canvas.drawRoundRect(commRect, 6f, 6f, borderPaint)
 
@@ -1298,11 +1308,16 @@ object CbcPdfGenerator {
         paint.color = COLOR_BLUE_TEXT
         canvas.drawText("COMMENTS :-", commRect.left + 10f, commRect.top + 16f, paint)
 
-        paint.textSize = 10.5f
+        paint.textSize = 10.0f
+        paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         paint.color = COLOR_INK
-        canvas.drawText(block.comment, commRect.left + 10f, commRect.top + 34f, paint)
+        var commY = commRect.top + 30f
+        block.commentLines.forEach { line ->
+            canvas.drawText(line, commRect.left + 10f, commY, paint)
+            commY += 12f
+        }
 
-        val remRect = RectF(MARGIN_LEFT, topY + 68f, MARGIN_RIGHT, topY + 116f)
+        val remRect = RectF(MARGIN_LEFT, topY + 88f, MARGIN_RIGHT, topY + 136f)
         val remBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(250, 250, 250)
             style = Paint.Style.FILL

@@ -223,21 +223,31 @@ function buildReportBlocks(input, panels, customTests, hi) {
       const testDef = ALL_TESTS.find(t => t.id === cultureTestId);
       const testLabel = testDef ? testDef.label : 'CULTURE & SENSITIVITY TEST';
       const isNoGrowth = val.toLowerCase().includes('no growth') || val.toLowerCase().includes('negative');
-      const commentText = isNoGrowth
-        ? 'CULTURE SHOWS "NO GROWTH" OF ANY PATHOGENIC ORGANISM AFTER 48 HOURS OF INCUBATION AT 37°C'
-        : `CULTURE SHOWS GROWTH OF ${val} AFTER 48 HOURS OF INCUBATION AT 37°C`;
+      const commentLines = isNoGrowth
+        ? [
+            'SPECIMEN          : Urine (Mid-Stream)',
+            'CULTURE RESULT    : No Growth',
+            'INCUBATION        : 48 hours at 37°C (Aerobic)',
+            'INTERPRETATION    : No significant bacterial growth isolated in the given specimen.'
+          ]
+        : [
+            'SPECIMEN          : Urine (Mid-Stream)',
+            `CULTURE RESULT    : Growth of ${val}`,
+            'INCUBATION        : 48 hours at 37°C (Aerobic)',
+            'INTERPRETATION    : Significant bacterial growth isolated.'
+          ];
 
       blocks.push({
         type: 'culture',
         panelId,
         heading: hi ? '**  बैक्टीरियोलॉजी रिपोर्ट  **' : '**  REPORT  ON  THE  BACTERIOLOGY  **',
         subheading: `REPORT ON CULTURE AND SENSITIVITY TEST OF ${testLabel.toUpperCase()}`,
-        comment: commentText,
+        commentLines,
         remarks: [
           'There may be an alteration in the growth characteristic of an organism if the Patient is under a treatment with any antibiotic and if not withdrawn atleast 48 hours prior to this specimen. Hence the interpretation may be done accordingly.',
           'Sample containing over 10 colonies of organism/ml, only reported as significant growth.'
         ],
-        heightMm: 95
+        heightMm: 110
       });
       return;
     }
@@ -443,9 +453,11 @@ function renderSegmentNode(seg, hi) {
     const commBox = el('div', '');
     commBox.style.cssText = 'border:1px solid var(--border); border-radius:8px; padding:10px 14px; background:#fff; margin-bottom:10px; font-size:12px;';
     commBox.appendChild(el('div', 'a4-val-bold', 'COMMENTS :-'));
-    const commText = el('div', '', seg.comment);
-    commText.style.cssText = 'margin-top:4px; font-weight:700; color:var(--ink); font-size:12.5px;';
-    commBox.appendChild(commText);
+    (seg.commentLines || [seg.comment]).forEach(line => {
+      const commText = el('div', '', line);
+      commText.style.cssText = 'margin-top:4px; font-weight:700; color:var(--ink); font-size:12.5px;';
+      commBox.appendChild(commText);
+    });
 
     const remBox = el('div', '');
     remBox.style.cssText = 'border:1px solid var(--border); border-radius:8px; padding:10px 14px; background:#fafafa; font-size:11.5px; color:var(--ink);';
