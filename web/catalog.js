@@ -731,12 +731,35 @@ export function nextMuPatientCode(reports, localHighWater = 0, targetDateDisplay
   return `140/${daySegment}/MU${String(maxNum + 1).padStart(2, '0')}`;
 }
 
-export function activePanelsFor(values) {
-  const set = new Set();
-  ALL_TESTS.forEach(t => {
-    if ((values[t.id] || '').trim()) set.add(t.panelId);
+export function getAllTests(profile = null) {
+  const customPanels = profile?.customPanels || [];
+  const extra = [];
+  customPanels.forEach(cp => {
+    if (Array.isArray(cp.tests)) {
+      cp.tests.forEach(t => {
+        if (t && t.id && t.label) {
+          extra.push({
+            id: t.id,
+            panelId: cp.id,
+            label: t.label,
+            unit: t.unit || '',
+            normal: t.normal || '',
+            group: t.group || null
+          });
+        }
+      });
+    }
   });
-  return PANELS.filter(p => set.has(p.id)).map(p => p.id);
+  return extra.length > 0 ? [...ALL_TESTS, ...extra] : ALL_TESTS;
+}
+
+export function activePanelsFor(values, profile = null) {
+  const v = values || {};
+  const set = new Set();
+  getAllTests(profile).forEach(t => {
+    if (String(v[t.id] || '').trim()) set.add(t.panelId);
+  });
+  return getAllPanels(profile).filter(p => set.has(p.id)).map(p => p.id);
 }
 
 export function countEnteredTests(values) {
@@ -926,7 +949,10 @@ export const LAB_PACKAGES = [
 export function getAllLabPackages(profile) {
   const custom = profile?.customPackages || [];
   const edited = profile?.editedPackages || {};
-  const base = LAB_PACKAGES.map(p => edited[p.id] ? { ...p, ...edited[p.id] } : p);
+  const deleted = new Set(profile?.deletedPackages || []);
+  const base = LAB_PACKAGES
+    .filter(p => !deleted.has(p.id))
+    .map(p => edited[p.id] ? { ...p, ...edited[p.id] } : p);
   return [...base, ...custom];
 }
 
@@ -982,13 +1008,21 @@ export function deletePackage(profile, pkgId) {
   const edited = { ...(nextProfile.editedPackages || {}) };
   delete edited[pkgId];
   nextProfile.editedPackages = edited;
+  if (LAB_PACKAGES.some(p => p.id === pkgId)) {
+    const deleted = new Set(nextProfile.deletedPackages || []);
+    deleted.add(pkgId);
+    nextProfile.deletedPackages = Array.from(deleted);
+  }
   return nextProfile;
 }
 
 export function getAllPanels(profile) {
   const custom = profile?.customPanels || [];
   const edited = profile?.editedPanels || {};
-  const base = PANELS.map(p => edited[p.id] ? { ...p, ...edited[p.id] } : p);
+  const deleted = new Set(profile?.deletedPanels || []);
+  const base = PANELS
+    .filter(p => !deleted.has(p.id))
+    .map(p => edited[p.id] ? { ...p, ...edited[p.id] } : p);
   return [...base, ...custom];
 }
 
@@ -998,14 +1032,38 @@ export function findPanelById(id, profile = null) {
   return list.find(p => p.id === id) || null;
 }
 
+function sanitizePanelTests(tests, panelId) {
+  if (!Array.isArray(tests)) return [];
+  return tests
+    .map((t, idx) => {
+      const label = String(t?.label || '').trim().slice(0, 60);
+      if (!label) return null;
+      const cleanId = String(t?.id || `${panelId}_t_${idx}_${Date.now()}`)
+        .replace(/[^a-zA-Z0-9_]/g, '_')
+        .slice(0, 48);
+      return {
+        id: cleanId,
+        label,
+        unit: String(t?.unit || '').trim().slice(0, 24),
+        normal: String(t?.normal || '').trim().slice(0, 60)
+      };
+    })
+    .filter(Boolean);
+}
+
 export function addCustomPanel(profile, panelData) {
   const nextProfile = { ...(profile || {}) };
   const custom = [...(nextProfile.customPanels || [])];
   const id = `panel_custom_${Date.now()}`;
   const shortTitle = String(panelData.shortTitle || 'Custom Panel').trim().slice(0, 30);
-  const reportHeading = String(panelData.reportHeading || '**  REPORT  OF  CUSTOM  PANEL').trim().slice(0, 80);
-  custom.push({ id, shortTitle, reportHeading });
+  const reportHeading = String(panelData.reportHeading || `**  REPORT  OF  ${shortTitle.toUpperCase()}`).trim().slice(0, 80);
+  const tests = sanitizePanelTests(panelData.tests, id);
+  custom.push({ id, shortTitle, reportHeading, tests });
   nextProfile.customPanels = custom;
+  if (panelData.rate !== undefined && panelData.rate !== null && panelData.rate !== '') {
+    const rate = Math.max(0, Math.min(99999, parseInt(panelData.rate, 10) || 200));
+    nextProfile.panelRates = { ...(nextProfile.panelRates || {}), [id]: rate };
+  }
   return nextProfile;
 }
 
@@ -1014,19 +1072,28 @@ export function updatePanel(profile, panelId, panelData) {
   const custom = [...(nextProfile.customPanels || [])];
   const cIndex = custom.findIndex(p => p.id === panelId);
   if (cIndex >= 0) {
+    const nextTitle = String(panelData.shortTitle || custom[cIndex].shortTitle).trim().slice(0, 30);
+    const nextHeading = String(panelData.reportHeading || custom[cIndex].reportHeading).trim().slice(0, 80);
+    const nextTests = panelData.tests !== undefined ? sanitizePanelTests(panelData.tests, panelId) : (custom[cIndex].tests || []);
     custom[cIndex] = {
       ...custom[cIndex],
-      shortTitle: String(panelData.shortTitle || custom[cIndex].shortTitle).trim().slice(0, 30),
-      reportHeading: String(panelData.reportHeading || custom[cIndex].reportHeading).trim().slice(0, 80)
+      shortTitle: nextTitle,
+      reportHeading: nextHeading,
+      tests: nextTests
     };
     nextProfile.customPanels = custom;
   } else {
     const edited = { ...(nextProfile.editedPanels || {}) };
+    const existing = PANELS.find(p => p.id === panelId);
     edited[panelId] = {
-      shortTitle: String(panelData.shortTitle || '').trim().slice(0, 30),
-      reportHeading: String(panelData.reportHeading || '').trim().slice(0, 80)
+      shortTitle: String(panelData.shortTitle || existing?.shortTitle || '').trim().slice(0, 30),
+      reportHeading: String(panelData.reportHeading || existing?.reportHeading || '').trim().slice(0, 80)
     };
     nextProfile.editedPanels = edited;
+  }
+  if (panelData.rate !== undefined && panelData.rate !== null && panelData.rate !== '') {
+    const rate = Math.max(0, Math.min(99999, parseInt(panelData.rate, 10) || 0));
+    nextProfile.panelRates = { ...(nextProfile.panelRates || {}), [panelId]: rate };
   }
   return nextProfile;
 }
@@ -1038,6 +1105,18 @@ export function deletePanel(profile, panelId) {
   const edited = { ...(nextProfile.editedPanels || {}) };
   delete edited[panelId];
   nextProfile.editedPanels = edited;
+  if (PANELS.some(p => p.id === panelId)) {
+    const deleted = new Set(nextProfile.deletedPanels || []);
+    deleted.add(panelId);
+    nextProfile.deletedPanels = Array.from(deleted);
+  }
+  return nextProfile;
+}
+
+export function restoreDefaultPanels(profile) {
+  const nextProfile = { ...(profile || {}) };
+  delete nextProfile.deletedPanels;
+  delete nextProfile.editedPanels;
   return nextProfile;
 }
 
@@ -1068,10 +1147,16 @@ export const DEFAULT_PANEL_RATES = {
   TUMOR_MARKERS: 900
 };
 
-export function resolvePanelRates(customRates) {
+export function resolvePanelRates(customRates, profile = null) {
   const out = { ...DEFAULT_PANEL_RATES };
+  if (profile?.customPanels) {
+    profile.customPanels.forEach(p => {
+      if (out[p.id] === undefined) out[p.id] = 200;
+    });
+  }
+  const allPanels = profile ? getAllPanels(profile) : PANELS;
   if (customRates && typeof customRates === 'object') {
-    PANELS.forEach(p => {
+    allPanels.forEach(p => {
       const val = parseInt(customRates[p.id], 10);
       if (Number.isFinite(val) && val >= 0 && val <= 99999) {
         out[p.id] = val;
@@ -1101,9 +1186,8 @@ export function resolveTestRates(customRates) {
 
 export function buildBillLineItems(values, rates, packageIdOverride, testRates, profile) {
   const v = values || {};
-  const rTest = resolveTestRates(testRates);
-  const rPanel = resolvePanelRates(rates);
-  const activePanels = activePanelsFor(v);
+  const rPanel = resolvePanelRates(rates, profile);
+  const activePanels = activePanelsFor(v, profile);
   const pkg = findPackageById(packageIdOverride !== undefined ? packageIdOverride : getPackageId(v), profile);
   const items = [];
 
@@ -1112,21 +1196,14 @@ export function buildBillLineItems(values, rates, packageIdOverride, testRates, 
     activePanels
       .filter(pid => !pkg.panels.includes(pid))
       .forEach(pid => {
-        const panel = PANELS.find(p => p.id === pid);
+        const panel = findPanelById(pid, profile);
         items.push({ title: panel ? panel.shortTitle : pid, amount: rPanel[pid] ?? 200 });
       });
-  } else {
-    const enteredTests = ALL_TESTS.filter(t => (v[t.id] || '').trim());
-    if (enteredTests.length > 0) {
-      enteredTests.forEach(t => {
-        items.push({ title: t.label, amount: rTest[t.id] ?? 100 });
-      });
-    } else if (activePanels.length > 0) {
-      activePanels.forEach(pid => {
-        const panel = PANELS.find(p => p.id === pid);
-        items.push({ title: panel ? panel.shortTitle : pid, amount: rPanel[pid] ?? 200 });
-      });
-    }
+  } else if (activePanels.length > 0) {
+    activePanels.forEach(pid => {
+      const panel = findPanelById(pid, profile);
+      items.push({ title: panel ? panel.shortTitle : pid, amount: rPanel[pid] ?? 200 });
+    });
   }
 
   getCustomTests(v).forEach(ct => {
@@ -1145,9 +1222,9 @@ export function buildBillLineItems(values, rates, packageIdOverride, testRates, 
 
 export function calculateSuggestedTotal(values, rates, packageIdOverride, testRates, profile) {
   const v = values || {};
-  const activePanels = activePanelsFor(v);
+  const activePanels = activePanelsFor(v, profile);
   const pkg = findPackageById(packageIdOverride !== undefined ? packageIdOverride : getPackageId(v), profile);
-  if (activePanels.length === 0 && getCustomTests(v).length === 0 && !pkg && ALL_TESTS.every(t => !String(v[t.id] || '').trim())) return 0;
+  if (activePanels.length === 0 && getCustomTests(v).length === 0 && !pkg && getAllTests(profile).every(t => !String(v[t.id] || '').trim())) return 0;
   return buildBillLineItems(v, rates, packageIdOverride, testRates, profile).reduce((sum, item) => sum + item.amount, 0);
 }
 

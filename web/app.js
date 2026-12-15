@@ -2,10 +2,7 @@ import {
   ALL_TESTS,
   DEFAULT_LAB_PROFILE,
   DEFAULT_PANEL_RATES,
-  DEFAULT_TEST_RATES,
-  LAB_PACKAGES,
   MAX_CUSTOM_TESTS,
-  PANELS,
   WIDAL_ANTIGENS,
   WIDAL_DILUTIONS,
   activePanelsFor,
@@ -15,10 +12,12 @@ import {
   deletePackage,
   getAllLabPackages,
   getAllPanels,
+  getAllTests,
+  findPanelById,
   addCustomPanel,
   updatePanel,
   deletePanel,
-  resolveTestRates,
+  restoreDefaultPanels,
   applyAutoCalculations,
   calculateSuggestedTotal,
   compareWithPreviousReport,
@@ -57,7 +56,7 @@ import {
   withPatientPhone,
   withRemarks,
   withReportStatus
-} from './catalog.js?v=20261214b';
+} from './catalog.js?v=20261215a';
 import {
   checkRedirectSignInError,
   deleteSyncedReport,
@@ -72,14 +71,14 @@ import {
   subscribeUserLabs,
   subscribeUserWorkspace,
   switchActiveLab
-} from './firebase-sync.js?v=20261214b';
+} from './firebase-sync.js?v=20261215a';
 import {
   buildBillReceiptA4Sheet,
   buildMonthlyDoctorReferralA4Sheet,
   buildPatientA4Sheet,
   buildRegisterA4Sheet
-} from './render-a4.js?v=20261214b';
-import { buildWhatsAppSummaryText } from './hindi-report.js?v=20261214b';
+} from './render-a4.js?v=20261215a';
+import { buildWhatsAppSummaryText } from './hindi-report.js?v=20261215a';
 
 const MEDIRX_URL = 'https://rajeevr550.github.io/MediRx-/';
 
@@ -230,7 +229,7 @@ function buildLocalQueuedReportRecord(item) {
     receivedOn: snap.receivedOn || '',
     reportedOn: snap.reportedOn || '',
     reportDateIso: dateIso,
-    panels: activePanelsFor(vals),
+    panels: activePanelsFor(vals, state.profile),
     values: { ...vals },
     abnormalCount: countAbnormalFlags(vals, snap.sex || 'Male', snap.age || ''),
     createdAtMs: item.updatedAtMs || Date.now(),
@@ -677,51 +676,12 @@ function renderBrandingAndRatesSettings() {
   renderPreview('sign-preview-box', state.profile.signatureDataUrl, 'No signature uploaded');
 
   const ratesGrid = $('rates-grid');
-  if (!ratesGrid) return;
+  if (ratesGrid) {
+    const query = String(state.rateSearchQuery || '').trim().toLowerCase();
+    ratesGrid.replaceChildren();
 
-  const mode = state.rateMode || 'tests';
-  const query = String(state.rateSearchQuery || '').trim().toLowerCase();
-
-  ratesGrid.replaceChildren();
-
-  if (mode === 'tests') {
-    const resolvedTests = resolveTestRates(state.profile.testRates);
-    const filteredTests = ALL_TESTS.filter(t => {
-      if (!query) return true;
-      return t.label.toLowerCase().includes(query) || t.panelId.toLowerCase().includes(query) || (t.unit || '').toLowerCase().includes(query);
-    });
-
-    filteredTests.forEach(t => {
-      const row = document.createElement('div');
-      row.className = 'rate-row';
-      const info = document.createElement('div');
-      info.style.display = 'flex';
-      info.style.flexDirection = 'column';
-      info.style.gap = '2px';
-      const lbl = document.createElement('span');
-      lbl.textContent = t.label;
-      const sub = document.createElement('span');
-      sub.style.fontSize = '10.5px';
-      sub.style.color = 'var(--ink-muted)';
-      sub.textContent = `${t.panelId} • Unit: ${t.unit || '-'}`;
-      info.appendChild(lbl);
-      info.appendChild(sub);
-
-      const inp = document.createElement('input');
-      inp.type = 'number';
-      inp.min = '0';
-      inp.max = '99999';
-      inp.className = 'input';
-      inp.dataset.rateTest = t.id;
-      inp.value = String(resolvedTests[t.id] ?? 100);
-
-      row.appendChild(info);
-      row.appendChild(inp);
-      ratesGrid.appendChild(row);
-    });
-  } else {
-    const resolvedPanels = resolvePanelRates(state.profile.panelRates);
-    const filteredPanels = PANELS.filter(p => {
+    const resolvedPanels = resolvePanelRates(state.profile.panelRates, state.profile);
+    const filteredPanels = getAllPanels(state.profile).filter(p => {
       if (!query) return true;
       return p.shortTitle.toLowerCase().includes(query) || p.id.toLowerCase().includes(query);
     });
@@ -745,6 +705,7 @@ function renderBrandingAndRatesSettings() {
   }
 
   renderPackagesMgmtList();
+  renderPanelsMgmtList();
 }
 
 function renderPackagesMgmtList() {
@@ -820,7 +781,7 @@ function openPackageModal(pkg = null) {
   if (grid) {
     grid.replaceChildren();
     const selPanels = pkg ? pkg.panels : ['CBC', 'LFT', 'KFT'];
-    PANELS.forEach(p => {
+    getAllPanels(state.profile).forEach(p => {
       const label = document.createElement('label');
       label.style.display = 'flex';
       label.style.alignItems = 'center';
@@ -848,6 +809,160 @@ function openPackageModal(pkg = null) {
 
 function closePackageModal() {
   const modal = $('modal-pkg');
+  if (modal) modal.classList.add('hidden');
+}
+
+function appendPanelTestModalRow(test = {}) {
+  const list = $('modal-panel-tests-list');
+  if (!list) return;
+
+  const row = document.createElement('div');
+  row.className = 'panel-modal-test-row';
+  row.style.cssText = 'display:grid; grid-template-columns: 1.5fr 0.8fr 1.2fr auto; gap:6px; align-items:center;';
+  if (test.id) row.dataset.testId = test.id;
+
+  const nameInp = document.createElement('input');
+  nameInp.className = 'input';
+  nameInp.placeholder = 'Test Name (e.g. IgE Total)';
+  nameInp.value = test.label || '';
+  nameInp.dataset.field = 'label';
+
+  const unitInp = document.createElement('input');
+  unitInp.className = 'input';
+  unitInp.placeholder = 'Unit';
+  unitInp.value = test.unit || '';
+  unitInp.dataset.field = 'unit';
+
+  const normalInp = document.createElement('input');
+  normalInp.className = 'input';
+  normalInp.placeholder = 'Normal Range';
+  normalInp.value = test.normal || '';
+  normalInp.dataset.field = 'normal';
+
+  const rmBtn = document.createElement('button');
+  rmBtn.type = 'button';
+  rmBtn.className = 'btn btn-outline btn-sm';
+  rmBtn.textContent = '✕';
+  rmBtn.title = 'Remove test';
+  rmBtn.onclick = () => row.remove();
+
+  row.appendChild(nameInp);
+  row.appendChild(unitInp);
+  row.appendChild(normalInp);
+  row.appendChild(rmBtn);
+  list.appendChild(row);
+}
+
+function renderPanelsMgmtList() {
+  const container = $('panels-mgmt-list');
+  if (!container) return;
+  const panels = getAllPanels(state.profile);
+  const resolvedRates = resolvePanelRates(state.profile.panelRates, state.profile);
+  container.replaceChildren();
+
+  panels.forEach(panel => {
+    const isCustom = String(panel.id || '').startsWith('panel_custom_');
+    const row = document.createElement('div');
+    row.className = 'rate-row';
+    row.style.alignItems = 'flex-start';
+    row.style.background = '#fafafa';
+
+    const info = document.createElement('div');
+    info.style.display = 'flex';
+    info.style.flexDirection = 'column';
+    info.style.gap = '3px';
+    info.style.flex = '1';
+    info.style.minWidth = '0';
+
+    const titleEl = document.createElement('strong');
+    titleEl.textContent = `${panel.shortTitle} — ₹${resolvedRates[panel.id] ?? 200}`;
+
+    const subEl = document.createElement('span');
+    subEl.style.fontSize = '11px';
+    subEl.style.color = 'var(--ink-muted)';
+    subEl.style.wordBreak = 'break-word';
+    const cleanHeading = String(panel.reportHeading || '').replace(/^\*+\s*/, '').trim();
+    const testsCount = isCustom ? (panel.tests?.length || 0) : ALL_TESTS.filter(t => t.panelId === panel.id).length;
+    subEl.textContent = `${cleanHeading || panel.shortTitle} • ${testsCount} test${testsCount === 1 ? '' : 's'}`;
+
+    info.appendChild(titleEl);
+    info.appendChild(subEl);
+
+    const actions = document.createElement('div');
+    actions.style.display = 'flex';
+    actions.style.gap = '4px';
+    actions.style.flexShrink = '0';
+
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'btn btn-tonal btn-sm';
+    editBtn.textContent = 'Edit';
+    editBtn.onclick = () => openPanelModal(panel);
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn btn-outline btn-sm';
+    delBtn.style.color = 'var(--error, #d32f2f)';
+    delBtn.textContent = 'Delete';
+    delBtn.onclick = () => {
+      if (panels.length <= 1) {
+        showToast('At least one panel is required');
+        return;
+      }
+      state.profile = deletePanel(state.profile, panel.id);
+      if (state.selectedPanel === panel.id) {
+        const remaining = getAllPanels(state.profile);
+        state.selectedPanel = remaining[0]?.id || 'CBC';
+      }
+      persistProfile();
+      renderBrandingAndRatesSettings();
+      renderPanelStrip();
+      renderPackagesStrip();
+      renderEntryForm();
+      renderFullPreview();
+      showToast(`Panel "${panel.shortTitle}" deleted`);
+    };
+
+    actions.appendChild(editBtn);
+    actions.appendChild(delBtn);
+
+    row.appendChild(info);
+    row.appendChild(actions);
+    container.appendChild(row);
+  });
+}
+
+function openPanelModal(panel = null) {
+  const modal = $('modal-panel');
+  if (!modal) return;
+  const resolvedRates = resolvePanelRates(state.profile.panelRates, state.profile);
+  const isCustom = !panel || String(panel.id || '').startsWith('panel_custom_');
+
+  $('modal-panel-id').value = panel ? panel.id : '';
+  $('modal-panel-title').textContent = panel ? `Edit / Rename Panel: ${panel.shortTitle}` : 'Add Test Panel';
+  $('modal-panel-name').value = panel ? panel.shortTitle : '';
+  $('modal-panel-heading').value = panel ? panel.reportHeading : '';
+  $('modal-panel-rate').value = panel ? String(resolvedRates[panel.id] ?? 200) : '200';
+
+  const testsWrap = $('modal-panel-tests-wrap');
+  const testsList = $('modal-panel-tests-list');
+  if (testsWrap && testsList) {
+    testsWrap.classList.toggle('hidden', !isCustom);
+    testsList.replaceChildren();
+    if (isCustom) {
+      const existingTests = Array.isArray(panel?.tests) && panel.tests.length > 0
+        ? panel.tests
+        : [{ label: '', unit: '', normal: '' }];
+      existingTests.forEach(t => appendPanelTestModalRow(t));
+    }
+  }
+
+  modal.classList.remove('hidden');
+  setTimeout(() => $('modal-panel-name')?.focus(), 40);
+}
+
+function closePanelModal() {
+  const modal = $('modal-panel');
   if (modal) modal.classList.add('hidden');
 }
 
@@ -882,7 +997,7 @@ function renderPackagesStrip() {
   const activePkgId = getPackageId(state.input.values);
   strip.replaceChildren();
 
-  LAB_PACKAGES.forEach(pkg => {
+  getAllLabPackages(state.profile).forEach(pkg => {
     const isSel = activePkgId === pkg.id;
     const card = document.createElement('button');
     card.type = 'button';
@@ -926,7 +1041,7 @@ function renderPackagesStrip() {
     strip.appendChild(card);
   });
 
-  const activePkg = findPackageById(activePkgId);
+  const activePkg = findPackageById(activePkgId, state.profile);
   bar.replaceChildren();
   bar.classList.toggle('hidden', !activePkg);
   if (activePkg) {
@@ -935,9 +1050,10 @@ function renderPackagesStrip() {
     lbl.textContent = `${activePkg.title}:`;
     bar.appendChild(lbl);
 
+    const allTests = getAllTests(state.profile);
     activePkg.panels.forEach(pid => {
-      const pMeta = PANELS.find(p => p.id === pid);
-      const count = ALL_TESTS.filter(t => t.panelId === pid && (state.input.values[t.id] || '').trim()).length;
+      const pMeta = findPanelById(pid, state.profile);
+      const count = allTests.filter(t => t.panelId === pid && (state.input.values[t.id] || '').trim()).length;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `mini-chip ${state.selectedPanel === pid ? 'active' : ''}`;
@@ -1086,7 +1202,7 @@ function syncBillingAndStatusToDom() {
       summary.textContent = `Net Payable: ₹${bill.netAmount}  •  Paid (${bill.paymentMode}): ₹${bill.paidAmount}  •  Balance Due: ₹${bill.dueAmount}`;
       summary.style.color = bill.dueAmount > 0 ? 'var(--crimson)' : 'var(--teal)';
     } else {
-      const suggested = calculateSuggestedTotal(state.input.values, state.profile.panelRates);
+      const suggested = calculateSuggestedTotal(state.input.values, state.profile.panelRates, undefined, state.profile.testRates, state.profile);
       summary.textContent = suggested > 0
         ? `Suggested Total from Rate List: ₹${suggested} — click Auto Rate to fill`
         : 'Enter bill amount or tap Auto Rate for 1-click Cash Receipt PDF';
@@ -1105,9 +1221,15 @@ function openBillReceiptPreview(targetInput) {
 
 function renderPanelStrip() {
   const strip = $('panel-strip');
+  if (!strip) return;
   strip.replaceChildren();
-  PANELS.forEach(p => {
-    const count = ALL_TESTS.filter(t => t.panelId === p.id && (state.input.values[t.id] || '').trim()).length;
+  const allPanels = getAllPanels(state.profile);
+  const allTests = getAllTests(state.profile);
+  if (allPanels.length > 0 && !allPanels.some(p => p.id === state.selectedPanel)) {
+    state.selectedPanel = allPanels[0].id;
+  }
+  allPanels.forEach(p => {
+    const count = allTests.filter(t => t.panelId === p.id && (state.input.values[t.id] || '').trim()).length;
     const btn = document.createElement('button');
     btn.className = `chip ${state.selectedPanel === p.id ? 'active' : count > 0 ? 'filled' : ''}`;
     btn.textContent = count > 0 ? `${p.shortTitle} (${count})` : p.shortTitle;
@@ -1273,23 +1395,42 @@ function renderEntryForm() {
     widalWrap.appendChild(tbl);
     container.appendChild(widalWrap);
   } else {
+    const allTests = getAllTests(state.profile);
     const tests = q
-      ? ALL_TESTS.filter(t => {
-          const panelTitle = (PANELS.find(p => p.id === t.panelId)?.shortTitle || '').toLowerCase();
+      ? allTests.filter(t => {
+          const panelTitle = (findPanelById(t.panelId, state.profile)?.shortTitle || '').toLowerCase();
           return t.label.toLowerCase().includes(q) || t.id.toLowerCase().includes(q) || (t.group || '').toLowerCase().includes(q) || panelTitle.includes(q);
         })
-      : ALL_TESTS.filter(t => t.panelId === state.selectedPanel);
+      : allTests.filter(t => t.panelId === state.selectedPanel);
     if (q && tests.length === 0) {
       const emptyMsg = document.createElement('div');
       emptyMsg.style.padding = '16px';
       emptyMsg.style.color = 'var(--ink-muted)';
       emptyMsg.textContent = `No tests found for "${state.testSearchQuery}". Try SGPT, SGOT, CBC, Vitamin D, HbA1c, Iron, Urine, or Stool.`;
       container.appendChild(emptyMsg);
+    } else if (!q && tests.length === 0) {
+      const curPanel = findPanelById(state.selectedPanel, state.profile);
+      const box = document.createElement('div');
+      box.style.cssText = 'padding:16px; border:1px dashed var(--border); border-radius:12px; background:#faf7f6; display:flex; flex-direction:column; gap:8px; align-items:flex-start;';
+      const msg = document.createElement('div');
+      msg.style.fontSize = '13px';
+      msg.style.color = 'var(--ink-muted)';
+      msg.textContent = `No parameters added in "${curPanel?.shortTitle || state.selectedPanel}" yet.`;
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'btn btn-tonal btn-sm';
+      editBtn.textContent = '+ Add Tests to this Panel';
+      editBtn.onclick = () => {
+        if (curPanel) openPanelModal(curPanel);
+      };
+      box.appendChild(msg);
+      box.appendChild(editBtn);
+      container.appendChild(box);
     }
     let lastGroup = null;
     tests.forEach(def => {
       const groupHeading = q
-        ? (PANELS.find(p => p.id === def.panelId)?.shortTitle || def.panelId).toUpperCase()
+        ? (findPanelById(def.panelId, state.profile)?.shortTitle || def.panelId).toUpperCase()
         : def.group;
       if (groupHeading && groupHeading !== lastGroup) {
         const g = document.createElement('div');
@@ -1364,7 +1505,7 @@ function refreshNumericFieldStyles(container) {
     if (document.activeElement !== inp && inp.value !== latest) {
       inp.value = latest;
     }
-    const def = ALL_TESTS.find(t => t.id === id);
+    const def = getAllTests(state.profile).find(t => t.id === id);
     if (!def) return;
     const resolved = resolveTestDefinition(def, state.input.sex, state.input.age);
     const ev = evaluateTest(def, latest, state.input.sex, state.input.age);
@@ -1382,7 +1523,7 @@ function refreshNumericFieldStyles(container) {
 }
 
 function renderEntrySummaryAndLiveA4() {
-  const panels = activePanelsFor(state.input.values);
+  const panels = activePanelsFor(state.input.values, state.profile);
   const count = countEnteredTests(state.input.values);
   const flags = countAbnormalFlags(state.input.values, state.input.sex, state.input.age);
   $('entry-summary').textContent = count === 0
@@ -1678,7 +1819,7 @@ function renderReportsTab() {
     const meta = document.createElement('div');
     meta.style.fontSize = '12.5px';
     meta.style.color = 'var(--ink-muted)';
-    const pNames = (rep.panels || []).map(pid => PANELS.find(p => p.id === pid)?.shortTitle || pid).join(', ');
+    const pNames = (rep.panels || []).map(pid => findPanelById(pid, state.profile)?.shortTitle || pid).join(', ');
     meta.textContent = `${rep.reportedOn || rep.reportDateIso} • ${rep.patientCode || '--'} • ${rep.age || '--'}Y/${rep.sex || 'M'} • ${displayDoctorName(rep.referredBy)} • ${pNames || 'Lab'}`;
     left.appendChild(title);
     left.appendChild(meta);
@@ -1774,7 +1915,7 @@ function openWhatsAppShare(targetInput) {
   const labName = (state.profile.labName || 'SERUM GROUP').trim();
   const ptName = (rep.patientName || 'Patient').trim();
   const ptCode = (rep.patientCode || '').trim();
-  const panels = activePanelsFor(rep.values || {}).map(pid => PANELS.find(p => p.id === pid)?.shortTitle || pid);
+  const panels = activePanelsFor(rep.values || {}, state.profile).map(pid => findPanelById(pid, state.profile)?.shortTitle || pid);
   const customCount = getCustomTests(rep.values || {}).length;
   if (customCount > 0) panels.push(`+${customCount} Custom`);
   const summary = panels.join(', ') || 'Pathology Report';
@@ -1949,7 +2090,7 @@ const readBillingInputs = () => {
 $('in-bill-mode').addEventListener('change', readBillingInputs);
 
 $('btn-auto-rate').onclick = () => {
-  const suggested = calculateSuggestedTotal(state.input.values, state.profile.panelRates);
+  const suggested = calculateSuggestedTotal(state.input.values, state.profile.panelRates, undefined, state.profile.testRates, state.profile);
   if (suggested <= 0) {
     showToast('Select a Lab Package or enter test values first');
     return;
@@ -2292,60 +2433,31 @@ $('btn-clear-sign').onclick = () => {
   showToast('Doctor signature removed');
 };
 
-// Rate List & Packages Save/Reset & UI Handlers
+// Panel Rate List, Packages & Panels CRUD UI Handlers
 $('in-rate-search').oninput = e => {
   state.rateSearchQuery = e.target.value;
   renderBrandingAndRatesSettings();
 };
-$('btn-rate-mode-tests').onclick = () => {
-  state.rateMode = 'tests';
-  $('btn-rate-mode-tests').className = 'btn btn-tonal btn-sm active';
-  $('btn-rate-mode-panels').className = 'btn btn-outline btn-sm';
-  renderBrandingAndRatesSettings();
-};
-$('btn-rate-mode-panels').onclick = () => {
-  state.rateMode = 'panels';
-  $('btn-rate-mode-panels').className = 'btn btn-tonal btn-sm active';
-  $('btn-rate-mode-tests').className = 'btn btn-outline btn-sm';
-  renderBrandingAndRatesSettings();
-};
 
 $('btn-save-rates').onclick = () => {
-  const mode = state.rateMode || 'tests';
-  if (mode === 'tests') {
-    const nextRates = { ...(state.profile.testRates || {}) };
-    document.querySelectorAll('#rates-grid input[data-rate-test]').forEach(inp => {
-      const tid = inp.dataset.rateTest;
-      const val = Math.max(0, Math.min(99999, parseInt(inp.value, 10) || 0));
-      nextRates[tid] = val;
-    });
-    state.profile.testRates = nextRates;
-    showToast('Individual test rates (₹) saved');
-  } else {
-    const nextRates = {};
-    document.querySelectorAll('#rates-grid input[data-rate-panel]').forEach(inp => {
-      const pid = inp.dataset.ratePanel;
-      const val = Math.max(0, Math.min(99999, parseInt(inp.value, 10) || 0));
-      nextRates[pid] = val;
-    });
-    state.profile.panelRates = nextRates;
-    showToast('Panel rates (₹) saved');
-  }
+  const nextRates = { ...(state.profile.panelRates || {}) };
+  document.querySelectorAll('#rates-grid input[data-rate-panel]').forEach(inp => {
+    const pid = inp.dataset.ratePanel;
+    const val = Math.max(0, Math.min(99999, parseInt(inp.value, 10) || 0));
+    nextRates[pid] = val;
+  });
+  state.profile.panelRates = nextRates;
   persistProfile();
+  renderPanelsMgmtList();
   syncBillingAndStatusToDom();
+  showToast('Panel rates (₹) saved');
 };
 $('btn-reset-rates').onclick = () => {
-  const mode = state.rateMode || 'tests';
-  if (mode === 'tests') {
-    state.profile.testRates = { ...DEFAULT_TEST_RATES };
-    showToast('Test rates reset to defaults');
-  } else {
-    state.profile.panelRates = { ...DEFAULT_PANEL_RATES };
-    showToast('Panel rates reset to defaults');
-  }
+  state.profile.panelRates = { ...DEFAULT_PANEL_RATES };
   persistProfile();
   renderBrandingAndRatesSettings();
   syncBillingAndStatusToDom();
+  showToast('Panel rates reset to defaults');
 };
 
 $('btn-open-add-pkg').onclick = () => openPackageModal(null);
@@ -2378,6 +2490,68 @@ $('modal-pkg-save').onclick = () => {
   renderPackagesStrip();
   closePackageModal();
 };
+
+if ($('btn-open-add-panel')) $('btn-open-add-panel').onclick = () => openPanelModal(null);
+if ($('btn-reset-panels')) {
+  $('btn-reset-panels').onclick = () => {
+    state.profile = restoreDefaultPanels(state.profile);
+    persistProfile();
+    renderBrandingAndRatesSettings();
+    renderPanelStrip();
+    renderPackagesStrip();
+    renderEntryForm();
+    renderFullPreview();
+    showToast('Default panels restored');
+  };
+}
+if ($('btn-modal-panel-add-test')) {
+  $('btn-modal-panel-add-test').onclick = () => appendPanelTestModalRow({ label: '', unit: '', normal: '' });
+}
+if ($('modal-panel-cancel')) $('modal-panel-cancel').onclick = closePanelModal;
+if ($('modal-panel-save')) {
+  $('modal-panel-save').onclick = () => {
+    const id = $('modal-panel-id').value.trim();
+    const shortTitle = $('modal-panel-name').value.trim();
+    if (!shortTitle) {
+      showToast('Please enter panel name');
+      return;
+    }
+    const rawHeading = $('modal-panel-heading').value.trim();
+    const reportHeading = rawHeading || `**  REPORT  OF  ${shortTitle.toUpperCase()}`;
+    const rate = Math.max(0, Math.min(99999, parseInt($('modal-panel-rate').value, 10) || 0));
+
+    const isCustom = !id || id.startsWith('panel_custom_');
+    const tests = [];
+    if (isCustom) {
+      document.querySelectorAll('#modal-panel-tests-list .panel-modal-test-row').forEach(row => {
+        const label = row.querySelector('input[data-field="label"]')?.value.trim() || '';
+        const unit = row.querySelector('input[data-field="unit"]')?.value.trim() || '';
+        const normal = row.querySelector('input[data-field="normal"]')?.value.trim() || '';
+        if (label) {
+          tests.push({ id: row.dataset.testId || '', label, unit, normal });
+        }
+      });
+    }
+
+    const panelData = { shortTitle, reportHeading, rate, ...(isCustom ? { tests } : {}) };
+    if (id) {
+      state.profile = updatePanel(state.profile, id, panelData);
+      showToast(`Panel "${shortTitle}" updated`);
+    } else {
+      state.profile = addCustomPanel(state.profile, panelData);
+      const added = (state.profile.customPanels || []).slice(-1)[0];
+      if (added) state.selectedPanel = added.id;
+      showToast(`Panel "${shortTitle}" added`);
+    }
+    persistProfile();
+    renderBrandingAndRatesSettings();
+    renderPanelStrip();
+    renderPackagesStrip();
+    renderEntryForm();
+    renderFullPreview();
+    closePanelModal();
+  };
+}
 
 // PWA Install Prompt & Service Worker Registration + Online/Offline Auto-Sync
 let deferredInstallPrompt = null;

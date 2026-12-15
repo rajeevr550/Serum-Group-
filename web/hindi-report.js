@@ -1,12 +1,12 @@
 // Instant, offline, medically accurate Hindi (Devanagari) translator for pathology reports
 // and cash receipts — exact parity with Android LabReportHindiTranslator.kt & WhatsAppSummaryBuilder.kt.
 import {
-  ALL_TESTS,
-  PANELS,
   WIDAL_ANTIGENS,
   WIDAL_DILUTIONS,
   activePanelsFor,
   evaluateTest,
+  findPanelById,
+  getAllTests,
   getBillingInfo,
   getCustomTests,
   getRemarks,
@@ -14,7 +14,7 @@ import {
   reportStatusLabel,
   widalCellsFor,
   widalOverallResult
-} from './catalog.js?v=20261214b';
+} from './catalog.js?v=20261215a';
 
 export const PANEL_HEADINGS_HI = {
   CBC: '**  सम्पूर्ण रक्त गणना जांच रिपोर्ट (CBC)  **',
@@ -539,7 +539,7 @@ export function buildWhatsAppSummaryText(input, profile = {}, hindi = Boolean(pr
   const statusCode = getReportStatus(values);
   const statusText = reportStatusHi(statusCode, reportStatusLabel(statusCode), hindi);
 
-  const activePanels = activePanelsFor(values).map(pid => PANELS.find(p => p.id === pid)?.shortTitle || pid);
+  const activePanels = activePanelsFor(values, profile).map(pid => findPanelById(pid, profile)?.shortTitle || pid);
   const customTests = getCustomTests(values);
   if (customTests.length > 0) {
     activePanels.push(hindi ? `+${customTests.length} अन्य` : `+${customTests.length} Custom`);
@@ -547,7 +547,7 @@ export function buildWhatsAppSummaryText(input, profile = {}, hindi = Boolean(pr
   const panelsText = activePanels.join(', ') || (hindi ? 'पैथोलॉजी जांच' : 'Pathology Report');
 
   const allEntries = [];
-  ALL_TESTS.forEach(def => {
+  getAllTests(profile).forEach(def => {
     if (WIDAL_ANTIGEN_ID_SET.has(def.id)) return;
     const raw = String(values[def.id] || '').trim();
     if (!raw) return;

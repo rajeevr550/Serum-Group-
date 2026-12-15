@@ -1,12 +1,12 @@
 import {
-  ALL_TESTS,
-  PANELS,
   WIDAL_ANTIGENS,
   WIDAL_DILUTIONS,
   activePanelsFor,
   buildBillLineItems,
   displayDoctorName,
   evaluateTest,
+  findPanelById,
+  getAllTests,
   getBillingInfo,
   getCustomTests,
   getPatientPhone,
@@ -15,7 +15,7 @@ import {
   resolveTestDefinition,
   widalCellsFor,
   widalOverallResult
-} from './catalog.js?v=20261214b';
+} from './catalog.js?v=20261215a';
 import {
   ageSexHi,
   collectionNoteHi,
@@ -32,8 +32,8 @@ import {
   technicianLabelHi,
   testLabelHi,
   widalAntigenHi
-} from './hindi-report.js?v=20261214b';
-import { buildQrSvg } from './qr-code.js?v=20261214b';
+} from './hindi-report.js?v=20261215a';
+import { buildQrSvg } from './qr-code.js?v=20261215a';
 
 // Conservative A4 body budget (mm) after reserving header, patient box, signature, footer & print safety margin
 const HEADING_MM = 9.8;
@@ -163,7 +163,7 @@ function buildQrPayload(input, profile, panels, customCount) {
   const code = (input.patientCode || 'N/A').trim().slice(0, 20);
   const name = (input.patientName || 'PATIENT').trim().toUpperCase().slice(0, 24);
   const dt = (input.reportedOn || input.receivedOn || '').trim().slice(0, 12);
-  const tags = panels.map(pid => PANELS.find(p => p.id === pid)?.shortTitle || pid);
+  const tags = panels.map(pid => findPanelById(pid, profile)?.shortTitle || pid);
   if (customCount > 0) tags.push(`+${customCount} Custom`);
   const summary = tags.join(',').slice(0, 24) || 'LAB';
   return `LAB:${lab}|ID:${code}|PT:${name}|DT:${dt}|${summary}`.slice(0, 102);
@@ -188,15 +188,16 @@ function continuationHeading(baseHeading, hi) {
   return baseHeading.includes(suffix) ? baseHeading : `${baseHeading}${suffix}`;
 }
 
-function buildReportBlocks(input, panels, customTests, hi) {
+function buildReportBlocks(input, panels, customTests, hi, profile = null) {
   const values = input.values || {};
+  const allTests = getAllTests(profile);
   const blocks = [];
   const defaultCols = hi
     ? ['जांच का नाम', 'परिणाम', 'इकाई', 'सामान्य सीमा']
     : ['INVESTIGATION', 'RESULT', 'UNITS', 'NORMAL RANGE'];
 
   panels.forEach(panelId => {
-    const panelMeta = PANELS.find(p => p.id === panelId);
+    const panelMeta = findPanelById(panelId, profile);
     if (!panelMeta) return;
     const heading = panelHeadingHi(panelId, panelMeta.reportHeading, hi);
 
@@ -217,10 +218,12 @@ function buildReportBlocks(input, panels, customTests, hi) {
       return;
     }
 
-    const cultureTestId = ['urine_culture', 'pus_culture', 'blood_culture', 'throat_swab'].find(id => (values[id] || '').trim() && (PANELS.find(p=>p.id===panelId)?.id === 'URINE' || panelId === 'SPUTUM_CULTURE'));
+    const cultureTestId = ['urine_culture', 'pus_culture', 'blood_culture', 'throat_swab'].find(
+      id => (values[id] || '').trim() && (panelId === 'URINE' || panelId === 'SPUTUM_CULTURE')
+    );
     if (cultureTestId && (panelId === 'URINE' || panelId === 'SPUTUM_CULTURE')) {
       const val = values[cultureTestId].trim();
-      const testDef = ALL_TESTS.find(t => t.id === cultureTestId);
+      const testDef = allTests.find(t => t.id === cultureTestId);
       const testLabel = testDef ? testDef.label : 'CULTURE & SENSITIVITY TEST';
       const isNoGrowth = val.toLowerCase().includes('no growth') || val.toLowerCase().includes('negative');
       const commentLines = isNoGrowth
@@ -252,7 +255,7 @@ function buildReportBlocks(input, panels, customTests, hi) {
       return;
     }
 
-    const tests = ALL_TESTS.filter(t => t.panelId === panelId && (values[t.id] || '').trim());
+    const tests = allTests.filter(t => t.panelId === panelId && (values[t.id] || '').trim());
     if (tests.length === 0) return;
 
     const entries = [];
@@ -541,7 +544,7 @@ export function buildPatientA4Sheet(input, profile) {
   const stack = el('div', 'a4-pages-stack');
 
   const values = input.values || {};
-  const panels = activePanelsFor(values);
+  const panels = activePanelsFor(values, profile);
   const customTests = getCustomTests(values);
   const remarks = getRemarks(values);
 
@@ -569,7 +572,7 @@ export function buildPatientA4Sheet(input, profile) {
 
   const budgetMm = 175;
   const tailHeightMm = END_QR_MM + estimateRemarksHeightMm(remarks, hi);
-  const blocks = buildReportBlocks(input, panels, customTests, hi);
+  const blocks = buildReportBlocks(input, panels, customTests, hi, profile);
   const pages = paginateReportBlocks(blocks, tailHeightMm, budgetMm, hi);
   const totalPages = pages.length;
 
@@ -676,7 +679,7 @@ export function buildRegisterA4Sheet({ title, subtitle, reports, doctorSummaries
         tr.appendChild(el('td', 'a4-val-bold', (r.patientName || '').toUpperCase()));
         tr.appendChild(el('td', '', `${r.age || '--'}Y/${r.sex || 'M'}`));
         tr.appendChild(el('td', '', displayDoctorName(r.referredBy)));
-        const panelNames = (r.panels || []).map(pid => PANELS.find(p => p.id === pid)?.shortTitle || pid).join(', ');
+        const panelNames = (r.panels || []).map(pid => findPanelById(pid, profile)?.shortTitle || pid).join(', ');
         tr.appendChild(el('td', '', panelNames || 'Lab'));
         table.appendChild(tr);
       });
@@ -712,7 +715,7 @@ export function buildBillReceiptA4Sheet(input, profile) {
   );
 
   const values = input.values || {};
-  const rates = resolvePanelRates(profile.panelRates);
+  const rates = resolvePanelRates(profile.panelRates, profile);
   const lineItems = buildBillLineItems(values, rates, undefined, profile?.testRates, profile);
   const billing = getBillingInfo(values);
   const itemsSum = lineItems.reduce((sum, item) => sum + item.amount, 0);

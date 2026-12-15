@@ -12,7 +12,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=20261214b" />
+  <link rel="stylesheet" href="./styles.css?v=20261215a" />
 </head>
 <body>
   <!-- Sign-In Screen -->
@@ -499,21 +499,17 @@
             </div>
           </div>
 
-          <!-- Itemized Test & Panel Rate List (₹) -->
+          <!-- Panel Rate List (₹) -->
           <div class="card">
             <div class="card-title">
-              <span>Test &amp; Panel Rate List (₹)</span>
+              <span>Panel Rate List (₹)</span>
               <div style="display:flex; gap:6px;">
                 <button type="button" id="btn-save-rates" class="btn btn-primary btn-sm">Save Rates</button>
                 <button type="button" id="btn-reset-rates" class="btn btn-outline btn-sm">Reset Defaults</button>
               </div>
             </div>
             <div style="display:flex; gap:8px; margin-bottom:10px; align-items:center;">
-              <input id="in-rate-search" class="input" placeholder="Search tests or panels (e.g. Hb, SGPT)..." style="flex:1;" />
-              <div class="btn-group" style="display:flex; gap:4px;">
-                <button type="button" id="btn-rate-mode-tests" class="btn btn-tonal btn-sm active">Tests</button>
-                <button type="button" id="btn-rate-mode-panels" class="btn btn-outline btn-sm">Panels</button>
-              </div>
+              <input id="in-rate-search" class="input" placeholder="Search panels (e.g. CBC, LFT, KFT)..." style="flex:1;" />
             </div>
             <div id="rates-grid" class="rates-grid"></div>
           </div>
@@ -531,9 +527,12 @@
           <div class="card" style="grid-column: 1 / -1;">
             <div class="card-title">
               <span>Test Panels Management (Rename, Edit, Add, Delete)</span>
-              <button type="button" id="btn-open-add-panel" class="btn btn-primary btn-sm">+ Add Panel</button>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button type="button" id="btn-reset-panels" class="btn btn-outline btn-sm">Reset Panels</button>
+                <button type="button" id="btn-open-add-panel" class="btn btn-primary btn-sm">+ Add Panel</button>
+              </div>
             </div>
-            <div id="panels-mgmt-list" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap:8px; max-height:360px; overflow-y:auto; padding-right:4px;"></div>
+            <div id="panels-mgmt-list" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap:8px; max-height:380px; overflow-y:auto; padding-right:4px;"></div>
           </div>
         </div>
       </section>
@@ -569,6 +568,14 @@
         <input type="hidden" id="modal-panel-id" />
         <div class="field"><label>Panel Title / Short Name</label><input id="modal-panel-name" class="input" placeholder="e.g. Allergy Panel" /></div>
         <div class="field"><label>Report Heading (PDF)</label><input id="modal-panel-heading" class="input" placeholder="e.g. **  REPORT  OF  ALLERGY  PROFILE" /></div>
+        <div class="field"><label>Panel Rate (₹)</label><input id="modal-panel-rate" type="number" min="0" max="99999" class="input" placeholder="200" /></div>
+        <div id="modal-panel-tests-wrap" class="field">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <label style="margin:0;">Panel Tests / Parameters (Optional)</label>
+            <button type="button" id="btn-modal-panel-add-test" class="btn btn-tonal btn-sm">+ Add Test</button>
+          </div>
+          <div id="modal-panel-tests-list" style="display:grid; gap:6px; max-height:170px; overflow-y:auto;"></div>
+        </div>
       </div>
       <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:16px;">
         <button type="button" id="modal-panel-cancel" class="btn btn-outline btn-sm">Cancel</button>
@@ -581,6 +588,6 @@
   <div id="print-stage"></div>
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=20261214c"></script>
+  <script type="module" src="./app.js?v=20261215a"></script>
 </body>
 </html>
