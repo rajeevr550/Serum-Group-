@@ -526,6 +526,15 @@
             </div>
             <div id="packages-mgmt-list" style="display:grid; gap:8px; max-height:360px; overflow-y:auto; padding-right:4px;"></div>
           </div>
+
+          <!-- Lab Panels Management -->
+          <div class="card" style="grid-column: 1 / -1;">
+            <div class="card-title">
+              <span>Test Panels Management (Rename, Edit, Add, Delete)</span>
+              <button type="button" id="btn-open-add-panel" class="btn btn-primary btn-sm">+ Add Panel</button>
+            </div>
+            <div id="panels-mgmt-list" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap:8px; max-height:360px; overflow-y:auto; padding-right:4px;"></div>
+          </div>
         </div>
       </section>
     </main>
@@ -548,6 +557,22 @@
       <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:16px;">
         <button type="button" id="modal-pkg-cancel" class="btn btn-outline btn-sm">Cancel</button>
         <button type="button" id="modal-pkg-save" class="btn btn-primary btn-sm">Save Package</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add/Edit Panel Modal -->
+  <div id="modal-panel" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-title"><span id="modal-panel-title">Add Test Panel</span></div>
+      <div style="display:grid; gap:10px; margin-top:10px;">
+        <input type="hidden" id="modal-panel-id" />
+        <div class="field"><label>Panel Title / Short Name</label><input id="modal-panel-name" class="input" placeholder="e.g. Allergy Panel" /></div>
+        <div class="field"><label>Report Heading (PDF)</label><input id="modal-panel-heading" class="input" placeholder="e.g. **  REPORT  OF  ALLERGY  PROFILE" /></div>
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:16px;">
+        <button type="button" id="modal-panel-cancel" class="btn btn-outline btn-sm">Cancel</button>
+        <button type="button" id="modal-panel-save" class="btn btn-primary btn-sm">Save Panel</button>
       </div>
     </div>
   </div>

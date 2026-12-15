@@ -985,6 +985,62 @@ export function deletePackage(profile, pkgId) {
   return nextProfile;
 }
 
+export function getAllPanels(profile) {
+  const custom = profile?.customPanels || [];
+  const edited = profile?.editedPanels || {};
+  const base = PANELS.map(p => edited[p.id] ? { ...p, ...edited[p.id] } : p);
+  return [...base, ...custom];
+}
+
+export function findPanelById(id, profile = null) {
+  if (!id) return null;
+  const list = profile ? getAllPanels(profile) : PANELS;
+  return list.find(p => p.id === id) || null;
+}
+
+export function addCustomPanel(profile, panelData) {
+  const nextProfile = { ...(profile || {}) };
+  const custom = [...(nextProfile.customPanels || [])];
+  const id = `panel_custom_${Date.now()}`;
+  const shortTitle = String(panelData.shortTitle || 'Custom Panel').trim().slice(0, 30);
+  const reportHeading = String(panelData.reportHeading || '**  REPORT  OF  CUSTOM  PANEL').trim().slice(0, 80);
+  custom.push({ id, shortTitle, reportHeading });
+  nextProfile.customPanels = custom;
+  return nextProfile;
+}
+
+export function updatePanel(profile, panelId, panelData) {
+  const nextProfile = { ...(profile || {}) };
+  const custom = [...(nextProfile.customPanels || [])];
+  const cIndex = custom.findIndex(p => p.id === panelId);
+  if (cIndex >= 0) {
+    custom[cIndex] = {
+      ...custom[cIndex],
+      shortTitle: String(panelData.shortTitle || custom[cIndex].shortTitle).trim().slice(0, 30),
+      reportHeading: String(panelData.reportHeading || custom[cIndex].reportHeading).trim().slice(0, 80)
+    };
+    nextProfile.customPanels = custom;
+  } else {
+    const edited = { ...(nextProfile.editedPanels || {}) };
+    edited[panelId] = {
+      shortTitle: String(panelData.shortTitle || '').trim().slice(0, 30),
+      reportHeading: String(panelData.reportHeading || '').trim().slice(0, 80)
+    };
+    nextProfile.editedPanels = edited;
+  }
+  return nextProfile;
+}
+
+export function deletePanel(profile, panelId) {
+  const nextProfile = { ...(profile || {}) };
+  const custom = (nextProfile.customPanels || []).filter(p => p.id !== panelId);
+  nextProfile.customPanels = custom;
+  const edited = { ...(nextProfile.editedPanels || {}) };
+  delete edited[panelId];
+  nextProfile.editedPanels = edited;
+  return nextProfile;
+}
+
 export const DEFAULT_PANEL_RATES = {
   CBC: 250,
   LFT: 400,
