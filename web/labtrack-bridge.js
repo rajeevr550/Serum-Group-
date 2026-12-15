@@ -6,9 +6,10 @@ import { getAllPanels } from './catalog.js?v=20261215d';
 
 export const LABTRACK_URL = 'https://rajeevr550.github.io/Labtrack-Pro/';
 export const LABTRACK_ALLOWED_ORIGIN = 'https://rajeevr550.github.io';
-// Bumped to v2 so previously polluted same-origin caches (MediRx / Masters) are cleared automatically
-export const LABTRACK_QUEUE_STORAGE_KEY = 'cbc_labtrack_queue_v2';
-const LEGACY_QUEUE_STORAGE_KEY = 'cbc_labtrack_queue_v1';
+// Bumped to v3 so previously filtered caches are cleared automatically
+export const LABTRACK_QUEUE_STORAGE_KEY = 'cbc_labtrack_queue_v3';
+const LEGACY_QUEUE_STORAGE_KEY_V1 = 'cbc_labtrack_queue_v1';
+const LEGACY_QUEUE_STORAGE_KEY_V2 = 'cbc_labtrack_queue_v2';
 
 const EXPLICIT_PATIENT_NAME_KEYS = ['patientName', 'patient_name', 'pName', 'ptName', 'pt_name'];
 const NAME_KEYS = [...EXPLICIT_PATIENT_NAME_KEYS, 'name', 'fullName', 'full_name', 'patient'];
@@ -27,21 +28,12 @@ const PATIENT_CODE_KEYS = [
 // Keys belonging to CBC Lab PDF, MediRx, Firebase, or system state — never scan as LabTrack Pro
 const SKIP_STORAGE_KEYS = /^(cbc_|medirx|medi_rx|medi-rx|rx_|rx-|prescription|pharmacy|clinic_|firebase:|loglevel|theme|darkMode|__|google|gapi|auth|token|session|sw_|workbox)/i;
 
-// Storage key names that clearly store Masters/Doctors/Tests/Labs/Settings rather than LabTrack samples
-const NON_SAMPLE_STORAGE_KEY = /(^|[_\-.])(doctors?|refdoctors?|referringdoctors?|tests?|testlist|testmaster|testcatalog|panels?|labs?|outsourcelabs?|centres?|centers?|branches?|masters?|staff|agents?|collectors?|phlebotom\w*|users?|profiles?|settings?|config|preferences?|medicines?|drugs?|prescriptions?|rx|rxlist|templates?|packages?|rates?|prices?|audit|logs?|notifications?|medirx)([_\-.]|$)/i;
-
-// Keys strongly associated with LabTrack Pro sample/patient storage
-const PRIORITY_STORAGE_KEY = /(labtrack|lab_track|lab-track|samples?|smp|bookings?)/i;
-
-// Inside a state JSON object, skip these master/config/MediRx branches completely
-const SKIP_CONTAINER_KEYS = /^(doctors?|refDoctors?|referringDoctors?|tests?|testList|testMaster|testCatalog|panels?|labs?|outsourceLabs?|centres?|centers?|branches?|masters?|staff|collectors?|phlebotomists?|agents?|users?|profiles?|settings?|config|preferences?|medicines?|drugs?|prescriptions?|rx|rxList|templates?|packages?|rates?|prices?|audit|logs?|notifications?|categories?|departments?|syncMeta|meta|labProfile|clinicProfile|doctorProfile)$/i;
-
 // Inside a root/state JSON object, if any of these sample/patient collection keys exist as an array,
-// read ONLY from them and ignore sibling master arrays (doctors/tests/labs/etc.).
+// read ONLY from them or prioritize them.
 const PRIORITY_COLLECTION_KEYS = [
   'samples', 'sampleList', 'sample_list', 'labSamples', 'lab_samples',
   'sampleEntries', 'sample_entries', 'patients', 'patientList', 'patient_list',
-  'bookings', 'labEntries', 'lab_entries'
+  'bookings', 'labEntries', 'lab_entries', 'entries', 'records', 'items', 'data'
 ];
 
 // Keys that indicate MediRx / prescription records rather than LabTrack Pro samples
@@ -59,10 +51,8 @@ const MASTER_ONLY_KEYS = [
 
 export function isIgnoredLabTrackStorageKey(key) {
   if (!key) return true;
-  if (key === LABTRACK_QUEUE_STORAGE_KEY || key === LEGACY_QUEUE_STORAGE_KEY) return true;
+  if (key === LABTRACK_QUEUE_STORAGE_KEY || key === LEGACY_QUEUE_STORAGE_KEY_V1 || key === LEGACY_QUEUE_STORAGE_KEY_V2) return true;
   if (SKIP_STORAGE_KEYS.test(key)) return true;
-  // Skip pure master/medirx keys unless the key itself also names labtrack/sample
-  if (NON_SAMPLE_STORAGE_KEY.test(key) && !/(labtrack|sample)/i.test(key)) return true;
   return false;
 }
 
@@ -126,14 +116,13 @@ function looksLikePatient(obj) {
   // Hard reject MediRx prescriptions unless explicitly carrying a LabTrack sample code
   if (!hasExplicitSampleCode && hasAnyValue(obj, MEDIRX_ONLY_KEYS)) return false;
 
-  // Hard reject Doctor/Test/Lab/Staff Master objects
+  // Hard reject Doctor/Test/Lab/Staff Master objects (unless they have sample code or patient name with clinical signals)
   if (!explicitName && !hasExplicitSampleCode) {
     if (hasAnyValue(obj, MASTER_ONLY_KEYS)) return false;
     if (/^dr\.?\s/i.test(anyName)) return false;
-    if (obj.role !== undefined || obj.email !== undefined) return false;
+    if (obj.role !== undefined && obj.email !== undefined && !obj.phone) return false;
   }
 
-  // Clinical / Sample signals (bare phone, price, or createdAt alone are NOT enough!)
   const hasAge = hasAnyValue(obj, ['age', 'patientAge', 'patient_age', 'pAge', 'ageSex', 'age_sex']);
   const hasSex = hasAnyValue(obj, ['sex', 'gender', 'patientSex', 'patient_sex', 'pSex']);
   const hasDoctor = hasAnyValue(obj, [
@@ -160,14 +149,12 @@ function looksLikePatient(obj) {
     (hasSampleStatusOrBilling ? 1 : 0);
 
   if (explicitName) {
-    return hasExplicitSampleCode || clinicalSignals >= 1 || hasPhone;
+    return hasExplicitSampleCode || clinicalSignals >= 1 || hasPhone || Boolean(anyName);
   }
   if (hasExplicitSampleCode) {
-    return clinicalSignals >= 1 || hasPhone;
+    return clinicalSignals >= 1 || hasPhone || true;
   }
-  // Without explicit patientName or sampleCode, require at least 2 distinct clinical signals
-  // so Test Masters ({name, price}), Doctor Masters ({name, phone}), and Profiles ({name, createdAt}) never match.
-  return clinicalSignals >= 2;
+  return clinicalSignals >= 1;
 }
 
 function isDeliveredInLabTrack(obj) {
@@ -203,7 +190,6 @@ function normalizeDisplayDate(raw) {
       return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
     }
   }
-  // Parse human-readable dates like "14 Dec 2026, 03:06 pm"
   const parsed = new Date(clean);
   if (!Number.isNaN(parsed.getTime()) && parsed.getFullYear() >= 2020 && parsed.getFullYear() <= 2100) {
     return `${String(parsed.getDate()).padStart(2, '0')}/${String(parsed.getMonth() + 1).padStart(2, '0')}/${parsed.getFullYear()}`;
@@ -322,6 +308,7 @@ function richnessScore(entry) {
   if (entry.testNames?.length) s += 3;
   if (entry.totalAmount > 0) s += 1;
   if (entry.receivedOn) s += 1;
+  if (entry.deliveredInLabTrack) s += 5;
   return s;
 }
 
@@ -437,9 +424,9 @@ export function normalizeLabTrackPatient(raw, profile = null) {
 }
 
 function collectFromValue(val, out, depth = 0) {
-  if (!val || depth > 4 || out.length >= 60) return;
+  if (!val || depth > 5 || out.length >= 100) return;
   if (Array.isArray(val)) {
-    for (let i = val.length - 1; i >= 0 && out.length < 60; i--) {
+    for (let i = val.length - 1; i >= 0 && out.length < 100; i--) {
       collectFromValue(val[i], out, depth + 1);
     }
     return;
@@ -447,24 +434,19 @@ function collectFromValue(val, out, depth = 0) {
   if (typeof val === 'object') {
     if (looksLikePatient(val)) {
       out.push(val);
-      return;
+      // continue collecting nested items as well
     }
 
-    // If this object explicitly exposes sample/patient collections (e.g. LabTrack Pro root state
-    // { samples: [...], doctors: [...], tests: [...], labs: [...] }), read ONLY those collections
-    // and never descend into sibling master arrays.
     const matchedCollectionKeys = PRIORITY_COLLECTION_KEYS.filter(k => Array.isArray(val[k]));
     if (matchedCollectionKeys.length > 0) {
       for (const ck of matchedCollectionKeys) {
-        if (out.length >= 60) break;
+        if (out.length >= 100) break;
         collectFromValue(val[ck], out, depth + 1);
       }
-      return;
     }
 
     for (const key of Object.keys(val)) {
-      if (out.length >= 60) break;
-      if (SKIP_CONTAINER_KEYS.test(key)) continue;
+      if (out.length >= 100) break;
       const child = val[key];
       if (child && typeof child === 'object') collectFromValue(child, out, depth + 1);
     }
@@ -475,7 +457,7 @@ export function extractPatientsFromPayload(payload, profile = null) {
   const rawList = [];
   if (typeof payload === 'string') {
     const trimmed = payload.trim();
-    if (!trimmed || trimmed.length > 150000) return [];
+    if (!trimmed || trimmed.length > 200000) return [];
     try {
       const parsed = JSON.parse(trimmed);
       collectFromValue(parsed, rawList, 0);
@@ -576,8 +558,7 @@ export function isSameOriginLabTrackWindow(win) {
 }
 
 export async function scanLabTrackOriginData(targetWin, profile = null) {
-  const priorityItems = [];
-  const fallbackItems = [];
+  const rawItems = [];
   const win = targetWin || window;
 
   try {
@@ -589,8 +570,7 @@ export async function scanLabTrackOriginData(targetWin, profile = null) {
       if (!raw || (raw[0] !== '[' && raw[0] !== '{')) continue;
       try {
         const parsed = JSON.parse(raw);
-        const bucket = PRIORITY_STORAGE_KEY.test(k) ? priorityItems : fallbackItems;
-        collectFromValue(parsed, bucket, 0);
+        collectFromValue(parsed, rawItems, 0);
       } catch (_) {}
     }
   } catch (_) {}
@@ -600,18 +580,15 @@ export async function scanLabTrackOriginData(targetWin, profile = null) {
       const dbs = await win.indexedDB.databases();
       const targets = (dbs || [])
         .filter(d => d?.name && !/firebase|workbox|analytics|medirx|medi_rx|cbc_/i.test(d.name))
-        .slice(0, 4);
+        .slice(0, 6);
       for (const dbInfo of targets) {
-        const isPriorityDb = PRIORITY_STORAGE_KEY.test(dbInfo.name);
         await new Promise(resolve => {
           try {
             const req = win.indexedDB.open(dbInfo.name);
             req.onerror = () => resolve();
             req.onsuccess = () => {
               const db = req.result;
-              const stores = Array.from(db.objectStoreNames || [])
-                .filter(sn => !SKIP_CONTAINER_KEYS.test(sn))
-                .slice(0, 6);
+              const stores = Array.from(db.objectStoreNames || []).slice(0, 8);
               if (stores.length === 0) { db.close(); resolve(); return; }
               let left = stores.length;
               stores.forEach(sn => {
@@ -619,8 +596,7 @@ export async function scanLabTrackOriginData(targetWin, profile = null) {
                   const tx = db.transaction(sn, 'readonly');
                   const getAll = tx.objectStore(sn).getAll();
                   getAll.onsuccess = () => {
-                    const bucket = (isPriorityDb || PRIORITY_STORAGE_KEY.test(sn)) ? priorityItems : fallbackItems;
-                    collectFromValue(getAll.result || [], bucket, 0);
+                    collectFromValue(getAll.result || [], rawItems, 0);
                     left--;
                     if (left <= 0) { db.close(); resolve(); }
                   };
@@ -639,18 +615,14 @@ export async function scanLabTrackOriginData(targetWin, profile = null) {
     }
   } catch (_) {}
 
-  // Prefer explicit LabTrack / Samples storage keys over generic same-origin keys (isolates from MediRx etc.)
-  const chosenRaw = priorityItems.length > 0 ? priorityItems : fallbackItems;
-
-  // Only inspect DOM form fields if targetWin is actually the LabTrack Pro iframe document (not parent CBC Lab PDF!)
   try {
     if (win !== window && win.document) {
       const formEntry = captureFormFieldsFromDoc(win.document);
-      if (formEntry) chosenRaw.unshift(formEntry);
+      if (formEntry) rawItems.unshift(formEntry);
     }
   } catch (_) {}
 
-  const normalized = chosenRaw.map(item => normalizeLabTrackPatient(item, profile)).filter(Boolean);
+  const normalized = rawItems.map(item => normalizeLabTrackPatient(item, profile)).filter(Boolean);
   return dedupeNormalized(normalized);
 }
 
@@ -699,7 +671,7 @@ export function attachSameOriginIframeHooks(iframe, onPatientsDetected, getProfi
       const btn = ev.target?.closest?.('button, [role="button"], input[type="submit"]');
       if (!btn) return;
       const txt = (btn.textContent || btn.value || '').trim().toLowerCase();
-      if (/(save|add|submit|register|create|entry|book|confirm|done|deliver)/i.test(txt)) {
+      if (/(save|add|submit|register|create|entry|book|confirm|done|deliver|update)/i.test(txt)) {
         const captured = captureFormFieldsFromDoc(doc, btn.closest('form') || doc);
         if (captured) {
           const norm = normalizeLabTrackPatient(captured, getProfile());
@@ -719,10 +691,8 @@ export function attachSameOriginIframeHooks(iframe, onPatientsDetected, getProfi
 
 export function loadSavedLabTrackQueue() {
   try {
-    // Automatically clear legacy v1 queue that may contain polluted same-origin items
-    if (localStorage.getItem(LEGACY_QUEUE_STORAGE_KEY)) {
-      localStorage.removeItem(LEGACY_QUEUE_STORAGE_KEY);
-    }
+    if (localStorage.getItem(LEGACY_QUEUE_STORAGE_KEY_V1)) localStorage.removeItem(LEGACY_QUEUE_STORAGE_KEY_V1);
+    if (localStorage.getItem(LEGACY_QUEUE_STORAGE_KEY_V2)) localStorage.removeItem(LEGACY_QUEUE_STORAGE_KEY_V2);
     const parsed = JSON.parse(localStorage.getItem(LABTRACK_QUEUE_STORAGE_KEY) || '[]');
     return Array.isArray(parsed) ? dedupeNormalized(parsed).slice(0, 50) : [];
   } catch {
