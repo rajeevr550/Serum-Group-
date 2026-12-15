@@ -576,10 +576,14 @@ function onLabTrackPatientsReceived(entries, isLiveCapture = false, isManualScan
 
   const existingMap = new Map(state.labTrackPatients.map(p => [p.id, p]));
   let newlyAdded = 0;
+  let newlyDeliveredEntry = null;
 
   const mergedIncoming = incoming.map(item => {
     const prev = existingMap.get(item.id);
     if (!prev) newlyAdded++;
+    if (item.deliveredInLabTrack && (!prev || !prev.deliveredInLabTrack)) {
+      newlyDeliveredEntry = item;
+    }
     return {
       ...item,
       source: prev?.source === 'manual' ? 'manual' : source,
@@ -596,11 +600,11 @@ function onLabTrackPatientsReceived(entries, isLiveCapture = false, isManualScan
   saveLabTrackQueue(state.labTrackPatients);
 
   const newest = mergedIncoming[0];
-  const newestDelivered = mergedIncoming.find(p => p.deliveredInLabTrack && !p.completedInLab) || mergedIncoming.find(p => p.deliveredInLabTrack);
+  const targetAutoFill = newlyDeliveredEntry || mergedIncoming.find(p => p.deliveredInLabTrack && !p.completedInLab) || mergedIncoming.find(p => p.deliveredInLabTrack) || newest;
   const isEntryBlank = !state.input.patientName.trim() && countEnteredTests(state.input.values) === 0;
-  if ((isLiveCapture || newestDelivered) && (state.labTrackAutoFill || newestDelivered) && newest && isEntryBlank) {
-    applyLabTrackPatient(newestDelivered || newest, false);
-    showToast(`LabTrack Pro delivered: ${(newestDelivered || newest).patientName} auto-filled with tests!`);
+  if ((isLiveCapture || newlyDeliveredEntry) && targetAutoFill && isEntryBlank) {
+    applyLabTrackPatient(targetAutoFill, false);
+    showToast(`LabTrack Pro delivered: ${targetAutoFill.patientName} auto-filled with tests!`);
   } else if (isLiveCapture && newest) {
     showToast(`LabTrack Pro: ${newest.patientName} ready in CBC Entry!`);
   } else if (isManualScan) {
