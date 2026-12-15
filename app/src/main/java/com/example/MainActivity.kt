@@ -31,10 +31,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.Biotech
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Medication
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.outlined.Biotech
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Medication
 import androidx.compose.material.icons.outlined.PictureAsPdf
@@ -88,9 +90,11 @@ import com.example.ui.CbcViewModel
 import com.example.ui.components.AuthScreen
 import com.example.ui.components.LabEntryScreen
 import com.example.ui.components.LabSettingsScreen
+import com.example.ui.components.LabTrackProScreen
 import com.example.ui.components.MediRxScreen
 import com.example.ui.components.PdfPreviewScreen
 import com.example.ui.components.ReportsRegisterScreen
+import com.example.ui.components.rememberLabTrackWebState
 import com.example.ui.components.rememberMediRxWebState
 import com.example.ui.theme.CbcReportTheme
 import com.example.ui.theme.NormalTeal
@@ -188,6 +192,7 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val mediRxWebState = rememberMediRxWebState()
+    val labTrackWebState = rememberLabTrackWebState()
 
     LaunchedEffect(uiState.snackbarMessage) {
         val message = uiState.snackbarMessage ?: return@LaunchedEffect
@@ -195,7 +200,11 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
         viewModel.consumeSnackbar()
     }
 
-    BackHandler(enabled = uiState.selectedTab != AppTab.ENTRY && uiState.selectedTab != AppTab.MEDIRX) {
+    BackHandler(
+        enabled = uiState.selectedTab != AppTab.ENTRY &&
+            uiState.selectedTab != AppTab.MEDIRX &&
+            uiState.selectedTab != AppTab.LABTRACK
+    ) {
         viewModel.selectTab(AppTab.ENTRY)
     }
 
@@ -216,6 +225,11 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
             Icons.Filled.PictureAsPdf to Icons.Outlined.PictureAsPdf
         ),
         Triple(
+            AppTab.LABTRACK,
+            stringResource(R.string.tab_labtrack),
+            Icons.Filled.Biotech to Icons.Outlined.Biotech
+        ),
+        Triple(
             AppTab.MEDIRX,
             stringResource(R.string.tab_medirx),
             Icons.Filled.Medication to Icons.Outlined.Medication
@@ -228,6 +242,7 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
     )
 
     val reportsBadgeCount = uiState.allLabReports.size
+    val labTrackPendingCount = uiState.labTrackPatients.count { !it.completedInLab }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
@@ -244,6 +259,7 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
                                     AppTab.ENTRY -> uiState.labProfile.labName
                                     AppTab.REPORTS -> stringResource(R.string.tab_reports)
                                     AppTab.PREVIEW -> stringResource(R.string.tab_preview)
+                                    AppTab.LABTRACK -> stringResource(R.string.tab_labtrack_full)
                                     AppTab.MEDIRX -> stringResource(R.string.tab_medirx)
                                     AppTab.LAB_SETTINGS -> stringResource(R.string.tab_lab_setup)
                                 },
@@ -256,6 +272,7 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
                                 AppTab.ENTRY -> uiState.labProfile.centreSubtitle.ifBlank { "Pathology Report Entry" }
                                 AppTab.REPORTS -> "${uiState.todayReportsCount} Today • ${uiState.allLabReports.size} Total"
                                 AppTab.PREVIEW -> "Instant A4 Vector PDF"
+                                AppTab.LABTRACK -> labTrackWebState.pageTitle.ifBlank { "LabTrack Pro • Auto-Sync to CBC Lab" }
                                 AppTab.MEDIRX -> mediRxWebState.pageTitle.ifBlank { "MediRx Prescription & Pharmacy" }
                                 AppTab.LAB_SETTINGS -> uiState.activeLab?.id?.let { "Lab Code: $it" } ?: "Lab & Sync Settings"
                             }
@@ -366,13 +383,16 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
                                         selected = selected,
                                         icons = icons,
                                         label = label,
-                                        reportsCount = reportsBadgeCount
+                                        reportsCount = reportsBadgeCount,
+                                        labTrackPendingCount = labTrackPendingCount
                                     )
                                 },
                                 label = {
                                     Text(
                                         text = label,
+                                        style = MaterialTheme.typography.labelSmall,
                                         maxLines = 1,
+                                        softWrap = false,
                                         overflow = TextOverflow.Ellipsis,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                     )
@@ -404,7 +424,8 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
                                         selected = selected,
                                         icons = icons,
                                         label = label,
-                                        reportsCount = reportsBadgeCount
+                                        reportsCount = reportsBadgeCount,
+                                        labTrackPendingCount = labTrackPendingCount
                                     )
                                 },
                                 label = { Text(label) },
@@ -433,6 +454,10 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
                                 editingReportId = uiState.editingReportId,
                                 doctorSuggestions = uiState.doctorSuggestions,
                                 matchingPatientHistory = uiState.matchingPatientHistory,
+                                labTrackPatients = uiState.labTrackPatients,
+                                activeLabTrackPatientId = uiState.activeLabTrackPatientId,
+                                activeLabTrackPanels = uiState.activeLabTrackPanels,
+                                activeLabTrackTestNames = uiState.activeLabTrackTestNames,
                                 panelRates = uiState.labProfile.resolvedPanelRates(),
                                 onSelectPanel = viewModel::selectPanel,
                                 onUpdatePatientInfo = viewModel::updatePatientInfo,
@@ -444,6 +469,9 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
                                 onApplyPackage = viewModel::applyLabPackage,
                                 onClearPackage = viewModel::clearLabPackage,
                                 onApplyPreviousPatientDetails = viewModel::applyPreviousPatientDetails,
+                                onApplyLabTrackPatient = { entry -> viewModel.applyLabTrackPatient(entry, switchToEntry = false) },
+                                onDismissLabTrackPatient = viewModel::dismissLabTrackPatient,
+                                onOpenLabTrackTab = { viewModel.selectTab(AppTab.LABTRACK) },
                                 onUpdateReportStatus = viewModel::updateReportStatus,
                                 onUpdateBillingInfo = viewModel::updateBillingInfo,
                                 onAutoCalculateBill = viewModel::applyAutoRateTotal,
@@ -529,6 +557,17 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
                                 }
                             )
 
+                            AppTab.LABTRACK -> LabTrackProScreen(
+                                webState = labTrackWebState,
+                                syncedPatients = uiState.labTrackPatients,
+                                onPatientsReceived = viewModel::onLabTrackPatientsReceived,
+                                onOpenPatientInLab = { entry -> viewModel.applyLabTrackPatient(entry, switchToEntry = true) },
+                                onBackToLab = { viewModel.selectTab(AppTab.ENTRY) },
+                                onShowMessage = { msg ->
+                                    scope.launch { snackbarHostState.showSnackbar(msg) }
+                                }
+                            )
+
                             AppTab.MEDIRX -> MediRxScreen(
                                 webState = mediRxWebState,
                                 onBackToLab = { viewModel.selectTab(AppTab.ENTRY) },
@@ -575,16 +614,22 @@ private fun NavTabIcon(
     selected: Boolean,
     icons: Pair<androidx.compose.ui.graphics.vector.ImageVector, androidx.compose.ui.graphics.vector.ImageVector>,
     label: String,
-    reportsCount: Int
+    reportsCount: Int,
+    labTrackPendingCount: Int = 0
 ) {
-    if (tab == AppTab.REPORTS && reportsCount > 0) {
+    val badgeCount = when (tab) {
+        AppTab.REPORTS -> reportsCount
+        AppTab.LABTRACK -> labTrackPendingCount
+        else -> 0
+    }
+    if (badgeCount > 0) {
         BadgedBox(
             badge = {
                 Badge(
-                    containerColor = MaterialTheme.colorScheme.primary,
+                    containerColor = if (tab == AppTab.LABTRACK) NormalTeal else MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 ) {
-                    Text(if (reportsCount > 99) "99+" else reportsCount.toString())
+                    Text(if (badgeCount > 99) "99+" else badgeCount.toString())
                 }
             }
         ) {

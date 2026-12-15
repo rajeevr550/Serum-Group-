@@ -1,14 +1,15 @@
-const CACHE_NAME = 'cbc-lab-shell-v20261215a';
+const CACHE_NAME = 'cbc-lab-shell-v20261215b';
 const APP_SHELL_URLS = [
   './',
   './index.html',
-  './styles.css?v=20261215a',
-  './app.js?v=20261215a',
-  './catalog.js?v=20261215a',
-  './hindi-report.js?v=20261215a',
-  './render-a4.js?v=20261215a',
-  './qr-code.js?v=20261215a',
-  './firebase-sync.js?v=20261215a',
+  './styles.css?v=20261215b',
+  './app.js?v=20261215b',
+  './catalog.js?v=20261215b',
+  './labtrack-bridge.js?v=20261215b',
+  './hindi-report.js?v=20261215b',
+  './render-a4.js?v=20261215b',
+  './qr-code.js?v=20261215b',
+  './firebase-sync.js?v=20261215b',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png'
@@ -45,9 +46,11 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // Only cache same-origin app shell assets; never intercept Firebase, Firestore, Google Auth, or MediRx
+  // Only cache same-origin app shell assets; never intercept Firebase, Firestore, Google Auth, MediRx, or LabTrack Pro
   if (url.origin !== self.location.origin) return;
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+  const lowerPath = url.pathname.toLowerCase();
+  if (lowerPath.includes('/labtrack-pro') || lowerPath.includes('/medirx')) return;
 
   event.respondWith(
     fetch(req)

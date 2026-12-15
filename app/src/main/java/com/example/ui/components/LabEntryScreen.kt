@@ -103,6 +103,7 @@ import com.example.model.LabPackagePreset
 import com.example.model.LabRateListDefaults
 import com.example.model.LabReferenceRanges
 import com.example.model.LabTestCatalog
+import com.example.model.LabTrackPatientEntry
 import com.example.model.LabTestDefinition
 import com.example.model.ReportBillingInfo
 import com.example.model.ReportStatus
@@ -133,6 +134,10 @@ fun LabEntryScreen(
     editingReportId: String? = null,
     doctorSuggestions: List<String> = emptyList(),
     matchingPatientHistory: List<SyncedLabReport> = emptyList(),
+    labTrackPatients: List<LabTrackPatientEntry> = emptyList(),
+    activeLabTrackPatientId: String? = null,
+    activeLabTrackPanels: List<TestPanelId> = emptyList(),
+    activeLabTrackTestNames: List<String> = emptyList(),
     panelRates: Map<TestPanelId, Int> = LabRateListDefaults.defaultRates,
     onSelectPanel: (TestPanelId) -> Unit,
     onUpdatePatientInfo: ((CbcReportInput) -> CbcReportInput) -> Unit,
@@ -144,6 +149,9 @@ fun LabEntryScreen(
     onApplyPackage: (LabPackagePreset) -> Unit = {},
     onClearPackage: () -> Unit = {},
     onApplyPreviousPatientDetails: (SyncedLabReport) -> Unit = {},
+    onApplyLabTrackPatient: (LabTrackPatientEntry) -> Unit = {},
+    onDismissLabTrackPatient: (String) -> Unit = {},
+    onOpenLabTrackTab: () -> Unit = {},
     onUpdateReportStatus: (ReportStatus) -> Unit = {},
     onUpdateBillingInfo: (ReportBillingInfo) -> Unit = {},
     onAutoCalculateBill: () -> Unit = {},
@@ -337,6 +345,24 @@ fun LabEntryScreen(
                         onClearPackage = onClearPackage,
                         onSelectPanel = onSelectPanel
                     )
+                }
+
+                // LabTrack Pro Synced Patients Strip
+                if (labTrackPatients.isNotEmpty()) {
+                    item(key = "labtrack_synced_patients") {
+                        LabTrackSyncedPatientsCard(
+                            patients = labTrackPatients,
+                            activePatientId = activeLabTrackPatientId,
+                            activePanels = activeLabTrackPanels,
+                            activeTestNames = activeLabTrackTestNames,
+                            selectedPanel = selectedPanel,
+                            input = input,
+                            onApplyPatient = onApplyLabTrackPatient,
+                            onDismissPatient = onDismissLabTrackPatient,
+                            onSelectPanel = onSelectPanel,
+                            onOpenLabTrackTab = onOpenLabTrackTab
+                        )
+                    }
                 }
 
                 if (editingReportId != null) {

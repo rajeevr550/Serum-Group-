@@ -6,6 +6,8 @@
     <string name="tab_preview">PDF Preview</string>
     <string name="tab_preview_short">PDF</string>
     <string name="tab_medirx">MediRx</string>
+    <string name="tab_labtrack">LabTrack</string>
+    <string name="tab_labtrack_full">LabTrack Pro</string>
     <string name="tab_lab_setup">Lab Setup</string>
     <string name="tab_lab_setup_short">Setup</string>
     <string name="medirx_back">MediRx Back</string>
@@ -14,6 +16,12 @@
     <string name="medirx_reload">Reload MediRx</string>
     <string name="medirx_print_pdf">Print / PDF</string>
     <string name="medirx_open_browser">Open MediRx in Browser</string>
+    <string name="labtrack_back">LabTrack Back</string>
+    <string name="labtrack_forward">LabTrack Forward</string>
+    <string name="labtrack_home">LabTrack Home</string>
+    <string name="labtrack_reload">Reload LabTrack Pro</string>
+    <string name="labtrack_sync_to_cbc">Sync</string>
+    <string name="labtrack_open_browser">Open LabTrack Pro in Browser</string>
     <string name="action_generate_pdf">Save &amp; PDF</string>
     <string name="action_load_sample">Sample</string>
     <string name="action_clear_form">Clear</string>

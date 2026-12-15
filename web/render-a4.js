@@ -15,7 +15,7 @@ import {
   resolveTestDefinition,
   widalCellsFor,
   widalOverallResult
-} from './catalog.js?v=20261215a';
+} from './catalog.js?v=20261215b';
 import {
   ageSexHi,
   collectionNoteHi,
@@ -32,8 +32,8 @@ import {
   technicianLabelHi,
   testLabelHi,
   widalAntigenHi
-} from './hindi-report.js?v=20261215a';
-import { buildQrSvg } from './qr-code.js?v=20261215a';
+} from './hindi-report.js?v=20261215b';
+import { buildQrSvg } from './qr-code.js?v=20261215b';
 
 // Conservative A4 body budget (mm) after reserving header, patient box, signature, footer & print safety margin
 const HEADING_MM = 9.8;

@@ -12,7 +12,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=20261215a" />
+  <link rel="stylesheet" href="./styles.css?v=20261215b" />
 </head>
 <body>
   <!-- Sign-In Screen -->
@@ -94,6 +94,11 @@
           <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
           <span class="nav-lbl" data-short="PDF">PDF Preview</span>
         </button>
+        <button class="nav-btn" data-tab="labtrack">
+          <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18h8"/><path d="M3 22h18"/><path d="M14 22a7 7 0 1 0 0-14h-1"/><path d="M9 14h2"/><path d="M9 12a2 2 0 0 1-2-2V6h6v4a2 2 0 0 1-2 2Z"/><path d="M12 6V3a1 1 0 0 0-1-1H9a1 1 0 0 0-1 1v3"/></svg>
+          <span class="nav-lbl" data-short="LabTrack">LabTrack</span>
+          <span id="nav-labtrack-badge" class="badge-count hidden">0</span>
+        </button>
         <button class="nav-btn" data-tab="medirx">
           <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><line x1="8.5" y1="8.5" x2="15.5" y2="15.5"/></svg>
           <span class="nav-lbl" data-short="MediRx">MediRx</span>
@@ -138,6 +143,9 @@
             <span>Editing saved report (Save &amp; Preview updates all devices)</span>
             <button id="btn-cancel-edit" class="btn btn-outline btn-sm">New Report</button>
           </div>
+
+          <!-- LabTrack Pro Synced Patients Strip -->
+          <div id="labtrack-entry-card" class="labtrack-card hidden"></div>
 
           <!-- Patient Details -->
           <div style="display:grid; gap:10px; padding-bottom:12px; border-bottom:1px solid var(--border); margin-bottom:12px;">
@@ -403,7 +411,36 @@
         <div id="full-a4-container" class="a4-canvas-wrap"></div>
       </section>
 
-      <!-- TAB 4: MEDIRX EMBEDDED WORKSPACE -->
+      <!-- TAB 4: LABTRACK PRO EMBEDDED WORKSPACE -->
+      <section id="tab-labtrack" class="hidden">
+        <div class="card medirx-shell-card">
+          <div class="preview-toolbar" style="margin-bottom:8px;">
+            <div>
+              <strong style="color:var(--teal); font-size:15px;">LabTrack Pro → CBC Lab PDF Auto-Sync</strong>
+              <div style="font-size:12px; color:var(--ink-muted);">Patient entries saved in LabTrack Pro automatically appear in CBC Lab PDF (rajeevr550.github.io/Labtrack-Pro/)</div>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" id="btn-labtrack-sync" class="btn btn-primary btn-sm">↻ Sync Patients</button>
+              <button type="button" id="btn-labtrack-autofill" class="btn btn-tonal btn-sm">Auto-Fill: ON</button>
+              <button type="button" id="btn-labtrack-import" class="btn btn-outline btn-sm">Quick Import</button>
+              <button type="button" id="btn-labtrack-reload" class="btn btn-outline btn-sm">Reload</button>
+              <a id="btn-labtrack-open" href="https://rajeevr550.github.io/Labtrack-Pro/" target="_blank" rel="noopener noreferrer" class="btn btn-tonal btn-sm" style="text-decoration:none;">Open Full Tab ↗</a>
+            </div>
+          </div>
+          <div id="labtrack-sync-bar" class="labtrack-sync-bar hidden"></div>
+          <div class="medirx-frame-wrap">
+            <iframe
+              id="labtrack-iframe"
+              title="LabTrack Pro Workspace"
+              class="medirx-iframe"
+              loading="lazy"
+              allow="clipboard-read; clipboard-write"
+            ></iframe>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: MEDIRX EMBEDDED WORKSPACE -->
       <section id="tab-medirx" class="hidden">
         <div class="card medirx-shell-card">
           <div class="preview-toolbar" style="margin-bottom:10px;">
@@ -584,10 +621,27 @@
     </div>
   </div>
 
+  <!-- LabTrack Pro Quick Import Modal (Fallback if Cross-Origin / Manual Paste) -->
+  <div id="modal-labtrack-import" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-title">Import Patient from LabTrack Pro</div>
+      <div style="font-size:12px; color:var(--ink-muted); margin-top:4px; line-height:1.4;">
+        Paste patient details or JSON exported from LabTrack Pro (e.g. Name, Age, Sex, Doctor, Mobile, Tests, Amount).
+      </div>
+      <div style="display:grid; gap:10px; margin-top:10px;">
+        <textarea id="in-labtrack-import" class="input" rows="6" placeholder="Name: Rahul Kumar&#10;Age: 32&#10;Sex: Male&#10;Doctor: Dr. Manish Kumar&#10;Mobile: 9876543210&#10;Tests: CBC, LFT, Sugar"></textarea>
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
+        <button type="button" id="modal-labtrack-cancel" class="btn btn-outline btn-sm">Cancel</button>
+        <button type="button" id="modal-labtrack-save" class="btn btn-primary btn-sm">Import to CBC Entry</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Dedicated Print Container (shown only during window.print()) -->
   <div id="print-stage"></div>
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=20261215a"></script>
+  <script type="module" src="./app.js?v=20261215b"></script>
 </body>
 </html>

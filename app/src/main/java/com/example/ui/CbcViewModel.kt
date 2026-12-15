@@ -16,6 +16,7 @@ import com.example.model.DoctorReportSummary
 import com.example.model.LabPackagePreset
 import com.example.model.LabProfile
 import com.example.model.LabRateListDefaults
+import com.example.model.LabTrackPatientEntry
 import com.example.model.LabWorkspaceDoc
 import com.example.model.PatientHistoryMatcher
 import com.example.model.ReportBillingInfo
@@ -51,6 +52,7 @@ enum class AppTab {
     ENTRY,
     REPORTS,
     PREVIEW,
+    LABTRACK,
     MEDIRX,
     LAB_SETTINGS
 }
@@ -113,7 +115,12 @@ data class CbcUiState(
     val rangeStartIso: String = ReportQueryHelper.todayIsoDate(),
     val rangeEndIso: String = ReportQueryHelper.todayIsoDate(),
     val selectedDoctorKey: String? = null,
-    val selectedDoctorDisplayName: String? = null
+    val selectedDoctorDisplayName: String? = null,
+    // LabTrack Pro live synced patient entries
+    val labTrackPatients: List<LabTrackPatientEntry> = emptyList(),
+    val activeLabTrackPatientId: String? = null,
+    val activeLabTrackPanels: List<TestPanelId> = emptyList(),
+    val activeLabTrackTestNames: List<String> = emptyList()
 )
 
 class CbcViewModel(
@@ -529,6 +536,144 @@ class CbcViewModel(
         }
     }
 
+    fun onLabTrackPatientsReceived(
+        entries: List<LabTrackPatientEntry>,
+        isLiveCapture: Boolean,
+        isManualScan: Boolean
+    ) {
+        if (entries.isEmpty()) {
+            if (isManualScan) {
+                _uiState.update {
+                    it.copy(snackbarMessage = "LabTrack Pro mein koi patient entry nahi mili — pehle patient save karein")
+                }
+            }
+            return
+        }
+
+        _uiState.update { state ->
+            val existingById = state.labTrackPatients.associateBy { it.id }
+            val newlyArrived = mutableListOf<LabTrackPatientEntry>()
+            val mergedMap = LinkedHashMap<String, LabTrackPatientEntry>()
+
+            entries.forEach { incoming ->
+                val prev = existingById[incoming.id]
+                val merged = if (prev != null) {
+                    incoming.copy(completedInLab = prev.completedInLab)
+                } else {
+                    newlyArrived.add(incoming)
+                    incoming
+                }
+                mergedMap[merged.id] = merged
+            }
+            state.labTrackPatients.forEach { old ->
+                if (!mergedMap.containsKey(old.id)) {
+                    mergedMap[old.id] = old
+                }
+            }
+            val mergedList = mergedMap.values.take(50)
+
+            val newest = newlyArrived.firstOrNull() ?: entries.first()
+            val formIsBlank = state.reportInput.patientName.isBlank() &&
+                state.reportInput.countEnteredTests() == 0 &&
+                state.editingReportId == null
+
+            if (isLiveCapture && newlyArrived.isNotEmpty() && formIsBlank) {
+                val prefilled = buildInputFromLabTrack(state, newest)
+                val nextPanel = newest.matchedPanels.firstOrNull() ?: state.selectedPanel
+                recomputeHistory(
+                    state.copy(
+                        labTrackPatients = mergedList,
+                        reportInput = prefilled,
+                        selectedPanel = nextPanel,
+                        activeLabTrackPatientId = newest.id,
+                        activeLabTrackPanels = newest.matchedPanels,
+                        activeLabTrackTestNames = newest.testNames,
+                        snackbarMessage = "LabTrack Pro: ${newest.patientName} CBC Lab Entry mein aa gaya!"
+                    )
+                )
+            } else {
+                val msg = when {
+                    isLiveCapture && newlyArrived.isNotEmpty() ->
+                        "LabTrack Pro: ${newest.patientName} sync ho gaya — Entry tab mein load karein"
+                    isManualScan ->
+                        "LabTrack Pro se ${entries.size} patient${if (entries.size == 1) "" else "s"} sync ho gaye"
+                    else -> state.snackbarMessage
+                }
+                state.copy(
+                    labTrackPatients = mergedList,
+                    snackbarMessage = msg
+                )
+            }
+        }
+    }
+
+    fun applyLabTrackPatient(entry: LabTrackPatientEntry, switchToEntry: Boolean = true) {
+        _uiState.update { state ->
+            val prefilled = buildInputFromLabTrack(state, entry)
+            val targetPanel = entry.matchedPanels.firstOrNull() ?: TestPanelId.CBC
+            recomputeHistory(
+                state.copy(
+                    reportInput = prefilled,
+                    editingReportId = null,
+                    selectedPanel = targetPanel,
+                    selectedTab = if (switchToEntry) AppTab.ENTRY else state.selectedTab,
+                    activeLabTrackPatientId = entry.id,
+                    activeLabTrackPanels = entry.matchedPanels,
+                    activeLabTrackTestNames = entry.testNames,
+                    snackbarMessage = "Loaded ${entry.patientName} from LabTrack Pro"
+                )
+            )
+        }
+    }
+
+    fun dismissLabTrackPatient(entryId: String) {
+        _uiState.update { state ->
+            state.copy(
+                labTrackPatients = state.labTrackPatients.filterNot { it.id == entryId },
+                activeLabTrackPatientId = if (state.activeLabTrackPatientId == entryId) null else state.activeLabTrackPatientId,
+                activeLabTrackPanels = if (state.activeLabTrackPatientId == entryId) emptyList() else state.activeLabTrackPanels,
+                activeLabTrackTestNames = if (state.activeLabTrackPatientId == entryId) emptyList() else state.activeLabTrackTestNames
+            )
+        }
+    }
+
+    private fun buildInputFromLabTrack(state: CbcUiState, entry: LabTrackPatientEntry): CbcReportInput {
+        val today = todayDateString()
+        val received = entry.receivedOn.ifBlank { today }
+        val reported = entry.reportedOn.ifBlank { received }
+        val code = entry.patientCode.ifBlank {
+            computeNextMuCode(state.allLabReports, received).also { lastAutoGeneratedCode = it }
+        }
+        var vals: Map<String, String> = emptyMap()
+        if (entry.phone.isNotBlank()) {
+            vals = ReportExtrasCodec.withPatientPhone(vals, entry.phone)
+        }
+        if (entry.remarks.isNotBlank()) {
+            vals = ReportExtrasCodec.withRemarks(vals, entry.remarks)
+        }
+        if (entry.totalAmount > 0 || entry.paidAmount > 0 || entry.discount > 0) {
+            vals = ReportExtrasCodec.withBilling(
+                vals,
+                ReportBillingInfo(
+                    totalAmount = entry.totalAmount,
+                    discount = entry.discount,
+                    paidAmount = entry.paidAmount,
+                    paymentMode = entry.paymentMode.ifBlank { "Cash" }
+                )
+            )
+        }
+        return CbcReportInput(
+            patientName = entry.patientName,
+            age = entry.age,
+            sex = entry.sex.ifBlank { "Male" },
+            referredBy = entry.referredBy,
+            patientCode = code,
+            receivedOn = received,
+            reportedOn = reported,
+            values = vals
+        )
+    }
+
     fun quickCycleSavedReportStatus(report: SyncedLabReport) {
         val repo = reportsRepository ?: return
         val lab = _uiState.value.activeLab ?: return
@@ -648,6 +793,9 @@ class CbcViewModel(
                     reportedOn = today
                 ),
                 editingReportId = null,
+                activeLabTrackPatientId = null,
+                activeLabTrackPanels = emptyList(),
+                activeLabTrackTestNames = emptyList(),
                 generatedPdfFile = null,
                 previewPages = emptyList(),
                 previewTarget = PreviewTarget.CurrentPatientForm,
@@ -699,9 +847,18 @@ class CbcViewModel(
                     )
                     saveResult.onSuccess { docId ->
                         _uiState.update {
+                            val activeLtId = it.activeLabTrackPatientId
+                            val updatedQueue = if (activeLtId != null) {
+                                it.labTrackPatients.map { p ->
+                                    if (p.id == activeLtId) p.copy(completedInLab = true) else p
+                                }
+                            } else {
+                                it.labTrackPatients
+                            }
                             it.copy(
                                 isSyncingReport = false,
                                 editingReportId = docId,
+                                labTrackPatients = updatedQueue,
                                 snackbarMessage = "Saved & synced across all devices"
                             )
                         }

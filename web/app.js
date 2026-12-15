@@ -56,7 +56,7 @@ import {
   withPatientPhone,
   withRemarks,
   withReportStatus
-} from './catalog.js?v=20261215a';
+} from './catalog.js?v=20261215b';
 import {
   checkRedirectSignInError,
   deleteSyncedReport,
@@ -71,14 +71,26 @@ import {
   subscribeUserLabs,
   subscribeUserWorkspace,
   switchActiveLab
-} from './firebase-sync.js?v=20261215a';
+} from './firebase-sync.js?v=20261215b';
 import {
   buildBillReceiptA4Sheet,
   buildMonthlyDoctorReferralA4Sheet,
   buildPatientA4Sheet,
   buildRegisterA4Sheet
-} from './render-a4.js?v=20261215a';
-import { buildWhatsAppSummaryText } from './hindi-report.js?v=20261215a';
+} from './render-a4.js?v=20261215b';
+import { buildWhatsAppSummaryText } from './hindi-report.js?v=20261215b';
+import {
+  LABTRACK_ALLOWED_ORIGIN,
+  LABTRACK_QUEUE_STORAGE_KEY,
+  LABTRACK_URL,
+  attachSameOriginIframeHooks,
+  extractPatientsFromPayload,
+  isSameOriginLabTrackWindow,
+  loadSavedLabTrackQueue,
+  mapTestNamesToPanels,
+  saveLabTrackQueue,
+  scanLabTrackOriginData
+} from './labtrack-bridge.js?v=20261215b';
 
 const MEDIRX_URL = 'https://rajeevr550.github.io/MediRx-/';
 
@@ -102,6 +114,11 @@ const state = {
   allReports: [],
   cachedCloudReports: loadCachedCloudReports(),
   offlineQueue: loadOfflineQueue(),
+  labTrackPatients: loadSavedLabTrackQueue(),
+  labTrackAutoFill: true,
+  activeLabTrackPatientId: null,
+  activeLabTrackPanels: [],
+  activeLabTrackTestNames: [],
   reportsMode: 'DATE_WISE',
   datePreset: 'ALL',
   statusFilter: '',
@@ -450,6 +467,372 @@ function ensureMediRxLoaded(forceReload = false) {
   }
 }
 
+function ensureLabTrackLoaded(forceReload = false) {
+  const frame = $('labtrack-iframe');
+  if (!frame) return;
+  if (!frame.dataset.bridgeListener) {
+    frame.dataset.bridgeListener = '1';
+    frame.addEventListener('load', () => {
+      const hooked = attachSameOriginIframeHooks(
+        frame,
+        (entries, isLive) => onLabTrackPatientsReceived(entries, isLive, false),
+        () => state.profile
+      );
+      if (hooked) {
+        setTimeout(() => {
+          scanLabTrackOriginData(frame.contentWindow, state.profile).then(list => {
+            if (list.length > 0) onLabTrackPatientsReceived(list, false, false);
+          });
+        }, 700);
+      }
+    });
+  }
+  if (!frame.dataset.loaded || forceReload) {
+    frame.dataset.loaded = '1';
+    frame.src = forceReload ? `${LABTRACK_URL}?r=${Date.now()}` : LABTRACK_URL;
+  }
+}
+
+async function scanLabTrackNow(showFeedback = false) {
+  const frame = $('labtrack-iframe');
+  let targetWin = null;
+  try {
+    if (frame?.contentWindow && isSameOriginLabTrackWindow(frame.contentWindow)) {
+      targetWin = frame.contentWindow;
+      attachSameOriginIframeHooks(
+        frame,
+        (entries, isLive) => onLabTrackPatientsReceived(entries, isLive, false),
+        () => state.profile
+      );
+    } else if (window.location.origin === LABTRACK_ALLOWED_ORIGIN) {
+      targetWin = window;
+    }
+  } catch (_) {}
+
+  if (!targetWin) {
+    if (showFeedback) {
+      showToast('Cross-origin preview: use Quick Import or open both apps on rajeevr550.github.io for automatic sync');
+    }
+    return;
+  }
+
+  const found = await scanLabTrackOriginData(targetWin, state.profile);
+  onLabTrackPatientsReceived(found, false, showFeedback);
+}
+
+function onLabTrackPatientsReceived(entries, isLiveCapture = false, isManualScan = false) {
+  const incoming = Array.isArray(entries) ? entries.filter(e => e && e.patientName) : [];
+  if (incoming.length === 0) {
+    if (isManualScan) showToast('No patient entries found in LabTrack Pro yet');
+    return;
+  }
+
+  const existingMap = new Map(state.labTrackPatients.map(p => [p.id, p]));
+  let newlyAdded = 0;
+
+  const mergedIncoming = incoming.map(item => {
+    const prev = existingMap.get(item.id);
+    if (!prev) newlyAdded++;
+    return {
+      ...item,
+      completedInLab: prev ? Boolean(prev.completedInLab) : false,
+      capturedAtMs: prev ? prev.capturedAtMs : (item.capturedAtMs || Date.now())
+    };
+  });
+
+  const incomingIds = new Set(mergedIncoming.map(p => p.id));
+  const remainingOld = state.labTrackPatients.filter(p => !incomingIds.has(p.id));
+  state.labTrackPatients = [...mergedIncoming, ...remainingOld].slice(0, 50);
+  saveLabTrackQueue(state.labTrackPatients);
+
+  const newest = mergedIncoming[0];
+  const isEntryBlank = !state.input.patientName.trim() && countEnteredTests(state.input.values) === 0;
+  if (isLiveCapture && state.labTrackAutoFill && newest && isEntryBlank) {
+    applyLabTrackPatient(newest, false);
+    showToast(`LabTrack Pro synced: ${newest.patientName} auto-filled in CBC Entry!`);
+  } else if (isLiveCapture && newest) {
+    showToast(`LabTrack Pro: ${newest.patientName} ready in CBC Entry!`);
+  } else if (isManualScan) {
+    showToast(
+      newlyAdded > 0
+        ? `Synced ${newlyAdded} new patient${newlyAdded === 1 ? '' : 's'} from LabTrack Pro!`
+        : `LabTrack Pro synced (${incoming.length} patient${incoming.length === 1 ? '' : 's'} ready)`
+    );
+  }
+
+  renderLabTrackBadgeAndBar();
+  renderLabTrackEntryCard();
+}
+
+function applyLabTrackPatient(entry, switchToEntry = true) {
+  if (!entry) return;
+  const today = todayDDMMYYYY();
+  const nextCode = entry.patientCode?.trim() || state.input.patientCode || computeNextCode(entry.receivedOn || today);
+  const receivedOn = entry.receivedOn?.trim() || today;
+  const reportedOn = entry.reportedOn?.trim() || receivedOn;
+
+  let vals = {};
+  if (entry.phone) vals = withPatientPhone(vals, entry.phone);
+  if (entry.remarks) vals = withRemarks(vals, entry.remarks);
+  if ((entry.totalAmount || 0) > 0) {
+    vals = withBillingInfo(vals, {
+      totalAmount: entry.totalAmount,
+      discount: entry.discount || 0,
+      paidAmount: entry.paidAmount || 0,
+      paymentMode: entry.paymentMode || 'Cash'
+    });
+  }
+
+  const matchedPanels = (Array.isArray(entry.matchedPanels) && entry.matchedPanels.length > 0)
+    ? entry.matchedPanels
+    : mapTestNamesToPanels(entry.testNames || [], state.profile);
+  const validPanelIds = new Set(getAllPanels(state.profile).map(p => p.id));
+  const validMatched = matchedPanels.filter(pid => validPanelIds.has(pid));
+
+  state.editingReportId = null;
+  state.activeLabTrackPatientId = entry.id;
+  state.activeLabTrackPanels = validMatched;
+  state.activeLabTrackTestNames = Array.isArray(entry.testNames) ? entry.testNames : [];
+  state.input = {
+    patientName: entry.patientName || '',
+    age: entry.age || '',
+    sex: entry.sex || 'Male',
+    referredBy: entry.referredBy || '',
+    patientCode: nextCode,
+    receivedOn,
+    reportedOn,
+    values: vals
+  };
+  if (validMatched.length > 0) {
+    state.selectedPanel = validMatched[0];
+  }
+
+  renderEntryForm();
+  renderLabTrackBadgeAndBar();
+  if (switchToEntry) {
+    switchTab('entry');
+    showToast(`Loaded ${entry.patientName} from LabTrack Pro`);
+  }
+}
+
+function dismissLabTrackPatient(id) {
+  state.labTrackPatients = state.labTrackPatients.filter(p => p.id !== id);
+  if (state.activeLabTrackPatientId === id) {
+    state.activeLabTrackPatientId = null;
+    state.activeLabTrackPanels = [];
+    state.activeLabTrackTestNames = [];
+  }
+  saveLabTrackQueue(state.labTrackPatients);
+  renderLabTrackBadgeAndBar();
+  renderLabTrackEntryCard();
+}
+
+function markActiveLabTrackCompleted() {
+  if (!state.activeLabTrackPatientId) return;
+  let changed = false;
+  state.labTrackPatients = state.labTrackPatients.map(p => {
+    if (p.id === state.activeLabTrackPatientId && !p.completedInLab) {
+      changed = true;
+      return { ...p, completedInLab: true };
+    }
+    return p;
+  });
+  if (changed) {
+    saveLabTrackQueue(state.labTrackPatients);
+    renderLabTrackBadgeAndBar();
+    renderLabTrackEntryCard();
+  }
+}
+
+function renderLabTrackBadgeAndBar() {
+  const pendingCount = state.labTrackPatients.filter(p => !p.completedInLab).length;
+  const badge = $('nav-labtrack-badge');
+  if (badge) {
+    badge.textContent = pendingCount > 99 ? '99+' : String(pendingCount);
+    badge.classList.toggle('hidden', pendingCount === 0);
+  }
+
+  const autoBtn = $('btn-labtrack-autofill');
+  if (autoBtn) {
+    autoBtn.textContent = state.labTrackAutoFill ? 'Auto-Fill: ON' : 'Auto-Fill: OFF';
+    autoBtn.classList.toggle('btn-tonal', state.labTrackAutoFill);
+    autoBtn.classList.toggle('btn-outline', !state.labTrackAutoFill);
+  }
+
+  const bar = $('labtrack-sync-bar');
+  if (!bar) return;
+  const latest = state.labTrackPatients.find(p => !p.completedInLab) || state.labTrackPatients[0];
+  bar.replaceChildren();
+  if (!latest) {
+    bar.classList.add('hidden');
+    return;
+  }
+  bar.classList.remove('hidden');
+
+  const info = document.createElement('span');
+  const testHint = latest.testNames?.length ? ` (${latest.testNames.slice(0, 3).join(', ')})` : '';
+  info.textContent = `✓ Synced: ${latest.patientName.toUpperCase()}${testHint}${pendingCount > 1 ? ` + ${pendingCount - 1} more` : ''}`;
+
+  const openBtn = document.createElement('button');
+  openBtn.type = 'button';
+  openBtn.className = 'btn btn-primary btn-sm';
+  openBtn.textContent = 'Open in CBC Entry →';
+  openBtn.onclick = () => applyLabTrackPatient(latest, true);
+
+  bar.appendChild(info);
+  bar.appendChild(openBtn);
+}
+
+function renderLabTrackEntryCard() {
+  const card = $('labtrack-entry-card');
+  if (!card) return;
+  card.replaceChildren();
+  if (state.labTrackPatients.length === 0) {
+    card.classList.add('hidden');
+    return;
+  }
+  card.classList.remove('hidden');
+
+  const pendingCount = state.labTrackPatients.filter(p => !p.completedInLab).length;
+  const head = document.createElement('div');
+  head.className = 'labtrack-card-head';
+
+  const left = document.createElement('div');
+  const title = document.createElement('strong');
+  title.style.color = 'var(--teal)';
+  title.style.fontSize = '12.5px';
+  title.textContent = 'LabTrack Pro Synced Patients';
+  const sub = document.createElement('div');
+  sub.style.fontSize = '11px';
+  sub.style.color = 'var(--ink-muted)';
+  sub.textContent = pendingCount > 0
+    ? `${pendingCount} pending • Click any patient to auto-fill Entry form`
+    : `${state.labTrackPatients.length} synced • Click any patient to reload`;
+  left.appendChild(title);
+  left.appendChild(sub);
+
+  const right = document.createElement('div');
+  right.style.display = 'flex';
+  right.style.gap = '6px';
+  const openTabBtn = document.createElement('button');
+  openTabBtn.type = 'button';
+  openTabBtn.className = 'btn btn-outline btn-sm';
+  openTabBtn.textContent = 'Open LabTrack';
+  openTabBtn.onclick = () => switchTab('labtrack');
+  right.appendChild(openTabBtn);
+
+  head.appendChild(left);
+  head.appendChild(right);
+  card.appendChild(head);
+
+  const strip = document.createElement('div');
+  strip.className = 'labtrack-patient-strip';
+
+  state.labTrackPatients.forEach(entry => {
+    const isActive = entry.id === state.activeLabTrackPatientId;
+    const chip = document.createElement('div');
+    chip.className = `labtrack-patient-chip ${isActive ? 'active' : entry.completedInLab ? 'done' : ''}`;
+    chip.setAttribute('role', 'button');
+    chip.tabIndex = 0;
+    chip.onclick = () => applyLabTrackPatient(entry, false);
+    chip.onkeydown = e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        applyLabTrackPatient(entry, false);
+      }
+    };
+
+    const top = document.createElement('div');
+    top.className = 'labtrack-chip-top';
+    const nameEl = document.createElement('span');
+    nameEl.className = 'labtrack-chip-name';
+    nameEl.textContent = entry.patientName.toUpperCase();
+
+    const dismissBtn = document.createElement('button');
+    dismissBtn.type = 'button';
+    dismissBtn.className = 'labtrack-chip-dismiss';
+    dismissBtn.title = 'Dismiss patient';
+    dismissBtn.textContent = '✕';
+    dismissBtn.onclick = ev => {
+      ev.stopPropagation();
+      dismissLabTrackPatient(entry.id);
+    };
+    top.appendChild(nameEl);
+    top.appendChild(dismissBtn);
+
+    const metaParts = [];
+    if (entry.age) metaParts.push(`${entry.age}Y`);
+    if (entry.sex) metaParts.push(entry.sex.slice(0, 1));
+    if (entry.referredBy) metaParts.push(entry.referredBy);
+    else if (entry.patientCode) metaParts.push(entry.patientCode);
+
+    const metaEl = document.createElement('div');
+    metaEl.className = 'labtrack-chip-meta';
+    metaEl.textContent = metaParts.join(' • ') || 'Ready for lab report';
+
+    const foot = document.createElement('div');
+    foot.className = 'labtrack-chip-foot';
+    const pill = document.createElement('span');
+    pill.className = `labtrack-pill ${isActive ? 'loaded' : ''}`;
+    pill.textContent = isActive ? 'Loaded' : entry.completedInLab ? '✓ Done' : 'Fill';
+    foot.appendChild(pill);
+
+    const summaryParts = [];
+    if (entry.matchedPanels?.length) {
+      summaryParts.push(entry.matchedPanels.slice(0, 2).map(pid => findPanelById(pid, state.profile)?.shortTitle || pid).join('+'));
+    } else if (entry.testNames?.length) {
+      summaryParts.push(entry.testNames.slice(0, 2).join(', '));
+    }
+    if ((entry.totalAmount || 0) > 0) summaryParts.push(`₹${entry.totalAmount}`);
+    if (summaryParts.length > 0) {
+      const sumSpan = document.createElement('span');
+      sumSpan.style.overflow = 'hidden';
+      sumSpan.style.textOverflow = 'ellipsis';
+      sumSpan.style.whiteSpace = 'nowrap';
+      sumSpan.textContent = summaryParts.join(' • ');
+      foot.appendChild(sumSpan);
+    }
+
+    chip.appendChild(top);
+    chip.appendChild(metaEl);
+    chip.appendChild(foot);
+    strip.appendChild(chip);
+  });
+  card.appendChild(strip);
+
+  if (state.activeLabTrackPatientId && (state.activeLabTrackPanels.length > 0 || state.activeLabTrackTestNames.length > 0)) {
+    const ordered = document.createElement('div');
+    ordered.className = 'labtrack-ordered-row';
+    const lbl = document.createElement('strong');
+    lbl.style.color = 'var(--teal)';
+    lbl.textContent = 'Ordered Tests:';
+    ordered.appendChild(lbl);
+
+    const allTests = getAllTests(state.profile);
+    state.activeLabTrackPanels.forEach(pid => {
+      const pMeta = findPanelById(pid, state.profile);
+      const count = allTests.filter(t => t.panelId === pid && (state.input.values[t.id] || '').trim()).length;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `mini-chip ${state.selectedPanel === pid ? 'active' : ''}`;
+      btn.textContent = count > 0 ? `✓ ${pMeta?.shortTitle || pid} (${count})` : (pMeta?.shortTitle || pid);
+      btn.onclick = () => {
+        state.selectedPanel = pid;
+        renderEntryForm();
+      };
+      ordered.appendChild(btn);
+    });
+
+    if (state.activeLabTrackTestNames.length > 0) {
+      const rawTxt = document.createElement('span');
+      rawTxt.style.color = 'var(--ink-muted)';
+      rawTxt.textContent = `(${state.activeLabTrackTestNames.join(', ')})`;
+      ordered.appendChild(rawTxt);
+    }
+    card.appendChild(ordered);
+  }
+}
+
 function syncResponsiveNavLabels() {
   const isMobile = window.innerWidth <= 768;
   document.querySelectorAll('.nav-btn .nav-lbl').forEach(span => {
@@ -529,15 +912,22 @@ function mountScaledA4Sheet(container, rootNode) {
 
 function switchTab(tab) {
   state.activeTab = tab;
-  ['entry', 'reports', 'preview', 'medirx', 'settings'].forEach(t => {
+  ['entry', 'reports', 'preview', 'labtrack', 'medirx', 'settings'].forEach(t => {
     $(`tab-${t}`).classList.toggle('hidden', t !== tab);
   });
   document.querySelectorAll('.nav-btn').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.tab === tab);
   });
-  if (tab === 'entry') fitVisibleA4Sheets();
+  if (tab === 'entry') {
+    renderLabTrackEntryCard();
+    fitVisibleA4Sheets();
+  }
   if (tab === 'reports') renderReportsTab();
   if (tab === 'preview') renderFullPreview();
+  if (tab === 'labtrack') {
+    ensureLabTrackLoaded(false);
+    renderLabTrackBadgeAndBar();
+  }
   if (tab === 'medirx') ensureMediRxLoaded(false);
   if (tab === 'settings') renderHeaderAndSettings();
   if (window.innerWidth <= 768) {
@@ -652,6 +1042,7 @@ function renderHeaderAndSettings() {
   $('set-doc-right').value = state.profile.rightDoctorName;
   renderBrandingAndRatesSettings();
   renderToggleButtons();
+  renderLabTrackBadgeAndBar();
 }
 
 function renderBrandingAndRatesSettings() {
@@ -1318,6 +1709,7 @@ function updateValue(id, rawVal) {
   state.input.values = state.autoCalc ? applyAutoCalculations(nextVals, id) : nextVals;
   renderPackagesStrip();
   renderPanelStrip();
+  renderLabTrackEntryCard();
   syncBillingAndStatusToDom();
   renderReturningPatientBanner();
   renderEntrySummaryAndLiveA4();
@@ -1326,6 +1718,7 @@ function updateValue(id, rawVal) {
 function renderEntryForm() {
   syncPatientInputsToDom();
   renderPanelStrip();
+  renderLabTrackEntryCard();
 
   const container = $('test-fields-container');
   container.replaceChildren();
@@ -1956,6 +2349,74 @@ if (mediRxReloadBtn) {
   };
 }
 
+// LabTrack Pro Toolbar, Quick Import Modal & Cross-Tab/Origin Listeners
+if ($('btn-labtrack-sync')) {
+  $('btn-labtrack-sync').onclick = () => scanLabTrackNow(true);
+}
+if ($('btn-labtrack-autofill')) {
+  $('btn-labtrack-autofill').onclick = () => {
+    state.labTrackAutoFill = !state.labTrackAutoFill;
+    renderLabTrackBadgeAndBar();
+    showToast(state.labTrackAutoFill ? 'LabTrack Pro Auto-Fill ON' : 'LabTrack Pro Auto-Fill OFF (Manual tap)');
+  };
+}
+if ($('btn-labtrack-reload')) {
+  $('btn-labtrack-reload').onclick = () => {
+    ensureLabTrackLoaded(true);
+    showToast('Reloading LabTrack Pro...');
+  };
+}
+if ($('btn-labtrack-import')) {
+  $('btn-labtrack-import').onclick = () => {
+    const m = $('modal-labtrack-import');
+    if (m) {
+      $('in-labtrack-import').value = '';
+      m.classList.remove('hidden');
+      setTimeout(() => $('in-labtrack-import')?.focus(), 40);
+    }
+  };
+}
+if ($('modal-labtrack-cancel')) {
+  $('modal-labtrack-cancel').onclick = () => $('modal-labtrack-import')?.classList.add('hidden');
+}
+if ($('modal-labtrack-save')) {
+  $('modal-labtrack-save').onclick = () => {
+    const raw = ($('in-labtrack-import')?.value || '').trim();
+    const parsed = extractPatientsFromPayload(raw, state.profile);
+    if (parsed.length === 0) {
+      showToast('Patient name not detected — paste JSON or "Name: ..." lines');
+      return;
+    }
+    onLabTrackPatientsReceived(parsed, false, false);
+    applyLabTrackPatient(parsed[0], true);
+    $('modal-labtrack-import')?.classList.add('hidden');
+  };
+}
+
+// Strict-origin postMessage listener for LabTrack Pro
+window.addEventListener('message', event => {
+  if (event.origin !== LABTRACK_ALLOWED_ORIGIN) return;
+  const data = event.data;
+  if (!data || typeof data !== 'object') return;
+  const parsed = extractPatientsFromPayload(data.patient || data.patients || data.payload || data, state.profile);
+  if (parsed.length > 0) {
+    onLabTrackPatientsReceived(parsed, true, false);
+  }
+});
+
+// Same-origin storage listener (instant live sync when LabTrack Pro runs in another tab or iframe on rajeevr550.github.io)
+window.addEventListener('storage', event => {
+  if (!event.key || event.key === LABTRACK_QUEUE_STORAGE_KEY || /^(cbc_|firebase:|loglevel|theme|darkMode|__)/i.test(event.key)) {
+    return;
+  }
+  if (typeof event.newValue === 'string' && (event.newValue[0] === '[' || event.newValue[0] === '{')) {
+    const parsed = extractPatientsFromPayload(event.newValue, state.profile);
+    if (parsed.length > 0) {
+      onLabTrackPatientsReceived(parsed, true, false);
+    }
+  }
+});
+
 function showAuthError(err) {
   if (!err) return;
   const elErr = $('auth-error');
@@ -2182,6 +2643,9 @@ const resetToNewReport = () => {
   state.lastAutoCode = nextCode;
   state.input = freshInput(nextCode);
   state.editingReportId = null;
+  state.activeLabTrackPatientId = null;
+  state.activeLabTrackPanels = [];
+  state.activeLabTrackTestNames = [];
   renderEntryForm();
   switchTab('entry');
 };
@@ -2202,6 +2666,7 @@ $('btn-save-preview').onclick = async () => {
   if (usedMu > (state.localMuHighWaterByIso[iso] || 0)) {
     state.localMuHighWaterByIso[iso] = usedMu;
   }
+  markActiveLabTrackCompleted();
   $('full-preview-title').textContent = `${state.input.patientName || 'Patient'} — A4 Report Preview`;
   const snapshot = { ...state.input, values: { ...state.input.values } };
   state.previewReportInput = snapshot;
@@ -2662,6 +3127,9 @@ syncResponsiveNavLabels();
 
 // Boot auth state listener
 checkRedirectSignInError().then(err => { if (err) showAuthError(err); });
+if (window.location.origin === LABTRACK_ALLOWED_ORIGIN) {
+  setTimeout(() => { scanLabTrackNow(false); }, 900);
+}
 subscribeAuth(user => {
   state.user = user;
   if (user) {
