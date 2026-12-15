@@ -32,7 +32,7 @@ object LabReportHindiTranslator {
         TestPanelId.SEMEN to "**  वीर्य जांच रिपोर्ट (Semen Analysis)  **",
         TestPanelId.HAEM_COAG to "**  रक्त समूह एवं ईएसआर जांच रिपोर्ट  **",
         TestPanelId.COAGULATION to "**  रक्त का थक्का जांच रिपोर्ट (PT / INR)  **",
-        TestPanelId.SPUTUM_CULTURE to "**  बलगम / टीबी एवं कल्चर जांच रिपोर्ट  **",
+        TestPanelId.SPUTUM_CULTURE to "**  REPORT  ON  THE  BACTERIOLOGY  **",
         TestPanelId.TUMOR_MARKERS to "**  ट्यूमर मार्कर जांच रिपोर्ट  **"
     )
 

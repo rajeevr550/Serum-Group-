@@ -58,6 +58,11 @@ object CbcPdfGenerator {
             val overallResult: String,
             val rows: List<Pair<String, List<Boolean>>>
         ) : ReportLineItem
+        data class CultureReportBlock(
+            val testLabel: String,
+            val comment: String,
+            val remarks: List<String>
+        ) : ReportLineItem
         data class CustomRow(val item: CustomTestItem) : ReportLineItem
         data class RemarksBlock(val text: String) : ReportLineItem
         data class PanelSpacer(val height: Float) : ReportLineItem
@@ -119,6 +124,10 @@ object CbcPdfGenerator {
                     is ReportLineItem.WidalMatrixBlock -> {
                         drawWidalMatrix(canvas, item, y, hindi)
                         y += 126f
+                    }
+                    is ReportLineItem.CultureReportBlock -> {
+                        drawCultureReportBlock(canvas, item, y, hindi)
+                        y += 110f
                     }
                     is ReportLineItem.CustomRow -> {
                         y += 16.4f
@@ -352,27 +361,49 @@ object CbcPdfGenerator {
                 }
                 items += ReportLineItem.WidalMatrixBlock(overallResult = overall, rows = matrixRows)
             } else {
-                val panelTests = LabTestCatalog.testsForPanel(panelId)
-                val testsToDraw = if (panelId == TestPanelId.CBC) {
-                    // Preserve full 19-row standard CBC sheet; include extended CBC indices only when filled
-                    panelTests.filter { def ->
-                        def.groupHeading != "EXTENDED CBC INDICES" || input.valueOf(def.id).isNotBlank()
+                val cultureTestId = listOf("urine_culture", "pus_culture", "blood_culture", "throat_swab").find { input.valueOf(it).isNotBlank() }
+                if (cultureTestId != null && (panelId == TestPanelId.SPUTUM_CULTURE || panelId == TestPanelId.URINE)) {
+                    if (items.isNotEmpty() && items.last() is ReportLineItem.TableColumnsHeader) {
+                        items.removeAt(items.lastIndex)
                     }
-                } else {
-                    // Other panels print every test where a value was entered
-                    panelTests.filter { input.valueOf(it.id).isNotBlank() }
-                }
-
-                var lastGroup: String? = null
-                testsToDraw.forEach { def ->
-                    if (def.groupHeading != null && def.groupHeading != lastGroup) {
-                        items += ReportLineItem.GroupHeading(
-                            LabReportHindiTranslator.groupHeading(def.groupHeading, hindi)
+                    val valResult = input.valueOf(cultureTestId).trim()
+                    val isNoGrowth = valResult.contains("no growth", true) || valResult.contains("negative", true)
+                    val commentText = if (isNoGrowth) {
+                        "CULTURE SHOWS \"NO GROWTH\" OF ANY PATHOGENIC ORGANISM AFTER 48 HOURS OF INCUBATION AT 37°C"
+                    } else {
+                        "CULTURE SHOWS GROWTH OF $valResult AFTER 48 HOURS OF INCUBATION AT 37°C"
+                    }
+                    items += ReportLineItem.CultureReportBlock(
+                        testLabel = if (cultureTestId == "urine_culture") "URINE" else "SPECIMEN",
+                        comment = commentText,
+                        remarks = listOf(
+                            "There may be an alteration in the growth characteristic of an organism if the Patient is under a treatment with any antibiotic and if not withdrawn atleast 48 hours prior to this specimen. Hence the interpretation may be done accordingly.",
+                            "Sample containing over 10 colonies of organism/ml, only reported as significant growth."
                         )
-                        lastGroup = def.groupHeading
+                    )
+                } else {
+                    val panelTests = LabTestCatalog.testsForPanel(panelId)
+                    val testsToDraw = if (panelId == TestPanelId.CBC) {
+                        // Preserve full 19-row standard CBC sheet; include extended CBC indices only when filled
+                        panelTests.filter { def ->
+                            def.groupHeading != "EXTENDED CBC INDICES" || input.valueOf(def.id).isNotBlank()
+                        }
+                    } else {
+                        // Other panels print every test where a value was entered
+                        panelTests.filter { input.valueOf(it.id).isNotBlank() }
                     }
-                    val evaluated = CbcCalculator.evaluateRow(def, input.valueOf(def.id), input.sex, input.age)
-                    items += ReportLineItem.TestRow(evaluated, showUnitsAndRange = showUnitsAndRange)
+
+                    var lastGroup: String? = null
+                    testsToDraw.forEach { def ->
+                        if (def.groupHeading != null && def.groupHeading != lastGroup) {
+                            items += ReportLineItem.GroupHeading(
+                                LabReportHindiTranslator.groupHeading(def.groupHeading, hindi)
+                            )
+                            lastGroup = def.groupHeading
+                        }
+                        val evaluated = CbcCalculator.evaluateRow(def, input.valueOf(def.id), input.sex, input.age)
+                        items += ReportLineItem.TestRow(evaluated, showUnitsAndRange = showUnitsAndRange)
+                    }
                 }
             }
         }
@@ -401,6 +432,7 @@ object CbcPdfGenerator {
         is ReportLineItem.TestRow -> 16.4f
         is ReportLineItem.CustomRow -> 16.4f
         is ReportLineItem.WidalMatrixBlock -> 126f
+        is ReportLineItem.CultureReportBlock -> 110f
         is ReportLineItem.RemarksBlock -> 34f
         is ReportLineItem.PanelSpacer -> item.height
     }
@@ -1235,5 +1267,61 @@ object CbcPdfGenerator {
         canvas.translate(MARGIN_LEFT, 803f)
         staticLayout.draw(canvas)
         canvas.restore()
+    }
+
+    private fun drawCultureReportBlock(canvas: Canvas, block: ReportLineItem.CultureReportBlock, topY: Float, hindi: Boolean) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        
+        paint.textSize = 11.5f
+        paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        paint.color = COLOR_INK
+        paint.textAlign = Paint.Align.CENTER
+        canvas.drawText(if (hindi) "पेशाब कल्चर एवं सेंसिटिविटी जांच रिपोर्ट" else "REPORT ON CULTURE AND SENSITIVITY TEST OF ${block.testLabel}", PAGE_WIDTH / 2f, topY + 14f, paint)
+
+        val boxPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.FILL
+        }
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_BORDER
+            style = Paint.Style.STROKE
+            strokeWidth = 1f
+        }
+
+        val commRect = RectF(MARGIN_LEFT, topY + 22f, MARGIN_RIGHT, topY + 62f)
+        canvas.drawRoundRect(commRect, 6f, 6f, boxPaint)
+        canvas.drawRoundRect(commRect, 6f, 6f, borderPaint)
+
+        paint.textAlign = Paint.Align.LEFT
+        paint.textSize = 10.0f
+        paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        paint.color = COLOR_BLUE_TEXT
+        canvas.drawText("COMMENTS :-", commRect.left + 10f, commRect.top + 16f, paint)
+
+        paint.textSize = 10.5f
+        paint.color = COLOR_INK
+        canvas.drawText(block.comment, commRect.left + 10f, commRect.top + 34f, paint)
+
+        val remRect = RectF(MARGIN_LEFT, topY + 68f, MARGIN_RIGHT, topY + 116f)
+        val remBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(250, 250, 250)
+            style = Paint.Style.FILL
+        }
+        canvas.drawRoundRect(remRect, 6f, 6f, remBg)
+        canvas.drawRoundRect(remRect, 6f, 6f, borderPaint)
+
+        paint.textSize = 10.0f
+        paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        paint.color = COLOR_BLUE_TEXT
+        canvas.drawText("REMARKS :-", remRect.left + 10f, remRect.top + 14f, paint)
+
+        paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        paint.textSize = 9.0f
+        paint.color = COLOR_INK
+        var remY = remRect.top + 26f
+        block.remarks.forEach { r ->
+            canvas.drawText("* $r", remRect.left + 10f, remY, paint)
+            remY += 12f
+        }
     }
 }
