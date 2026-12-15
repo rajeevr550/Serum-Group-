@@ -217,6 +217,31 @@ function buildReportBlocks(input, panels, customTests, hi) {
       return;
     }
 
+    const cultureTestId = ['urine_culture', 'pus_culture', 'blood_culture', 'throat_swab'].find(id => (values[id] || '').trim() && (PANELS.find(p=>p.id===panelId)?.id === 'URINE' || panelId === 'SPUTUM_CULTURE'));
+    if (cultureTestId && (panelId === 'URINE' || panelId === 'SPUTUM_CULTURE')) {
+      const val = values[cultureTestId].trim();
+      const testDef = ALL_TESTS.find(t => t.id === cultureTestId);
+      const testLabel = testDef ? testDef.label : 'CULTURE & SENSITIVITY TEST';
+      const isNoGrowth = val.toLowerCase().includes('no growth') || val.toLowerCase().includes('negative');
+      const commentText = isNoGrowth
+        ? 'CULTURE SHOWS "NO GROWTH" OF ANY PATHOGENIC ORGANISM AFTER 48 HOURS OF INCUBATION AT 37°C'
+        : `CULTURE SHOWS GROWTH OF ${val} AFTER 48 HOURS OF INCUBATION AT 37°C`;
+
+      blocks.push({
+        type: 'culture',
+        panelId,
+        heading: hi ? '**  बैक्टीरियोलॉजी रिपोर्ट  **' : '**  REPORT  ON  THE  BACTERIOLOGY  **',
+        subheading: `REPORT ON CULTURE AND SENSITIVITY TEST OF ${testLabel.toUpperCase()}`,
+        comment: commentText,
+        remarks: [
+          'There may be an alteration in the growth characteristic of an organism if the Patient is under a treatment with any antibiotic and if not withdrawn atleast 48 hours prior to this specimen. Hence the interpretation may be done accordingly.',
+          'Sample containing over 10 colonies of organism/ml, only reported as significant growth.'
+        ],
+        heightMm: 95
+      });
+      return;
+    }
+
     const tests = ALL_TESTS.filter(t => t.panelId === panelId && (values[t.id] || '').trim());
     if (tests.length === 0) return;
 
@@ -281,7 +306,7 @@ function buildReportBlocks(input, panels, customTests, hi) {
 }
 
 function segmentHeightMm(seg) {
-  if (seg.type === 'widal') return seg.heightMm;
+  if (seg.type === 'widal' || seg.type === 'culture') return seg.heightMm;
   return HEADING_MM + THEAD_MM + TABLE_GAP_MM + seg.entries.reduce((s, e) => s + e.heightMm, 0);
 }
 
@@ -303,7 +328,7 @@ function paginateReportBlocks(blocks, tailHeightMm, budgetMm, hi) {
   let page = startPage();
 
   blocks.forEach(block => {
-    if (block.type === 'widal') {
+    if (block.type === 'widal' || block.type === 'culture') {
       if (page.segments.length > 0 && pageUsedMm(page) + block.heightMm > budgetMm) {
         page = startPage();
       }
@@ -408,6 +433,35 @@ function paginateReportBlocks(blocks, tailHeightMm, budgetMm, hi) {
 function renderSegmentNode(seg, hi) {
   const frag = document.createDocumentFragment();
   frag.appendChild(el('div', 'a4-panel-heading', seg.heading));
+
+  if (seg.type === 'culture') {
+    const wrap = el('div', '');
+    wrap.style.cssText = 'margin-top:6px;';
+    const sub = el('div', '', seg.subheading);
+    sub.style.cssText = 'font-weight:700; font-size:12.5px; margin:4px 0 10px 0; text-align:center; color:var(--ink);';
+
+    const commBox = el('div', '');
+    commBox.style.cssText = 'border:1px solid var(--border); border-radius:8px; padding:10px 14px; background:#fff; margin-bottom:10px; font-size:12px;';
+    commBox.appendChild(el('div', 'a4-val-bold', 'COMMENTS :-'));
+    const commText = el('div', '', seg.comment);
+    commText.style.cssText = 'margin-top:4px; font-weight:700; color:var(--ink); font-size:12.5px;';
+    commBox.appendChild(commText);
+
+    const remBox = el('div', '');
+    remBox.style.cssText = 'border:1px solid var(--border); border-radius:8px; padding:10px 14px; background:#fafafa; font-size:11.5px; color:var(--ink);';
+    remBox.appendChild(el('div', 'a4-val-bold', 'REMARKS :-'));
+    seg.remarks.forEach(r => {
+      const p = el('div', '', `* ${r}`);
+      p.style.cssText = 'margin-top:4px; line-height:1.45;';
+      remBox.appendChild(p);
+    });
+
+    wrap.appendChild(sub);
+    wrap.appendChild(commBox);
+    wrap.appendChild(remBox);
+    frag.appendChild(wrap);
+    return frag;
+  }
 
   if (seg.type === 'widal') {
     const wSummary = el('table', 'a4-table');
