@@ -270,7 +270,7 @@ class LabReportsRepository(
             .filter { (k, v) -> k.isNotBlank() && v.isNotBlank() }
             .entries
             .take(120)
-            .associate { (k, v) -> k.take(40) to v.trim().take(120) }
+            .associate { (k, v) -> k.take(40) to v.trim().take(900) }
         val abnormalCount = CbcCalculator.countAbnormalFlags(input).coerceIn(0, 200).toLong()
         val members = (lab.memberUids + uid).distinct().take(10)
 

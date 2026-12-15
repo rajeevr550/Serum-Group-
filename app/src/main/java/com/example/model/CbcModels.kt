@@ -38,6 +38,8 @@ enum class TestPanelId(
     ESR("ESR (Westergren)", "**  REPORT  OF  ERYTHROCYTE  SEDIMENTATION  RATE"),
     COAGULATION("PT / INR & Coag", "**  REPORT  OF  COAGULATION  PROFILE"),
     SPUTUM_CULTURE("Sputum / TB / Culture", "**  REPORT  OF  MICROBIOLOGY,  TB  &  CULTURE"),
+    CULTURE_SENSITIVITY("Culture & C/S", "**  REPORT  ON  THE  BACTERIOLOGY  **"),
+    HISTOPATHOLOGY("Histopathology / FNAC", "**  REPORT  OF  HISTOPATHOLOGY  /  CYTOLOGY  **"),
     TUMOR_MARKERS("Tumor Markers", "**  REPORT  OF  TUMOR  MARKERS  PROFILE")
 }
 
@@ -1148,6 +1150,21 @@ object LabTestCatalog {
             quickOptions = listOf("NEGATIVE", "1:20", "1:40", "1:80", "1:160", "1:320", "1:640"),
             abnormalKeywords = listOf("1:80", "1:160", "1:320", "1:640", "positive")
         ),
+        LabTestDefinition(
+            id = ClinicalTemplatesCatalog.WIDAL_METHOD,
+            panelId = TestPanelId.WIDAL,
+            label = "Method",
+            normalRangeText = "Slide / Tube Agglutination",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = listOf("Slide Agglutination Method", "Tube Agglutination Method")
+        ),
+        LabTestDefinition(
+            id = ClinicalTemplatesCatalog.WIDAL_IMPRESSION,
+            panelId = TestPanelId.WIDAL,
+            label = "Clinical Interpretation",
+            normalRangeText = "",
+            inputKind = LabInputKind.QUALITATIVE
+        ),
 
         // 7C. VIRAL MARKERS & SEROLOGY (HIV / HBsAg / HCV / VDRL)
         LabTestDefinition(
@@ -1730,11 +1747,49 @@ object LabTestCatalog {
             abnormalKeywords = listOf("histolytica", "giardia", "positive")
         ),
 
-        // 8C. SEMEN ANALYSIS
+        // 8C. SEMEN ANALYSIS (WHO 6th Edition Descriptive Template)
+        LabTestDefinition(
+            id = "semen_abstinence",
+            panelId = TestPanelId.SEMEN,
+            groupHeading = "PHYSICAL EXAMINATION",
+            label = "Period of Abstinence",
+            normalRangeText = "2 - 7 Days",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = listOf("2 Days", "3 Days", "4 Days", "5 Days")
+        ),
+        LabTestDefinition(
+            id = "semen_collection_mode",
+            panelId = TestPanelId.SEMEN,
+            groupHeading = "PHYSICAL EXAMINATION",
+            label = "Mode of Collection",
+            normalRangeText = "Masturbation",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = listOf("Masturbation", "Coitus Interruptus")
+        ),
+        LabTestDefinition(
+            id = "semen_colour",
+            panelId = TestPanelId.SEMEN,
+            groupHeading = "PHYSICAL EXAMINATION",
+            label = "Colour / Appearance",
+            normalRangeText = "Greyish White",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = listOf("Greyish White", "Opalescent White", "Yellowish", "Translucent White"),
+            abnormalKeywords = listOf("reddish", "brownish", "yellowish")
+        ),
+        LabTestDefinition(
+            id = "semen_viscosity",
+            panelId = TestPanelId.SEMEN,
+            groupHeading = "PHYSICAL EXAMINATION",
+            label = "Viscosity",
+            normalRangeText = "Normal",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = listOf("Normal", "Slightly Increased", "Viscous", "Thin"),
+            abnormalKeywords = listOf("viscous")
+        ),
         LabTestDefinition(
             id = "semen_volume",
             panelId = TestPanelId.SEMEN,
-            groupHeading = "SEMEN ANALYSIS",
+            groupHeading = "PHYSICAL EXAMINATION",
             label = "Semen Volume",
             unit = "ml",
             normalRangeText = "1.5 - 5.0 ml",
@@ -1744,7 +1799,7 @@ object LabTestCatalog {
         LabTestDefinition(
             id = "semen_ph",
             panelId = TestPanelId.SEMEN,
-            groupHeading = "SEMEN ANALYSIS",
+            groupHeading = "PHYSICAL EXAMINATION",
             label = "Semen pH",
             unit = "",
             normalRangeText = "7.2 - 8.0",
@@ -1754,7 +1809,7 @@ object LabTestCatalog {
         LabTestDefinition(
             id = "semen_liquefaction",
             panelId = TestPanelId.SEMEN,
-            groupHeading = "SEMEN ANALYSIS",
+            groupHeading = "PHYSICAL EXAMINATION",
             label = "Liquefaction Time",
             unit = "min",
             normalRangeText = "15 - 30 min",
@@ -1764,7 +1819,7 @@ object LabTestCatalog {
         LabTestDefinition(
             id = "semen_count",
             panelId = TestPanelId.SEMEN,
-            groupHeading = "SEMEN ANALYSIS",
+            groupHeading = "SPERM COUNT & MOTILITY",
             label = "Sperm Count",
             unit = "mill/ml",
             normalRangeText = "15 - 150 mill/ml",
@@ -1774,17 +1829,47 @@ object LabTestCatalog {
         LabTestDefinition(
             id = "semen_motility",
             panelId = TestPanelId.SEMEN,
-            groupHeading = "SEMEN ANALYSIS",
-            label = "Active Motility",
+            groupHeading = "SPERM COUNT & MOTILITY",
+            label = "Total Motility",
             unit = "%",
             normalRangeText = "40 - 100 %",
             min = 40.0,
             max = 100.0
         ),
         LabTestDefinition(
+            id = "semen_prog_motility",
+            panelId = TestPanelId.SEMEN,
+            groupHeading = "SPERM COUNT & MOTILITY",
+            label = "Progressive Motility (PR)",
+            unit = "%",
+            normalRangeText = "32 - 100 %",
+            min = 32.0,
+            max = 100.0
+        ),
+        LabTestDefinition(
+            id = "semen_non_prog",
+            panelId = TestPanelId.SEMEN,
+            groupHeading = "SPERM COUNT & MOTILITY",
+            label = "Non-Progressive Motility (NP)",
+            unit = "%",
+            normalRangeText = "0 - 30 %",
+            min = 0.0,
+            max = 30.0
+        ),
+        LabTestDefinition(
+            id = "semen_immotile",
+            panelId = TestPanelId.SEMEN,
+            groupHeading = "SPERM COUNT & MOTILITY",
+            label = "Immotile Sperms (IM)",
+            unit = "%",
+            normalRangeText = "0 - 60 %",
+            min = 0.0,
+            max = 60.0
+        ),
+        LabTestDefinition(
             id = "semen_vitality",
             panelId = TestPanelId.SEMEN,
-            groupHeading = "SEMEN ANALYSIS",
+            groupHeading = "SPERM COUNT & MOTILITY",
             label = "Sperm Vitality",
             unit = "%",
             normalRangeText = "58 - 100 %",
@@ -1794,7 +1879,7 @@ object LabTestCatalog {
         LabTestDefinition(
             id = "semen_morphology",
             panelId = TestPanelId.SEMEN,
-            groupHeading = "SEMEN ANALYSIS",
+            groupHeading = "SPERM COUNT & MOTILITY",
             label = "Normal Morphology",
             unit = "%",
             normalRangeText = "4 - 100 %",
@@ -1804,12 +1889,50 @@ object LabTestCatalog {
         LabTestDefinition(
             id = "semen_pus_cells",
             panelId = TestPanelId.SEMEN,
-            groupHeading = "SEMEN ANALYSIS",
-            label = "Semen Pus Cells",
+            groupHeading = "MICROSCOPIC EXAMINATION",
+            label = "Pus Cells (Leucocytes)",
             unit = "/hpf",
             normalRangeText = "0 - 5 /hpf",
             min = 0.0,
             max = 5.0
+        ),
+        LabTestDefinition(
+            id = "semen_rbc",
+            panelId = TestPanelId.SEMEN,
+            groupHeading = "MICROSCOPIC EXAMINATION",
+            label = "Red Blood Cells (RBC)",
+            normalRangeText = "Nil",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = listOf("Nil", "Occasional", "2 - 4 /hpf"),
+            abnormalKeywords = listOf("2 - 4", "plenty", "present")
+        ),
+        LabTestDefinition(
+            id = "semen_epi_cells",
+            panelId = TestPanelId.SEMEN,
+            groupHeading = "MICROSCOPIC EXAMINATION",
+            label = "Epithelial Cells",
+            normalRangeText = "0 - 2 /hpf",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = listOf("Nil", "1 - 2", "2 - 4")
+        ),
+        LabTestDefinition(
+            id = "semen_agglutination",
+            panelId = TestPanelId.SEMEN,
+            groupHeading = "MICROSCOPIC EXAMINATION",
+            label = "Sperm Agglutination",
+            normalRangeText = "Absent",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = listOf("Absent", "Mild (+)", "Moderate (++)"),
+            abnormalKeywords = listOf("mild", "moderate", "present")
+        ),
+        LabTestDefinition(
+            id = ClinicalTemplatesCatalog.SEMEN_IMPRESSION,
+            panelId = TestPanelId.SEMEN,
+            groupHeading = "CLINICAL IMPRESSION",
+            label = "Clinical Impression",
+            normalRangeText = "Normozoospermia",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = ClinicalTemplatesCatalog.SEMEN_IMPRESSION_OPTIONS
         ),
 
         // 9. BLOOD GROUP
@@ -2037,6 +2160,117 @@ object LabTestCatalog {
             inputKind = LabInputKind.QUALITATIVE,
             quickOptions = listOf("Normal Flora", "Streptococcus Grown"),
             abnormalKeywords = listOf("grown", "positive")
+        ),
+
+        // 11B. CULTURE & SENSITIVITY (BACTERIOLOGY + ANTIBIOTIC S/I/R TEMPLATE)
+        LabTestDefinition(
+            id = ClinicalTemplatesCatalog.CS_SPECIMEN,
+            panelId = TestPanelId.CULTURE_SENSITIVITY,
+            groupHeading = "CULTURE & SENSITIVITY",
+            label = "Specimen",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = ClinicalTemplatesCatalog.CULTURE_SPECIMENS
+        ),
+        LabTestDefinition(
+            id = ClinicalTemplatesCatalog.CS_RESULT,
+            panelId = TestPanelId.CULTURE_SENSITIVITY,
+            groupHeading = "CULTURE & SENSITIVITY",
+            label = "Culture Result",
+            normalRangeText = "No Growth",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = ClinicalTemplatesCatalog.CULTURE_RESULTS,
+            abnormalKeywords = listOf("significant", "heavy", "moderate", "scanty")
+        ),
+        LabTestDefinition(
+            id = ClinicalTemplatesCatalog.CS_ORGANISM,
+            panelId = TestPanelId.CULTURE_SENSITIVITY,
+            groupHeading = "CULTURE & SENSITIVITY",
+            label = "Organism Isolated",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = ClinicalTemplatesCatalog.CULTURE_ORGANISMS
+        ),
+        LabTestDefinition(
+            id = ClinicalTemplatesCatalog.CS_COLONY,
+            panelId = TestPanelId.CULTURE_SENSITIVITY,
+            groupHeading = "CULTURE & SENSITIVITY",
+            label = "Colony Count / Smear",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = ClinicalTemplatesCatalog.CULTURE_COLONIES
+        ),
+        LabTestDefinition(
+            id = ClinicalTemplatesCatalog.CS_INCUBATION,
+            panelId = TestPanelId.CULTURE_SENSITIVITY,
+            groupHeading = "CULTURE & SENSITIVITY",
+            label = "Incubation",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = ClinicalTemplatesCatalog.CULTURE_INCUBATIONS
+        ),
+        LabTestDefinition(
+            id = ClinicalTemplatesCatalog.CS_METHOD,
+            panelId = TestPanelId.CULTURE_SENSITIVITY,
+            groupHeading = "CULTURE & SENSITIVITY",
+            label = "Sensitivity Method",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = listOf("Kirby-Bauer Disc Diffusion", "Automated MIC (VITEK)")
+        ),
+        LabTestDefinition(
+            id = ClinicalTemplatesCatalog.CS_INTERPRETATION,
+            panelId = TestPanelId.CULTURE_SENSITIVITY,
+            groupHeading = "CULTURE & SENSITIVITY",
+            label = "Interpretation",
+            inputKind = LabInputKind.QUALITATIVE
+        ),
+
+        // 11C. HISTOPATHOLOGY / CYTOLOGY (DESCRIPTIVE NARRATIVE TEMPLATE)
+        LabTestDefinition(
+            id = ClinicalTemplatesCatalog.HISTO_TYPE,
+            panelId = TestPanelId.HISTOPATHOLOGY,
+            groupHeading = "HISTOPATHOLOGY / CYTOLOGY",
+            label = "Study Type",
+            inputKind = LabInputKind.QUALITATIVE,
+            quickOptions = ClinicalTemplatesCatalog.HISTO_STUDY_TYPES
+        ),
+        LabTestDefinition(
+            id = ClinicalTemplatesCatalog.HISTO_SPECIMEN,
+            panelId = TestPanelId.HISTOPATHOLOGY,
+            groupHeading = "HISTOPATHOLOGY / CYTOLOGY",
+            label = "Specimen / Site",
+            inputKind = LabInputKind.QUALITATIVE
+        ),
+        LabTestDefinition(
+            id = ClinicalTemplatesCatalog.HISTO_CLINICAL,
+            panelId = TestPanelId.HISTOPATHOLOGY,
+            groupHeading = "HISTOPATHOLOGY / CYTOLOGY",
+            label = "Clinical History",
+            inputKind = LabInputKind.QUALITATIVE
+        ),
+        LabTestDefinition(
+            id = ClinicalTemplatesCatalog.HISTO_GROSS,
+            panelId = TestPanelId.HISTOPATHOLOGY,
+            groupHeading = "HISTOPATHOLOGY / CYTOLOGY",
+            label = "Gross Examination",
+            inputKind = LabInputKind.QUALITATIVE
+        ),
+        LabTestDefinition(
+            id = ClinicalTemplatesCatalog.HISTO_MICROSCOPY,
+            panelId = TestPanelId.HISTOPATHOLOGY,
+            groupHeading = "HISTOPATHOLOGY / CYTOLOGY",
+            label = "Microscopic Examination",
+            inputKind = LabInputKind.QUALITATIVE
+        ),
+        LabTestDefinition(
+            id = ClinicalTemplatesCatalog.HISTO_IMPRESSION,
+            panelId = TestPanelId.HISTOPATHOLOGY,
+            groupHeading = "HISTOPATHOLOGY / CYTOLOGY",
+            label = "Final Impression / Diagnosis",
+            inputKind = LabInputKind.QUALITATIVE
+        ),
+        LabTestDefinition(
+            id = ClinicalTemplatesCatalog.HISTO_ADVICE,
+            panelId = TestPanelId.HISTOPATHOLOGY,
+            groupHeading = "HISTOPATHOLOGY / CYTOLOGY",
+            label = "Advice / Clinical Correlation",
+            inputKind = LabInputKind.QUALITATIVE
         ),
 
         // 12. TUMOR MARKERS
@@ -2320,6 +2554,11 @@ object CbcCalculator {
     }
 
     fun countFilledInPanel(input: CbcReportInput, panelId: TestPanelId): Int {
+        if (panelId == TestPanelId.CULTURE_SENSITIVITY) {
+            return ClinicalTemplatesCatalog.CULTURE_ALL_KEYS.count { key ->
+                input.valueOf(key).isNotBlank()
+            }
+        }
         return LabTestCatalog.testsForPanel(panelId).count { def ->
             input.valueOf(def.id).isNotBlank()
         }
@@ -2438,7 +2677,9 @@ object CbcCalculator {
             "widal_o" to "1:320",
             "widal_h" to "1:80",
             "widal_ah" to "NEGATIVE",
-            "widal_bh" to "NEGATIVE"
+            "widal_bh" to "NEGATIVE",
+            ClinicalTemplatesCatalog.WIDAL_METHOD to "Slide Agglutination Method",
+            ClinicalTemplatesCatalog.WIDAL_IMPRESSION to "Significant agglutinin titre (>= 1:80) detected against S. Typhi O & H antigens. Suggestive of Enteric Fever (Typhoid). Correlate clinically."
         )
         TestPanelId.VIT_CARDIAC -> mapOf(
             "vit_d" to "34.5",
@@ -2461,13 +2702,7 @@ object CbcCalculator {
             "stool_pus_cells" to "1",
             "stool_ova_cyst" to "Not Seen"
         )
-        TestPanelId.SEMEN -> mapOf(
-            "semen_volume" to "2.5",
-            "semen_ph" to "7.5",
-            "semen_liquefaction" to "20",
-            "semen_count" to "48",
-            "semen_motility" to "62"
-        )
+        TestPanelId.SEMEN -> ClinicalTemplatesCatalog.SEMEN_PRESETS.first().values
         TestPanelId.URINE -> mapOf(
             "urine_colour" to "Pale Yellow",
             "urine_appearance" to "Clear",
@@ -2499,6 +2734,8 @@ object CbcCalculator {
             "sputum_afb" to "Not Seen (Negative)",
             "mantoux" to "Negative"
         )
+        TestPanelId.CULTURE_SENSITIVITY -> ClinicalTemplatesCatalog.CULTURE_PRESETS[1].values
+        TestPanelId.HISTOPATHOLOGY -> ClinicalTemplatesCatalog.HISTO_PRESETS[1].values
         TestPanelId.TUMOR_MARKERS -> mapOf(
             "psa_total" to "1.8",
             "cea" to "2.1"

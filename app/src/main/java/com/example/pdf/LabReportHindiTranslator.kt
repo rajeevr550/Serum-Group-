@@ -30,9 +30,12 @@ object LabReportHindiTranslator {
         TestPanelId.PREGNANCY to "**  गर्भावस्था जांच रिपोर्ट (UPT / ANC)  **",
         TestPanelId.STOOL_SEMEN to "**  मल जांच रिपोर्ट (Stool R/E)  **",
         TestPanelId.SEMEN to "**  वीर्य जांच रिपोर्ट (Semen Analysis)  **",
-        TestPanelId.HAEM_COAG to "**  रक्त समूह एवं ईएसआर जांच रिपोर्ट  **",
+        TestPanelId.HAEM_COAG to "**  रक्त समूह जांच रिपोर्ट (Blood Group)  **",
+        TestPanelId.ESR to "**  ईएसआर जांच रिपोर्ट (ESR - Westergren)  **",
         TestPanelId.COAGULATION to "**  रक्त का थक्का जांच रिपोर्ट (PT / INR)  **",
         TestPanelId.SPUTUM_CULTURE to "**  REPORT  ON  THE  BACTERIOLOGY  **",
+        TestPanelId.CULTURE_SENSITIVITY to "**  कल्चर एवं एंटीबायोटिक सेंसिटिविटी रिपोर्ट  **",
+        TestPanelId.HISTOPATHOLOGY to "**  हिस्टोपैथोलॉजी / साइटोलॉजी रिपोर्ट  **",
         TestPanelId.TUMOR_MARKERS to "**  ट्यूमर मार्कर जांच रिपोर्ट  **"
     )
 

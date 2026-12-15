@@ -2070,6 +2070,389 @@ html, body {
   color: var(--ink);
 }
 
+/* =========================================================
+   CLINICAL DESCRIPTIVE TEMPLATES & ANTIBIOGRAM (S/I/R)
+   ========================================================= */
+.template-preset-box {
+  background: rgba(132, 28, 60, 0.045);
+  border: 1px solid rgba(132, 28, 60, 0.18);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
 
+.template-preset-head {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--burgundy);
+  margin-bottom: 8px;
+  letter-spacing: 0.2px;
+}
 
+.template-preset-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  -webkit-overflow-scrolling: touch;
+}
 
+.template-preset-card {
+  flex: 0 0 auto;
+  min-width: 175px;
+  max-width: 230px;
+  text-align: left;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 10px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+}
+
+.template-preset-card:hover {
+  border-color: var(--burgundy);
+  box-shadow: 0 2px 8px rgba(132, 28, 60, 0.1);
+}
+
+.template-preset-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.template-preset-sub {
+  font-size: 11px;
+  color: var(--ink-muted);
+  margin-top: 2px;
+  line-height: 1.3;
+}
+
+.template-editor-card {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 12px;
+}
+
+.template-editor-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--burgundy);
+  margin-bottom: 10px;
+}
+
+.template-field-block {
+  margin-bottom: 10px;
+}
+
+.template-field-block:last-child {
+  margin-bottom: 0;
+}
+
+.template-field-label {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  margin-bottom: 5px;
+}
+
+.histo-impression-card {
+  background: rgba(132, 28, 60, 0.055);
+  border: 1.5px solid rgba(132, 28, 60, 0.35);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 10px 0;
+}
+
+.histo-impression-card .template-field-label {
+  color: var(--burgundy);
+  font-weight: 800;
+}
+
+.cs-sir-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.cs-sir-table {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 6px;
+}
+
+.cs-sir-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: #fafafa;
+}
+
+.cs-sir-row.grade-s {
+  background: rgba(10, 117, 105, 0.08);
+  border-color: rgba(10, 117, 105, 0.35);
+}
+
+.cs-sir-row.grade-i {
+  background: rgba(180, 83, 9, 0.08);
+  border-color: rgba(180, 83, 9, 0.35);
+}
+
+.cs-sir-row.grade-r {
+  background: rgba(198, 40, 40, 0.08);
+  border-color: rgba(198, 40, 40, 0.35);
+}
+
+.cs-sir-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  min-width: 0;
+  flex: 1;
+}
+
+.cs-sir-btns {
+  display: inline-flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.sir-btn {
+  min-width: 30px;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: #fff;
+  color: var(--ink-muted);
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.sir-btn.none.active {
+  background: #e5e7eb;
+  color: #374151;
+  border-color: #9ca3af;
+}
+
+.sir-btn.s.active {
+  background: #0a7569;
+  color: #fff;
+  border-color: #0a7569;
+}
+
+.sir-btn.i.active {
+  background: #b45309;
+  color: #fff;
+  border-color: #b45309;
+}
+
+.sir-btn.r.active {
+  background: #c62828;
+  color: #fff;
+  border-color: #c62828;
+}
+
+/* A4 Print-Ready Descriptive Templates & Antibiogram */
+.a4-cs-subhead {
+  font-weight: 800;
+  font-size: 12px;
+  text-align: center;
+  color: #111;
+  margin: 4px 0 8px 0;
+  letter-spacing: 0.3px;
+}
+
+.a4-cs-summary {
+  border: 1px solid #999;
+  border-radius: 6px;
+  padding: 7px 11px;
+  background: #fff;
+  margin-bottom: 8px;
+  font-size: 11.5px;
+}
+
+.a4-cs-kv {
+  display: grid;
+  grid-template-columns: 138px 1fr;
+  gap: 6px;
+  padding: 2px 0;
+  line-height: 1.38;
+}
+
+.a4-cs-kv-key {
+  font-weight: 800;
+  color: #222;
+}
+
+.a4-cs-kv-val {
+  font-weight: 700;
+  color: #111;
+}
+
+.a4-cs-kv-val.growth {
+  color: #b71c1c;
+}
+
+.a4-sir-section-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #841c3c;
+  margin: 7px 0 4px 0;
+  letter-spacing: 0.3px;
+}
+
+.a4-sir-grid {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+  margin-bottom: 6px;
+}
+
+.a4-sir-grid th,
+.a4-sir-grid td {
+  border: 1px solid #bbb;
+  padding: 3.5px 6px;
+  text-align: left;
+}
+
+.a4-sir-grid th {
+  background: #f4eef0;
+  color: #222;
+  font-weight: 800;
+  font-size: 10.5px;
+}
+
+.a4-sir-pill {
+  display: inline-block;
+  min-width: 72px;
+  text-align: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-weight: 800;
+  font-size: 10.5px;
+}
+
+.a4-sir-pill.s {
+  background: #e0f2f1;
+  color: #00695c;
+  border: 1px solid #80cbc4;
+}
+
+.a4-sir-pill.i {
+  background: #fff3e0;
+  color: #b45309;
+  border: 1px solid #ffcc80;
+}
+
+.a4-sir-pill.r {
+  background: #ffebee;
+  color: #c62828;
+  border: 1px solid #ef9a9a;
+}
+
+.a4-sir-legend {
+  font-size: 10.2px;
+  color: #444;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.a4-cs-remarks {
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  padding: 6px 10px;
+  background: #fafafa;
+  font-size: 10.6px;
+  color: #222;
+  line-height: 1.4;
+}
+
+.a4-histo-block {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: #111;
+}
+
+.a4-histo-subhead {
+  text-align: center;
+  font-weight: 800;
+  font-size: 12px;
+  color: #841c3c;
+  margin: 2px 0 8px 0;
+  letter-spacing: 0.4px;
+}
+
+.a4-histo-sec {
+  margin-bottom: 7px;
+}
+
+.a4-histo-sec-title {
+  font-size: 10.8px;
+  font-weight: 800;
+  color: #841c3c;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  margin-bottom: 2px;
+}
+
+.a4-histo-sec-body {
+  font-size: 11.4px;
+  line-height: 1.44;
+  color: #1a1a1a;
+  white-space: pre-wrap;
+}
+
+.a4-histo-impression {
+  border: 1.4px solid #841c3c;
+  border-left: 4.5px solid #841c3c;
+  background: #fdf6f8;
+  border-radius: 6px;
+  padding: 7px 10px;
+  margin: 8px 0;
+}
+
+.a4-histo-impression-title {
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #841c3c;
+  letter-spacing: 0.4px;
+  margin-bottom: 2px;
+}
+
+.a4-histo-impression-body {
+  font-size: 11.8px;
+  font-weight: 800;
+  color: #111;
+  line-height: 1.4;
+  white-space: pre-wrap;
+}
+
+.a4-impression-box {
+  border: 1px solid #841c3c;
+  border-left: 3.5px solid #841c3c;
+  background: #fdf6f8;
+  border-radius: 5px;
+  padding: 6px 10px;
+  margin-top: 6px;
+  margin-bottom: 6px;
+  font-size: 11.2px;
+  line-height: 1.4;
+  color: #111;
+}
+
+.a4-impression-box strong {
+  color: #841c3c;
+}

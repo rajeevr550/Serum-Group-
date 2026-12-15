@@ -439,6 +439,29 @@ class CbcViewModel(
         }
     }
 
+    fun applyTemplatePreset(
+        clearKeys: List<String>,
+        presetValues: Map<String, String>,
+        toastMessage: String
+    ) {
+        _uiState.update { state ->
+            val nextMap = state.reportInput.values.toMutableMap()
+            clearKeys.forEach { nextMap.remove(it) }
+            presetValues.forEach { (k, v) ->
+                if (v.isBlank()) nextMap.remove(k) else nextMap[k] = v
+            }
+            val finalMap = if (state.autoCalcEnabled) {
+                CbcCalculator.applyAutoCalculations(nextMap, changedId = null)
+            } else {
+                nextMap
+            }
+            state.copy(
+                reportInput = state.reportInput.copy(values = finalMap),
+                snackbarMessage = toastMessage
+            )
+        }
+    }
+
     fun updatePatientPhone(phone: String) {
         _uiState.update { state ->
             val updated = ReportExtrasCodec.withPatientPhone(state.reportInput.values, phone)

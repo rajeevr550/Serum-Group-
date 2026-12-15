@@ -334,7 +334,11 @@ object LabTrackPatientParser {
                     matched.add(TestPanelId.HORMONES)
                 t.contains("ra factor") || t.contains("rheumat") || t.contains("crp") || t.contains("aso") || t.contains("arthritis") ->
                     matched.add(TestPanelId.ARTHRITIS)
-                t.contains("urine") || t.contains("c/s") ->
+                t.contains("culture") || t.contains("c/s") || t.contains("sensitivity") || t.contains("bacteriology") ->
+                    matched.add(TestPanelId.CULTURE_SENSITIVITY)
+                t.contains("biopsy") || t.contains("fnac") || t.contains("histopath") || t.contains("pap smear") || t.contains("cytology") ->
+                    matched.add(TestPanelId.HISTOPATHOLOGY)
+                t.contains("urine") ->
                     matched.add(TestPanelId.URINE)
                 t.contains("upt") || t.contains("pregnancy") || t.contains("hcg") ->
                     matched.add(TestPanelId.PREGNANCY)
@@ -348,7 +352,7 @@ object LabTrackPatientParser {
                     matched.add(TestPanelId.ESR)
                 t.contains("pt/inr") || t.contains("pt inr") || t.contains("aptt") || t.contains("bt/ct") || t.contains("coag") ->
                     matched.add(TestPanelId.COAGULATION)
-                t.contains("sputum") || t.contains("afb") || t.contains("culture") || t.contains("pus") ->
+                t.contains("sputum") || t.contains("afb") || t.contains("mantoux") || t.contains("tb") ->
                     matched.add(TestPanelId.SPUTUM_CULTURE)
                 t.contains("psa") || t.contains("cea") || t.contains("ca-125") || t.contains("afp") || t.contains("tumor") ->
                     matched.add(TestPanelId.TUMOR_MARKERS)

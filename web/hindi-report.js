@@ -14,7 +14,7 @@ import {
   reportStatusLabel,
   widalCellsFor,
   widalOverallResult
-} from './catalog.js?v=20261215b';
+} from './catalog.js?v=20261215c';
 
 export const PANEL_HEADINGS_HI = {
   CBC: '**  सम्पूर्ण रक्त गणना जांच रिपोर्ट (CBC)  **',
@@ -39,6 +39,8 @@ export const PANEL_HEADINGS_HI = {
   HAEM_COAG: '**  रक्त समूह जांच रिपोर्ट (Blood Group)  **',
   ESR: '**  ईएसआर जांच रिपोर्ट (ESR Westergren)  **',
   COAGULATION: '**  रक्त का थक्का जांच रिपोर्ट (PT / INR)  **',
+  CULTURE_SENSITIVITY: '**  कल्चर एवं एंटीबायोटिक सेंसिटिविटी जांच रिपोर्ट (C/S)  **',
+  HISTOPATHOLOGY: '**  हिस्टोपैथोलॉजी / बायोप्सी / साइटोलॉजी रिपोर्ट  **',
   SPUTUM_CULTURE: '**  बलगम / टीबी एवं कल्चर जांच रिपोर्ट  **',
   TUMOR_MARKERS: '**  ट्यूमर मार्कर जांच रिपोर्ट  **'
 };
@@ -78,6 +80,8 @@ export const GROUP_HEADINGS_HI = {
   'MICROSCOPIC EXAMINATION': 'सूक्ष्मदर्शी जांच',
   'STOOL ROUTINE & MICROSCOPY': 'मल सामान्य एवं सूक्ष्मदर्शी जांच',
   'SEMEN ANALYSIS': 'वीर्य विश्लेषण जांच',
+  'SPERM COUNT & MOTILITY': 'शुक्राणु संख्या एवं गतिशीलता',
+  'CLINICAL IMPRESSION': 'चिकित्सकीय निष्कर्ष (IMPRESSION)',
   'BLOOD GROUP': 'रक्त समूह (Blood Group)',
   'ESR (WESTERGREN)': 'ईएसआर (ESR Westergren)',
   'SPECIAL HAEMATOLOGY': 'विशेष रक्त जांच',
@@ -261,14 +265,25 @@ export const TEST_NAMES_HI = {
   stool_rbc: 'मल लाल रक्त कण',
   stool_ova_cyst: 'ओवा / सिस्ट (कृमि)',
   // Semen
+  semen_abstinence: 'संयम अवधि (Abstinence)',
+  semen_collection_mode: 'सैंपल संग्रह विधि',
+  semen_colour: 'रंग / दिखावट (Colour)',
   semen_volume: 'वीर्य की मात्रा (Volume)',
   semen_ph: 'वीर्य पीएच (pH)',
   semen_liquefaction: 'द्रवीकरण समय',
-  semen_count: 'शुक्राणु संख्या (Count)',
-  semen_motility: 'सक्रिय गतिशीलता (Motility)',
+  semen_viscosity: 'चिपचिपाहट (Viscosity)',
+  semen_count: 'शुक्राणु संख्या (Concentration)',
+  semen_motility: 'कुल गतिशीलता (PR + NP)',
+  semen_prog_motility: 'प्रगतिशील गतिशीलता (PR)',
+  semen_non_prog: 'अप्रगतिशील गतिशीलता (NP)',
+  semen_immotile: 'अगतिशील शुक्राणु (IM)',
   semen_vitality: 'शुक्राणु जीवंतता',
   semen_morphology: 'सामान्य संरचना',
-  semen_pus_cells: 'पस सेल्स',
+  semen_pus_cells: 'पस सेल्स / WBCs',
+  semen_rbc: 'लाल रक्त कण (RBCs)',
+  semen_epi_cells: 'एपिथीलियल सेल्स',
+  semen_agglutination: 'एग्लूटिनेशन (Agglutination)',
+  semen_impression: 'चिकित्सकीय निष्कर्ष (Impression)',
   // Blood Group & ESR
   blood_group: 'रक्त समूह (Blood Group)',
   rh_factor: 'आरएच फैक्टर (Rh)',

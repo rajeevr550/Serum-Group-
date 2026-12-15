@@ -250,7 +250,7 @@ export async function saveSyncedReport(user, lab, input, existingReportId = null
   Object.entries(input.values || {}).forEach(([k, v]) => {
     const trimmed = String(v ?? '').trim();
     if (trimmed && valCount < 120) {
-      cleanValues[k.slice(0, 40)] = trimmed.slice(0, 120);
+      cleanValues[k.slice(0, 40)] = trimmed.slice(0, 900);
       valCount++;
     }
   });

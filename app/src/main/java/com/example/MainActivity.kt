@@ -462,6 +462,7 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
                                 onSelectPanel = viewModel::selectPanel,
                                 onUpdatePatientInfo = viewModel::updatePatientInfo,
                                 onUpdateTestValue = viewModel::updateTestValue,
+                                onApplyTemplatePreset = viewModel::applyTemplatePreset,
                                 onUpdatePatientPhone = viewModel::updatePatientPhone,
                                 onUpdateRemarks = viewModel::updateRemarks,
                                 onAddCustomTest = viewModel::addCustomTest,

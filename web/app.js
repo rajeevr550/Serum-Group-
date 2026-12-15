@@ -23,6 +23,7 @@ import {
   compareWithPreviousReport,
   countAbnormalFlags,
   countEnteredTests,
+  countFilledInPanel,
   ddMMyyyyToIso,
   defaultMuPatientCode,
   displayDoctorName,
@@ -56,7 +57,42 @@ import {
   withPatientPhone,
   withRemarks,
   withReportStatus
-} from './catalog.js?v=20261215b';
+} from './catalog.js?v=20261215c';
+import {
+  CS_COLONY,
+  CS_INCUBATION,
+  CS_INTERPRETATION,
+  CS_METHOD,
+  CS_ORGANISM,
+  CS_RESULT,
+  CS_SPECIMEN,
+  CULTURE_ALL_KEYS,
+  CULTURE_ANTIBIOTICS,
+  CULTURE_COLONIES,
+  CULTURE_INCUBATIONS,
+  CULTURE_ORGANISMS,
+  CULTURE_PRESETS,
+  CULTURE_RESULTS,
+  CULTURE_SPECIMENS,
+  HISTO_ADVICE,
+  HISTO_ALL_KEYS,
+  HISTO_CLINICAL,
+  HISTO_GROSS,
+  HISTO_IMPRESSION,
+  HISTO_MICROSCOPY,
+  HISTO_PRESETS,
+  HISTO_SPECIMEN,
+  HISTO_STUDY_TYPES,
+  HISTO_TYPE,
+  SEMEN_IMPRESSION,
+  SEMEN_IMPRESSION_OPTIONS,
+  SEMEN_PRESETS,
+  WIDAL_IMPRESSION,
+  WIDAL_METHOD,
+  isCultureGrowth,
+  selectedAntibiotics,
+  suggestedWidalImpression
+} from './clinical-templates.js?v=20261215c';
 import {
   checkRedirectSignInError,
   deleteSyncedReport,
@@ -71,14 +107,14 @@ import {
   subscribeUserLabs,
   subscribeUserWorkspace,
   switchActiveLab
-} from './firebase-sync.js?v=20261215b';
+} from './firebase-sync.js?v=20261215c';
 import {
   buildBillReceiptA4Sheet,
   buildMonthlyDoctorReferralA4Sheet,
   buildPatientA4Sheet,
   buildRegisterA4Sheet
-} from './render-a4.js?v=20261215b';
-import { buildWhatsAppSummaryText } from './hindi-report.js?v=20261215b';
+} from './render-a4.js?v=20261215c';
+import { buildWhatsAppSummaryText } from './hindi-report.js?v=20261215c';
 import {
   LABTRACK_ALLOWED_ORIGIN,
   LABTRACK_QUEUE_STORAGE_KEY,
@@ -90,7 +126,7 @@ import {
   mapTestNamesToPanels,
   saveLabTrackQueue,
   scanLabTrackOriginData
-} from './labtrack-bridge.js?v=20261215b';
+} from './labtrack-bridge.js?v=20261215c';
 
 const MEDIRX_URL = 'https://rajeevr550.github.io/MediRx-/';
 
@@ -1441,10 +1477,9 @@ function renderPackagesStrip() {
     lbl.textContent = `${activePkg.title}:`;
     bar.appendChild(lbl);
 
-    const allTests = getAllTests(state.profile);
     activePkg.panels.forEach(pid => {
       const pMeta = findPanelById(pid, state.profile);
-      const count = allTests.filter(t => t.panelId === pid && (state.input.values[t.id] || '').trim()).length;
+      const count = countFilledInPanel(state.input.values, pid, state.profile);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `mini-chip ${state.selectedPanel === pid ? 'active' : ''}`;
@@ -1615,12 +1650,11 @@ function renderPanelStrip() {
   if (!strip) return;
   strip.replaceChildren();
   const allPanels = getAllPanels(state.profile);
-  const allTests = getAllTests(state.profile);
   if (allPanels.length > 0 && !allPanels.some(p => p.id === state.selectedPanel)) {
     state.selectedPanel = allPanels[0].id;
   }
   allPanels.forEach(p => {
-    const count = allTests.filter(t => t.panelId === p.id && (state.input.values[t.id] || '').trim()).length;
+    const count = countFilledInPanel(state.input.values, p.id, state.profile);
     const btn = document.createElement('button');
     btn.className = `chip ${state.selectedPanel === p.id ? 'active' : count > 0 ? 'filled' : ''}`;
     btn.textContent = count > 0 ? `${p.shortTitle} (${count})` : p.shortTitle;
@@ -1715,6 +1749,376 @@ function updateValue(id, rawVal) {
   renderEntrySummaryAndLiveA4();
 }
 
+function applyTemplatePreset(clearKeys, presetValues, toastMessage) {
+  const nextVals = { ...state.input.values };
+  (clearKeys || []).forEach(k => { delete nextVals[k]; });
+  Object.entries(presetValues || {}).forEach(([k, v]) => {
+    if (String(v || '').trim() === '') delete nextVals[k];
+    else nextVals[k] = String(v);
+  });
+  state.input.values = nextVals;
+  renderEntryForm();
+  if (toastMessage) showToast(toastMessage);
+}
+
+function buildTemplatePresetStrip(headingText, presets, clearKeys) {
+  const wrap = document.createElement('div');
+  wrap.className = 'template-preset-box';
+
+  const head = document.createElement('div');
+  head.className = 'template-preset-head';
+  head.textContent = headingText;
+  wrap.appendChild(head);
+
+  const strip = document.createElement('div');
+  strip.className = 'template-preset-strip';
+  presets.forEach(preset => {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'template-preset-card';
+    const t = document.createElement('div');
+    t.className = 'template-preset-title';
+    t.textContent = preset.title;
+    const s = document.createElement('div');
+    s.className = 'template-preset-sub';
+    s.textContent = preset.subtitle;
+    card.appendChild(t);
+    card.appendChild(s);
+    card.onclick = () => applyTemplatePreset(clearKeys, preset.values, `Loaded: ${preset.title}`);
+    strip.appendChild(card);
+  });
+  wrap.appendChild(strip);
+  return wrap;
+}
+
+function buildLabeledFieldWithChips({ label, id, placeholder, options = [], multiline = false, rows = 2, maxLength = 850 }) {
+  const block = document.createElement('div');
+  block.className = 'template-field-block';
+
+  const lbl = document.createElement('label');
+  lbl.className = 'template-field-label';
+  lbl.textContent = label;
+  block.appendChild(lbl);
+
+  const curVal = state.input.values[id] || '';
+  if (options.length > 0) {
+    const chips = document.createElement('div');
+    chips.className = 'quick-opts';
+    chips.style.marginBottom = '6px';
+    options.forEach(opt => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `mini-chip ${curVal.trim().toLowerCase() === opt.toLowerCase() ? 'active' : ''}`;
+      btn.textContent = opt;
+      btn.onclick = () => {
+        updateValue(id, curVal.trim().toLowerCase() === opt.toLowerCase() ? '' : opt);
+        renderEntryForm();
+      };
+      chips.appendChild(btn);
+    });
+    block.appendChild(chips);
+  }
+
+  const inputEl = document.createElement(multiline ? 'textarea' : 'input');
+  inputEl.className = 'input';
+  if (multiline) inputEl.rows = rows;
+  inputEl.maxLength = maxLength;
+  inputEl.placeholder = placeholder || '';
+  inputEl.value = curVal;
+  inputEl.oninput = e => {
+    updateValue(id, e.target.value);
+  };
+  block.appendChild(inputEl);
+  return block;
+}
+
+function buildCultureSensitivityEditor(container) {
+  const values = state.input.values || {};
+  container.appendChild(
+    buildTemplatePresetStrip('1-Tap Culture & Sensitivity Presets', CULTURE_PRESETS, CULTURE_ALL_KEYS)
+  );
+
+  const detailsCard = document.createElement('div');
+  detailsCard.className = 'template-editor-card';
+
+  const hdr = document.createElement('div');
+  hdr.className = 'template-editor-title';
+  hdr.textContent = 'Specimen & Culture Findings';
+  detailsCard.appendChild(hdr);
+
+  detailsCard.appendChild(buildLabeledFieldWithChips({
+    label: 'Specimen',
+    id: CS_SPECIMEN,
+    placeholder: 'e.g. Urine (Mid-Stream), Blood (Aerobic Bottle)',
+    options: CULTURE_SPECIMENS,
+    maxLength: 160
+  }));
+
+  detailsCard.appendChild(buildLabeledFieldWithChips({
+    label: 'Culture Result',
+    id: CS_RESULT,
+    placeholder: 'No Growth / Significant Growth / Heavy Growth',
+    options: CULTURE_RESULTS,
+    maxLength: 160
+  }));
+
+  detailsCard.appendChild(buildLabeledFieldWithChips({
+    label: 'Incubation Period & Condition',
+    id: CS_INCUBATION,
+    placeholder: '48 hours at 37°C (Aerobic)',
+    options: CULTURE_INCUBATIONS,
+    maxLength: 160
+  }));
+
+  const growth = isCultureGrowth(values);
+  if (growth) {
+    detailsCard.appendChild(buildLabeledFieldWithChips({
+      label: 'Organism Isolated',
+      id: CS_ORGANISM,
+      placeholder: 'e.g. Escherichia coli, Salmonella Typhi',
+      options: CULTURE_ORGANISMS,
+      maxLength: 180
+    }));
+
+    detailsCard.appendChild(buildLabeledFieldWithChips({
+      label: 'Colony Count / Gram Smear',
+      id: CS_COLONY,
+      placeholder: 'e.g. > 10^5 CFU/ml',
+      options: CULTURE_COLONIES,
+      maxLength: 180
+    }));
+
+    detailsCard.appendChild(buildLabeledFieldWithChips({
+      label: 'Antibiotic Sensitivity Method',
+      id: CS_METHOD,
+      placeholder: 'Kirby-Bauer Disc Diffusion',
+      options: ['Kirby-Bauer Disc Diffusion', 'Automated MIC (VITEK)'],
+      maxLength: 160
+    }));
+  }
+
+  detailsCard.appendChild(buildLabeledFieldWithChips({
+    label: 'Interpretation / Comment',
+    id: CS_INTERPRETATION,
+    placeholder: 'e.g. No significant bacterial growth isolated in the given specimen.',
+    multiline: true,
+    rows: 2,
+    maxLength: 450
+  }));
+  container.appendChild(detailsCard);
+
+  // Interactive Antibiotic Sensitivity (S / I / R) Table
+  const selectedAb = selectedAntibiotics(values);
+  const sCount = selectedAb.filter(a => a.grade === 'S').length;
+  const iCount = selectedAb.filter(a => a.grade === 'I').length;
+  const rCount = selectedAb.filter(a => a.grade === 'R').length;
+
+  const sirCard = document.createElement('div');
+  sirCard.className = 'template-editor-card';
+
+  const sirHead = document.createElement('div');
+  sirHead.className = 'cs-sir-header';
+
+  const sirLeft = document.createElement('div');
+  const sirTitle = document.createElement('div');
+  sirTitle.className = 'template-editor-title';
+  sirTitle.style.marginBottom = '2px';
+  sirTitle.textContent = 'Antibiotic Sensitivity Table (S / I / R)';
+  const sirSub = document.createElement('div');
+  sirSub.style.fontSize = '11.5px';
+  sirSub.style.color = 'var(--ink-muted)';
+  sirSub.textContent = selectedAb.length === 0
+    ? 'Tap S (Sensitive), I (Intermediate), or R (Resistant) for tested antibiotics (leave — for No Growth).'
+    : `Selected: ${selectedAb.length}  •  S: ${sCount}  |  I: ${iCount}  |  R: ${rCount}`;
+  sirLeft.appendChild(sirTitle);
+  sirLeft.appendChild(sirSub);
+  sirHead.appendChild(sirLeft);
+
+  if (selectedAb.length > 0) {
+    const clearAbBtn = document.createElement('button');
+    clearAbBtn.type = 'button';
+    clearAbBtn.className = 'btn btn-outline btn-sm';
+    clearAbBtn.textContent = 'Clear S/I/R';
+    clearAbBtn.onclick = () => {
+      const next = { ...state.input.values };
+      CULTURE_ANTIBIOTICS.forEach(ab => { delete next[ab.id]; });
+      state.input.values = next;
+      renderEntryForm();
+      showToast('Cleared antibiotic sensitivity selections');
+    };
+    sirHead.appendChild(clearAbBtn);
+  }
+  sirCard.appendChild(sirHead);
+
+  const sirList = document.createElement('div');
+  sirList.className = 'cs-sir-table';
+  CULTURE_ANTIBIOTICS.forEach(ab => {
+    const cur = String(values[ab.id] || '').trim().toUpperCase();
+    const row = document.createElement('div');
+    row.className = `cs-sir-row ${cur ? `grade-${cur.toLowerCase()}` : ''}`;
+
+    const nameEl = document.createElement('div');
+    nameEl.className = 'cs-sir-name';
+    nameEl.textContent = ab.name;
+
+    const btnGroup = document.createElement('div');
+    btnGroup.className = 'cs-sir-btns';
+    [
+      { code: '', label: '—' },
+      { code: 'S', label: 'S' },
+      { code: 'I', label: 'I' },
+      { code: 'R', label: 'R' }
+    ].forEach(opt => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const isSelected = cur === opt.code;
+      btn.className = `sir-btn ${opt.code ? opt.code.toLowerCase() : 'none'} ${isSelected ? 'active' : ''}`;
+      btn.textContent = opt.label;
+      btn.title = opt.code === 'S' ? 'Sensitive' : opt.code === 'I' ? 'Intermediate' : opt.code === 'R' ? 'Resistant' : 'Not Tested';
+      btn.onclick = () => {
+        updateValue(ab.id, opt.code);
+        renderEntryForm();
+      };
+      btnGroup.appendChild(btn);
+    });
+
+    row.appendChild(nameEl);
+    row.appendChild(btnGroup);
+    sirList.appendChild(row);
+  });
+  sirCard.appendChild(sirList);
+  container.appendChild(sirCard);
+}
+
+function buildHistopathologyEditor(container) {
+  container.appendChild(
+    buildTemplatePresetStrip('1-Tap Histopathology / FNAC / Pap Smear Presets', HISTO_PRESETS, HISTO_ALL_KEYS)
+  );
+
+  const card = document.createElement('div');
+  card.className = 'template-editor-card';
+
+  const hdr = document.createElement('div');
+  hdr.className = 'template-editor-title';
+  hdr.textContent = 'Descriptive Pathology Report Sections';
+  card.appendChild(hdr);
+
+  card.appendChild(buildLabeledFieldWithChips({
+    label: 'Study Type / Report Subheading',
+    id: HISTO_TYPE,
+    placeholder: 'HISTOPATHOLOGY (BIOPSY) / CYTOLOGY (FNAC) / PAP SMEAR',
+    options: HISTO_STUDY_TYPES,
+    maxLength: 160
+  }));
+
+  card.appendChild(buildLabeledFieldWithChips({
+    label: 'Specimen / Biopsy Site',
+    id: HISTO_SPECIMEN,
+    placeholder: 'e.g. Right cervical lymph node FNAC smears / Soft tissue biopsy',
+    maxLength: 320
+  }));
+
+  card.appendChild(buildLabeledFieldWithChips({
+    label: 'Clinical History',
+    id: HISTO_CLINICAL,
+    placeholder: 'Relevant clinical symptoms, duration, imaging findings...',
+    multiline: true,
+    rows: 2,
+    maxLength: 500
+  }));
+
+  card.appendChild(buildLabeledFieldWithChips({
+    label: 'Gross Examination',
+    id: HISTO_GROSS,
+    placeholder: 'Received specimen size, colour, consistency, smears prepared...',
+    multiline: true,
+    rows: 3,
+    maxLength: 850
+  }));
+
+  card.appendChild(buildLabeledFieldWithChips({
+    label: 'Microscopic Examination',
+    id: HISTO_MICROSCOPY,
+    placeholder: 'Histological / cytological architecture, cell morphology, background...',
+    multiline: true,
+    rows: 4,
+    maxLength: 880
+  }));
+
+  const impCard = document.createElement('div');
+  impCard.className = 'histo-impression-card';
+  impCard.appendChild(buildLabeledFieldWithChips({
+    label: 'FINAL IMPRESSION / DIAGNOSIS (Highlighted on PDF)',
+    id: HISTO_IMPRESSION,
+    placeholder: 'e.g. REACTIVE LYMPHOID HYPERPLASIA. NEGATIVE FOR MALIGNANCY.',
+    multiline: true,
+    rows: 2,
+    maxLength: 500
+  }));
+  card.appendChild(impCard);
+
+  card.appendChild(buildLabeledFieldWithChips({
+    label: 'Advice / Clinical Correlation',
+    id: HISTO_ADVICE,
+    placeholder: 'e.g. Correlate clinically and radiologically.',
+    multiline: true,
+    rows: 2,
+    maxLength: 400
+  }));
+
+  container.appendChild(card);
+}
+
+function buildWidalClinicalNotesCard(container) {
+  const card = document.createElement('div');
+  card.className = 'template-editor-card';
+  card.style.marginTop = '12px';
+
+  const top = document.createElement('div');
+  top.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;';
+  const title = document.createElement('div');
+  title.className = 'template-editor-title';
+  title.style.marginBottom = '0';
+  title.textContent = 'Widal Method & Clinical Interpretation';
+
+  const autoBtn = document.createElement('button');
+  autoBtn.type = 'button';
+  autoBtn.className = 'btn btn-tonal btn-sm';
+  autoBtn.textContent = '⚡ Auto Interpret';
+  autoBtn.onclick = () => {
+    const text = suggestedWidalImpression(state.input.values, widalOverallResult);
+    updateValue(WIDAL_IMPRESSION, text);
+    if (!state.input.values[WIDAL_METHOD]) {
+      updateValue(WIDAL_METHOD, 'Slide Agglutination');
+    }
+    renderEntryForm();
+    showToast('Widal clinical interpretation filled');
+  };
+
+  top.appendChild(title);
+  top.appendChild(autoBtn);
+  card.appendChild(top);
+
+  card.appendChild(buildLabeledFieldWithChips({
+    label: 'Method',
+    id: WIDAL_METHOD,
+    placeholder: 'Slide Agglutination / Tube Agglutination',
+    options: ['Slide Agglutination', 'Tube Agglutination'],
+    maxLength: 140
+  }));
+
+  card.appendChild(buildLabeledFieldWithChips({
+    label: 'Clinical Interpretation (Printed below Widal Matrix)',
+    id: WIDAL_IMPRESSION,
+    placeholder: 'Tap Auto Interpret or type clinical interpretation...',
+    multiline: true,
+    rows: 2,
+    maxLength: 500
+  }));
+
+  container.appendChild(card);
+}
+
 function renderEntryForm() {
   syncPatientInputsToDom();
   renderPanelStrip();
@@ -1724,6 +2128,18 @@ function renderEntryForm() {
   container.replaceChildren();
 
   const q = (state.testSearchQuery || '').trim().toLowerCase();
+  if (!q && state.selectedPanel === 'CULTURE_SENSITIVITY') {
+    buildCultureSensitivityEditor(container);
+    renderEntrySummaryAndLiveA4();
+    return;
+  }
+
+  if (!q && state.selectedPanel === 'HISTOPATHOLOGY') {
+    buildHistopathologyEditor(container);
+    renderEntrySummaryAndLiveA4();
+    return;
+  }
+
   if (!q && state.selectedPanel === 'WIDAL') {
     const topRow = document.createElement('div');
     topRow.style.display = 'flex';
@@ -1787,19 +2203,29 @@ function renderEntryForm() {
     widalWrap.className = 'widal-scroll-wrap';
     widalWrap.appendChild(tbl);
     container.appendChild(widalWrap);
+
+    buildWidalClinicalNotesCard(container);
   } else {
     const allTests = getAllTests(state.profile);
+    const isSemenPanel = !q && state.selectedPanel === 'SEMEN';
+    if (isSemenPanel) {
+      const semenKeys = allTests.filter(t => t.panelId === 'SEMEN').map(t => t.id);
+      container.appendChild(
+        buildTemplatePresetStrip('1-Tap Semen Analysis (WHO) Presets', SEMEN_PRESETS, semenKeys)
+      );
+    }
+
     const tests = q
       ? allTests.filter(t => {
           const panelTitle = (findPanelById(t.panelId, state.profile)?.shortTitle || '').toLowerCase();
           return t.label.toLowerCase().includes(q) || t.id.toLowerCase().includes(q) || (t.group || '').toLowerCase().includes(q) || panelTitle.includes(q);
         })
-      : allTests.filter(t => t.panelId === state.selectedPanel);
+      : allTests.filter(t => t.panelId === state.selectedPanel && !(isSemenPanel && t.id === SEMEN_IMPRESSION));
     if (q && tests.length === 0) {
       const emptyMsg = document.createElement('div');
       emptyMsg.style.padding = '16px';
       emptyMsg.style.color = 'var(--ink-muted)';
-      emptyMsg.textContent = `No tests found for "${state.testSearchQuery}". Try SGPT, SGOT, CBC, Vitamin D, HbA1c, Iron, Urine, or Stool.`;
+      emptyMsg.textContent = `No tests found for "${state.testSearchQuery}". Try SGPT, SGOT, CBC, Culture, Histopathology, Semen, Vitamin D, HbA1c, or Urine.`;
       container.appendChild(emptyMsg);
     } else if (!q && tests.length === 0) {
       const curPanel = findPanelById(state.selectedPanel, state.profile);
@@ -1886,6 +2312,22 @@ function renderEntryForm() {
       inp.dataset.testId = def.id;
       container.appendChild(row);
     });
+
+    if (isSemenPanel) {
+      const impCard = document.createElement('div');
+      impCard.className = 'histo-impression-card';
+      impCard.style.marginTop = '12px';
+      impCard.appendChild(buildLabeledFieldWithChips({
+        label: 'Semen Analysis Clinical Impression (Printed as Highlighted Box)',
+        id: SEMEN_IMPRESSION,
+        placeholder: 'e.g. Normozoospermia (Normal Semen Parameters as per WHO Criteria)',
+        options: SEMEN_IMPRESSION_OPTIONS,
+        multiline: true,
+        rows: 2,
+        maxLength: 450
+      }));
+      container.appendChild(impCard);
+    }
   }
 
   renderEntrySummaryAndLiveA4();

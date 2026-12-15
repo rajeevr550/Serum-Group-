@@ -15,7 +15,29 @@ import {
   resolveTestDefinition,
   widalCellsFor,
   widalOverallResult
-} from './catalog.js?v=20261215b';
+} from './catalog.js?v=20261215c';
+import {
+  CS_COLONY,
+  CS_INCUBATION,
+  CS_INTERPRETATION,
+  CS_METHOD,
+  CS_ORGANISM,
+  CS_RESULT,
+  CS_SPECIMEN,
+  HISTO_ADVICE,
+  HISTO_CLINICAL,
+  HISTO_GROSS,
+  HISTO_IMPRESSION,
+  HISTO_MICROSCOPY,
+  HISTO_SPECIMEN,
+  HISTO_TYPE,
+  SEMEN_IMPRESSION,
+  WIDAL_IMPRESSION,
+  WIDAL_METHOD,
+  defaultCultureRemarks,
+  isCultureGrowth,
+  selectedAntibiotics
+} from './clinical-templates.js?v=20261215c';
 import {
   ageSexHi,
   collectionNoteHi,
@@ -32,8 +54,8 @@ import {
   technicianLabelHi,
   testLabelHi,
   widalAntigenHi
-} from './hindi-report.js?v=20261215b';
-import { buildQrSvg } from './qr-code.js?v=20261215b';
+} from './hindi-report.js?v=20261215c';
+import { buildQrSvg } from './qr-code.js?v=20261215c';
 
 // Conservative A4 body budget (mm) after reserving header, patient box, signature, footer & print safety margin
 const HEADING_MM = 9.8;
@@ -201,19 +223,99 @@ function buildReportBlocks(input, panels, customTests, hi, profile = null) {
     if (!panelMeta) return;
     const heading = panelHeadingHi(panelId, panelMeta.reportHeading, hi);
 
+    if (panelId === 'CULTURE_SENSITIVITY') {
+      const specimen = String(values[CS_SPECIMEN] || 'Urine (Mid-Stream)').trim();
+      const result = String(values[CS_RESULT] || '').trim() || (isCultureGrowth(values) ? 'Significant Growth' : 'No Growth');
+      const organism = String(values[CS_ORGANISM] || '').trim();
+      const colony = String(values[CS_COLONY] || '').trim();
+      const incubation = String(values[CS_INCUBATION] || '48 hours at 37°C (Aerobic)').trim();
+      const method = String(values[CS_METHOD] || '').trim();
+      const interpretation = String(values[CS_INTERPRETATION] || '').trim() ||
+        (isCultureGrowth(values)
+          ? 'Significant bacterial growth isolated. Antibiotic sensitivity pattern tabulated below.'
+          : 'No significant bacterial growth isolated in the given specimen.');
+      const antibiotics = selectedAntibiotics(values);
+      const growth = isCultureGrowth(values);
+      const remarksList = defaultCultureRemarks(specimen);
+
+      const abRows = Math.ceil(antibiotics.length / 2);
+      const interpLines = Math.max(1, Math.ceil(interpretation.length / 72));
+      const summaryLines = 4 + (organism ? 1 : 0) + (colony ? 1 : 0) + (method ? 1 : 0) + (interpLines - 1);
+      const abHeight = antibiotics.length > 0 ? (15 + abRows * 5.8 + 6) : 0;
+      const estHeight = Math.min(172, HEADING_MM + 10 + summaryLines * 4.8 + 8 + abHeight + 24);
+
+      blocks.push({
+        type: 'culture_cs',
+        panelId,
+        heading,
+        specimen,
+        result,
+        organism,
+        colony,
+        incubation,
+        method,
+        interpretation,
+        antibiotics,
+        growth,
+        remarks: remarksList,
+        heightMm: estHeight
+      });
+      return;
+    }
+
+    if (panelId === 'HISTOPATHOLOGY') {
+      const studyType = String(values[HISTO_TYPE] || 'HISTOPATHOLOGY / CYTOLOGY REPORT').trim();
+      const specimen = String(values[HISTO_SPECIMEN] || '').trim();
+      const clinical = String(values[HISTO_CLINICAL] || '').trim();
+      const gross = String(values[HISTO_GROSS] || '').trim();
+      const microscopy = String(values[HISTO_MICROSCOPY] || '').trim();
+      const impression = String(values[HISTO_IMPRESSION] || '').trim();
+      const advice = String(values[HISTO_ADVICE] || '').trim();
+
+      const countLines = txt => (txt ? txt.split(/\r?\n/).reduce((s, p) => s + Math.max(1, Math.ceil(p.length / 82)), 0) : 0);
+      const secMm = txt => (txt ? 6.5 + countLines(txt) * 4.2 : 0);
+      const estHeight = Math.min(
+        172,
+        HEADING_MM + 8 + secMm(specimen) + secMm(clinical) + secMm(gross) + secMm(microscopy) +
+          (impression ? 11 + countLines(impression) * 4.5 : 0) + secMm(advice)
+      );
+
+      blocks.push({
+        type: 'histo',
+        panelId,
+        heading,
+        studyType,
+        specimen,
+        clinical,
+        gross,
+        microscopy,
+        impression,
+        advice,
+        heightMm: estHeight
+      });
+      return;
+    }
+
     if (panelId === 'WIDAL') {
       const overall = widalOverallResult(values);
       const rows = WIDAL_ANTIGENS.map(a => ({
         label: widalAntigenHi(a.id, a.label, hi),
         cells: widalCellsFor(values[a.id])
       }));
+      const method = String(values[WIDAL_METHOD] || '').trim();
+      const impression = String(values[WIDAL_IMPRESSION] || '').trim();
+      const extraMm = (method || impression)
+        ? 10 + (method ? 4.2 : 0) + (impression ? Math.max(1, Math.ceil(impression.length / 80)) * 4.2 : 0)
+        : 0;
       blocks.push({
         type: 'widal',
         panelId,
         heading,
         overall,
         rows,
-        heightMm: WIDAL_BLOCK_MM
+        method,
+        impression,
+        heightMm: WIDAL_BLOCK_MM + extraMm
       });
       return;
     }
@@ -255,42 +357,60 @@ function buildReportBlocks(input, panels, customTests, hi, profile = null) {
       return;
     }
 
-    const tests = allTests.filter(t => t.panelId === panelId && (values[t.id] || '').trim());
-    if (tests.length === 0) return;
+    const isSemen = panelId === 'SEMEN';
+    const semenImpression = isSemen ? String(values[SEMEN_IMPRESSION] || '').trim() : '';
+    const tests = allTests.filter(
+      t => t.panelId === panelId && !(isSemen && t.id === SEMEN_IMPRESSION) && (values[t.id] || '').trim()
+    );
+    if (tests.length === 0 && !semenImpression) return;
 
-    const entries = [];
-    let lastGroup = null;
-    tests.forEach(def => {
-      if (def.group && def.group !== lastGroup) {
+    if (tests.length > 0) {
+      const entries = [];
+      let lastGroup = null;
+      tests.forEach(def => {
+        if (def.group && def.group !== lastGroup) {
+          entries.push({
+            type: 'group',
+            title: groupHeadingHi(def.group, hi),
+            heightMm: GROUP_MM
+          });
+          lastGroup = def.group;
+        }
+        const resolved = resolveTestDefinition(def, input.sex, input.age);
+        const ev = evaluateTest(def, values[def.id], input.sex, input.age);
+        const labelText = testLabelHi(def.id, resolved.label, hi);
+        const normalText = normalRangeHi(resolved.normal || '', hi);
         entries.push({
-          type: 'group',
-          title: groupHeadingHi(def.group, hi),
-          heightMm: GROUP_MM
+          type: 'row',
+          label: labelText,
+          value: resultTextHi(ev.display, hi),
+          red: Boolean(ev.red),
+          unit: resolved.unit || '',
+          normal: normalText,
+          heightMm: estimateRowHeightMm(labelText, normalText, hi)
         });
-        lastGroup = def.group;
-      }
-      const resolved = resolveTestDefinition(def, input.sex, input.age);
-      const ev = evaluateTest(def, values[def.id], input.sex, input.age);
-      const labelText = testLabelHi(def.id, resolved.label, hi);
-      const normalText = normalRangeHi(resolved.normal || '', hi);
-      entries.push({
-        type: 'row',
-        label: labelText,
-        value: resultTextHi(ev.display, hi),
-        red: Boolean(ev.red),
-        unit: resolved.unit || '',
-        normal: normalText,
-        heightMm: estimateRowHeightMm(labelText, normalText, hi)
       });
-    });
 
-    blocks.push({
-      type: 'table',
-      panelId,
-      heading,
-      columns: defaultCols,
-      entries
-    });
+      blocks.push({
+        type: 'table',
+        panelId,
+        heading,
+        columns: defaultCols,
+        entries
+      });
+    }
+
+    if (semenImpression) {
+      const impLines = Math.max(1, Math.ceil(semenImpression.length / 80));
+      blocks.push({
+        type: 'impression',
+        panelId,
+        heading: tests.length === 0 ? heading : null,
+        title: hi ? 'चिकित्सकीय निष्कर्ष (CLINICAL IMPRESSION):' : 'CLINICAL IMPRESSION:',
+        body: semenImpression,
+        heightMm: (tests.length === 0 ? HEADING_MM : 0) + 10 + impLines * 4.4
+      });
+    }
   });
 
   if (customTests.length > 0) {
@@ -318,8 +438,12 @@ function buildReportBlocks(input, panels, customTests, hi, profile = null) {
   return blocks;
 }
 
+function isAtomicSegment(type) {
+  return type === 'widal' || type === 'culture' || type === 'culture_cs' || type === 'histo' || type === 'impression';
+}
+
 function segmentHeightMm(seg) {
-  if (seg.type === 'widal' || seg.type === 'culture') return seg.heightMm;
+  if (isAtomicSegment(seg.type)) return seg.heightMm;
   return HEADING_MM + THEAD_MM + TABLE_GAP_MM + seg.entries.reduce((s, e) => s + e.heightMm, 0);
 }
 
@@ -341,7 +465,7 @@ function paginateReportBlocks(blocks, tailHeightMm, budgetMm, hi) {
   let page = startPage();
 
   blocks.forEach(block => {
-    if (block.type === 'widal' || block.type === 'culture') {
+    if (isAtomicSegment(block.type)) {
       if (page.segments.length > 0 && pageUsedMm(page) + block.heightMm > budgetMm) {
         page = startPage();
       }
@@ -445,7 +569,131 @@ function paginateReportBlocks(blocks, tailHeightMm, budgetMm, hi) {
 
 function renderSegmentNode(seg, hi) {
   const frag = document.createDocumentFragment();
-  frag.appendChild(el('div', 'a4-panel-heading', seg.heading));
+  if (seg.heading) {
+    frag.appendChild(el('div', 'a4-panel-heading', seg.heading));
+  }
+
+  if (seg.type === 'impression') {
+    const box = el('div', 'a4-impression-box');
+    box.appendChild(el('strong', '', `${seg.title} `));
+    box.appendChild(document.createTextNode(seg.body));
+    frag.appendChild(box);
+    return frag;
+  }
+
+  if (seg.type === 'culture_cs') {
+    const sub = el('div', 'a4-cs-subhead', `REPORT ON CULTURE AND SENSITIVITY TEST OF ${seg.specimen.toUpperCase()}`);
+    frag.appendChild(sub);
+
+    const summary = el('div', 'a4-cs-summary');
+    const addKv = (k, v, isGrowthVal = false) => {
+      if (!v) return;
+      const row = el('div', 'a4-cs-kv');
+      row.appendChild(el('div', 'a4-cs-kv-key', `${k} :`));
+      row.appendChild(el('div', isGrowthVal ? 'a4-cs-kv-val growth' : 'a4-cs-kv-val', v));
+      summary.appendChild(row);
+    };
+
+    if (!seg.growth && (!seg.antibiotics || seg.antibiotics.length === 0)) {
+      addKv('SPECIMEN', seg.specimen);
+      addKv('CULTURE RESULT', seg.result);
+      addKv('INCUBATION', seg.incubation);
+      addKv('INTERPRETATION', seg.interpretation);
+    } else {
+      addKv('SPECIMEN', seg.specimen);
+      addKv('CULTURE RESULT', seg.result, seg.growth);
+      addKv('ORGANISM ISOLATED', seg.organism, Boolean(seg.organism));
+      addKv('COLONY / SMEAR', seg.colony);
+      addKv('INCUBATION', seg.incubation);
+      addKv('METHOD', seg.method);
+      addKv('INTERPRETATION', seg.interpretation);
+    }
+    frag.appendChild(summary);
+
+    if (seg.antibiotics && seg.antibiotics.length > 0) {
+      frag.appendChild(
+        el(
+          'div',
+          'a4-sir-section-title',
+          hi ? 'एंटीबायोटिक सेंसिटिविटी तालिका (ANTIBIOTIC SENSITIVITY — S / I / R)' : 'ANTIBIOTIC SENSITIVITY PATTERN (ANTIBIOGRAM)'
+        )
+      );
+      const tbl = el('table', 'a4-sir-grid');
+      const head = el('tr');
+      ['ANTIBIOTIC', 'SENSITIVITY', 'ANTIBIOTIC', 'SENSITIVITY'].forEach(h => {
+        head.appendChild(el('th', '', h));
+      });
+      tbl.appendChild(head);
+
+      const half = Math.ceil(seg.antibiotics.length / 2);
+      const gradeLabel = g => (g === 'S' ? 'S - Sensitive' : g === 'I' ? 'I - Intermed.' : 'R - Resistant');
+      for (let i = 0; i < half; i++) {
+        const left = seg.antibiotics[i];
+        const right = seg.antibiotics[i + half];
+        const tr = el('tr');
+
+        tr.appendChild(el('td', 'a4-val-bold', left.name));
+        const tdL = el('td', '');
+        tdL.appendChild(el('span', `a4-sir-pill ${left.grade.toLowerCase()}`, gradeLabel(left.grade)));
+        tr.appendChild(tdL);
+
+        if (right) {
+          tr.appendChild(el('td', 'a4-val-bold', right.name));
+          const tdR = el('td', '');
+          tdR.appendChild(el('span', `a4-sir-pill ${right.grade.toLowerCase()}`, gradeLabel(right.grade)));
+          tr.appendChild(tdR);
+        } else {
+          tr.appendChild(el('td', '', ''));
+          tr.appendChild(el('td', '', ''));
+        }
+        tbl.appendChild(tr);
+      }
+      frag.appendChild(tbl);
+      frag.appendChild(
+        el('div', 'a4-sir-legend', 'Key:  S = Sensitive (Susceptible)   •   I = Intermediate   •   R = Resistant')
+      );
+    }
+
+    if (seg.remarks && seg.remarks.length > 0) {
+      const remBox = el('div', 'a4-cs-remarks');
+      remBox.appendChild(el('div', 'a4-val-bold', 'REMARKS :-'));
+      seg.remarks.forEach(r => {
+        const p = el('div', '', `* ${r}`);
+        p.style.marginTop = '3px';
+        remBox.appendChild(p);
+      });
+      frag.appendChild(remBox);
+    }
+    return frag;
+  }
+
+  if (seg.type === 'histo') {
+    const wrap = el('div', 'a4-histo-block');
+    if (seg.studyType) {
+      wrap.appendChild(el('div', 'a4-histo-subhead', seg.studyType));
+    }
+    const addSec = (title, body) => {
+      if (!body) return;
+      const sec = el('div', 'a4-histo-sec');
+      sec.appendChild(el('div', 'a4-histo-sec-title', title));
+      sec.appendChild(el('div', 'a4-histo-sec-body', body));
+      wrap.appendChild(sec);
+    };
+    addSec('Specimen / Biopsy Site', seg.specimen);
+    addSec('Clinical History', seg.clinical);
+    addSec('Gross Examination', seg.gross);
+    addSec('Microscopic Examination', seg.microscopy);
+
+    if (seg.impression) {
+      const imp = el('div', 'a4-histo-impression');
+      imp.appendChild(el('div', 'a4-histo-impression-title', 'FINAL IMPRESSION / DIAGNOSIS'));
+      imp.appendChild(el('div', 'a4-histo-impression-body', seg.impression));
+      wrap.appendChild(imp);
+    }
+    addSec('Advice / Clinical Correlation', seg.advice);
+    frag.appendChild(wrap);
+    return frag;
+  }
 
   if (seg.type === 'culture') {
     const wrap = el('div', '');
@@ -511,6 +759,24 @@ function renderSegmentNode(seg, hi) {
       mtx.appendChild(tr);
     });
     frag.appendChild(mtx);
+
+    if (seg.method || seg.impression) {
+      const noteBox = el('div', 'a4-impression-box');
+      if (seg.method) {
+        const mLine = el('div', '');
+        mLine.appendChild(el('strong', '', hi ? 'विधि (Method): ' : 'Method: '));
+        mLine.appendChild(document.createTextNode(seg.method));
+        noteBox.appendChild(mLine);
+      }
+      if (seg.impression) {
+        const iLine = el('div', '');
+        if (seg.method) iLine.style.marginTop = '3px';
+        iLine.appendChild(el('strong', '', hi ? 'व्याख्या (Interpretation): ' : 'Clinical Interpretation: '));
+        iLine.appendChild(document.createTextNode(seg.impression));
+        noteBox.appendChild(iLine);
+      }
+      frag.appendChild(noteBox);
+    }
     return frag;
   }
 

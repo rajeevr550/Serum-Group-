@@ -2,7 +2,7 @@
 // Supports same-origin live localStorage/IndexedDB/form sync (e.g. GitHub Pages on rajeevr550.github.io),
 // strict-origin postMessage sync, and fallback JSON/text quick import.
 
-import { getAllPanels } from './catalog.js?v=20261215b';
+import { getAllPanels } from './catalog.js?v=20261215c';
 
 export const LABTRACK_URL = 'https://rajeevr550.github.io/Labtrack-Pro/';
 export const LABTRACK_ALLOWED_ORIGIN = 'https://rajeevr550.github.io';
@@ -155,14 +155,16 @@ export function mapTestNamesToPanels(testNames, profile = null) {
     else if (t.includes('cardiac') || t.includes('troponin') || t.includes('cpk')) matched.add('CARDIAC');
     else if (t.includes('hormone') || t.includes('prolactin') || t.includes('testosterone') || t.includes('fsh') || t.includes('lh') || t.includes('amh') || t.includes('cortisol')) matched.add('HORMONES');
     else if (t.includes('ra factor') || t.includes('rheumat') || t.includes('crp') || t.includes('aso') || t.includes('arthritis')) matched.add('ARTHRITIS');
-    else if (t.includes('urine') || t.includes('c/s')) matched.add('URINE');
+    else if (t.includes('culture') || t.includes('c/s') || t.includes('sensitivity') || t.includes('bacteriology')) matched.add('CULTURE_SENSITIVITY');
+    else if (t.includes('histopath') || t.includes('biopsy') || t.includes('fnac') || t.includes('pap smear') || t.includes('cytology')) matched.add('HISTOPATHOLOGY');
+    else if (t.includes('urine')) matched.add('URINE');
     else if (t.includes('upt') || t.includes('pregnancy') || t.includes('hcg')) matched.add('PREGNANCY');
     else if (t.includes('stool')) matched.add('STOOL_SEMEN');
     else if (t.includes('semen')) matched.add('SEMEN');
     else if (t.includes('blood group') || t.includes('abo') || t.includes('rh') || t === 'bg') matched.add('HAEM_COAG');
     else if (t.includes('esr')) matched.add('ESR');
     else if (t.includes('pt/inr') || t.includes('pt inr') || t.includes('aptt') || t.includes('bt/ct') || t.includes('coag')) matched.add('COAGULATION');
-    else if (t.includes('sputum') || t.includes('afb') || t.includes('culture') || t.includes('pus')) matched.add('SPUTUM_CULTURE');
+    else if (t.includes('sputum') || t.includes('afb') || t.includes('pus')) matched.add('SPUTUM_CULTURE');
     else if (t.includes('psa') || t.includes('cea') || t.includes('ca-125') || t.includes('afp') || t.includes('tumor')) matched.add('TUMOR_MARKERS');
   });
 

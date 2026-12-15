@@ -142,6 +142,7 @@ fun LabEntryScreen(
     onSelectPanel: (TestPanelId) -> Unit,
     onUpdatePatientInfo: ((CbcReportInput) -> CbcReportInput) -> Unit,
     onUpdateTestValue: (String, String) -> Unit,
+    onApplyTemplatePreset: (clearKeys: List<String>, presetValues: Map<String, String>, toastMessage: String) -> Unit = { _, _, _ -> },
     onUpdatePatientPhone: (String) -> Unit = {},
     onUpdateRemarks: (String) -> Unit = {},
     onAddCustomTest: (name: String, result: String, unit: String, normalRange: String, flag: String) -> Unit = { _, _, _, _, _ -> },
@@ -207,6 +208,9 @@ fun LabEntryScreen(
         var currentList = mutableListOf<LabTestDefinition>()
 
         panelTests.forEach { def ->
+            if (selectedPanel == TestPanelId.SEMEN && def.id == com.example.model.ClinicalTemplatesCatalog.SEMEN_IMPRESSION) {
+                return@forEach
+            }
             val heading = def.groupHeading ?: selectedPanel.shortTitle.uppercase()
             if (currentHeader == null) {
                 currentHeader = heading
@@ -792,6 +796,22 @@ fun LabEntryScreen(
                             }
                         }
                     }
+                } else if (selectedPanel == TestPanelId.CULTURE_SENSITIVITY) {
+                    item(key = "culture_sensitivity_editor") {
+                        CultureSensitivityEditorCard(
+                            input = input,
+                            onUpdateTestValue = onUpdateTestValue,
+                            onApplyPreset = onApplyTemplatePreset
+                        )
+                    }
+                } else if (selectedPanel == TestPanelId.HISTOPATHOLOGY) {
+                    item(key = "histopathology_editor") {
+                        HistopathologyEditorCard(
+                            input = input,
+                            onUpdateTestValue = onUpdateTestValue,
+                            onApplyPreset = onApplyTemplatePreset
+                        )
+                    }
                 } else if (selectedPanel == TestPanelId.WIDAL) {
                     item(key = "widal_matrix_card") {
                         WidalMatrixCard(
@@ -799,7 +819,20 @@ fun LabEntryScreen(
                             onUpdateTestValue = onUpdateTestValue
                         )
                     }
+                    item(key = "widal_clinical_notes_card") {
+                        WidalClinicalNotesCard(
+                            input = input,
+                            onUpdateTestValue = onUpdateTestValue
+                        )
+                    }
                 } else {
+                    if (selectedPanel == TestPanelId.SEMEN) {
+                        item(key = "semen_presets_header") {
+                            SemenClinicalTemplateHeader(
+                                onApplyPreset = onApplyTemplatePreset
+                            )
+                        }
+                    }
                     items(groupedSections, key = { "${selectedPanel.name}_${it.first}" }) { (sectionTitle, tests) ->
                         val diffSum = if (selectedPanel == TestPanelId.CBC && sectionTitle.contains("DIFFERENTIAL")) {
                             CbcCalculator.differentialSum(input)
@@ -873,6 +906,14 @@ fun LabEntryScreen(
                                     RowDivider()
                                 }
                             }
+                        }
+                    }
+                    if (selectedPanel == TestPanelId.SEMEN) {
+                        item(key = "semen_impression_card") {
+                            SemenImpressionCard(
+                                input = input,
+                                onUpdateTestValue = onUpdateTestValue
+                            )
                         }
                     }
                 }

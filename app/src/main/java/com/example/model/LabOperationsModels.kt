@@ -169,8 +169,11 @@ object LabRateListDefaults {
         TestPanelId.STOOL_SEMEN to 120,
         TestPanelId.SEMEN to 300,
         TestPanelId.HAEM_COAG to 150,
+        TestPanelId.ESR to 100,
         TestPanelId.COAGULATION to 350,
         TestPanelId.SPUTUM_CULTURE to 450,
+        TestPanelId.CULTURE_SENSITIVITY to 600,
+        TestPanelId.HISTOPATHOLOGY to 850,
         TestPanelId.TUMOR_MARKERS to 900
     )
 

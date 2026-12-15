@@ -1,4 +1,34 @@
 // Exact parity catalog with Android CbcModels.kt so Android & Desktop Web sync 100% cleanly
+import {
+  CS_COLONY,
+  CS_INCUBATION,
+  CS_INTERPRETATION,
+  CS_METHOD,
+  CS_ORGANISM,
+  CS_RESULT,
+  CS_SPECIMEN,
+  CULTURE_ALL_KEYS,
+  CULTURE_COLONIES,
+  CULTURE_INCUBATIONS,
+  CULTURE_ORGANISMS,
+  CULTURE_PRESETS,
+  CULTURE_RESULTS,
+  CULTURE_SPECIMENS,
+  HISTO_ADVICE,
+  HISTO_CLINICAL,
+  HISTO_GROSS,
+  HISTO_IMPRESSION,
+  HISTO_MICROSCOPY,
+  HISTO_PRESETS,
+  HISTO_SPECIMEN,
+  HISTO_STUDY_TYPES,
+  HISTO_TYPE,
+  SEMEN_IMPRESSION,
+  SEMEN_IMPRESSION_OPTIONS,
+  SEMEN_PRESETS,
+  WIDAL_IMPRESSION,
+  WIDAL_METHOD
+} from './clinical-templates.js?v=20261215c';
 
 export const PANELS = [
   { id: 'CBC', shortTitle: 'CBC', reportHeading: '**  REPORT  OF  COMPLETE  BLOOD  COUNT  (CBC)' },
@@ -23,6 +53,8 @@ export const PANELS = [
   { id: 'HAEM_COAG', shortTitle: 'Blood Group', reportHeading: '**  REPORT  OF  BLOOD  GROUP  &  RH' },
   { id: 'ESR', shortTitle: 'ESR (Westergren)', reportHeading: '**  REPORT  OF  ERYTHROCYTE  SEDIMENTATION  RATE' },
   { id: 'COAGULATION', shortTitle: 'PT / INR & Coag', reportHeading: '**  REPORT  OF  COAGULATION  PROFILE' },
+  { id: 'CULTURE_SENSITIVITY', shortTitle: 'Culture & S/I/R', reportHeading: '**  REPORT  ON  THE  BACTERIOLOGY  (CULTURE & SENSITIVITY)' },
+  { id: 'HISTOPATHOLOGY', shortTitle: 'Histopath / FNAC', reportHeading: '**  REPORT  OF  HISTOPATHOLOGY  /  CYTOLOGY' },
   { id: 'SPUTUM_CULTURE', shortTitle: 'Sputum / TB / Culture', reportHeading: '**  REPORT  OF  MICROBIOLOGY,  TB  &  CULTURE' },
   { id: 'TUMOR_MARKERS', shortTitle: 'Tumor Markers', reportHeading: '**  REPORT  OF  TUMOR  MARKERS  PROFILE' }
 ];
@@ -185,6 +217,8 @@ export const ALL_TESTS = [
   { id: 'widal_h', panelId: 'WIDAL', label: 'S. Typhi  " H "', unit: '', normal: '< 1:80', kind: 'QUAL', options: ['NEGATIVE', '1:20', '1:40', '1:80', '1:160', '1:320', '1:640'], abnormal: ['1:80', '1:160', '1:320', '1:640', 'positive'] },
   { id: 'widal_ah', panelId: 'WIDAL', label: 'S. Para Typhi  " A H "', unit: '', normal: '< 1:80', kind: 'QUAL', options: ['NEGATIVE', '1:20', '1:40', '1:80', '1:160', '1:320', '1:640'], abnormal: ['1:80', '1:160', '1:320', '1:640', 'positive'] },
   { id: 'widal_bh', panelId: 'WIDAL', label: 'S. Para Typhi  " B H "', unit: '', normal: '< 1:80', kind: 'QUAL', options: ['NEGATIVE', '1:20', '1:40', '1:80', '1:160', '1:320', '1:640'], abnormal: ['1:80', '1:160', '1:320', '1:640', 'positive'] },
+  { id: WIDAL_METHOD, panelId: 'WIDAL', label: 'Method', unit: '', normal: 'Slide / Tube Agglutination', kind: 'QUAL', options: ['Slide Agglutination', 'Tube Agglutination'] },
+  { id: WIDAL_IMPRESSION, panelId: 'WIDAL', label: 'Clinical Interpretation', unit: '', normal: '', kind: 'QUAL' },
 
   // HIV / HBsAg / HCV / Viral Markers
   { id: 'hiv', panelId: 'VIRAL_SEROLOGY', group: 'VIRAL MARKERS', label: 'HIV I & II', unit: '', normal: 'Non-Reactive', kind: 'QUAL', options: ['Non-Reactive', 'Reactive'], abnormal: ['reactive', 'positive'] },
@@ -255,15 +289,26 @@ export const ALL_TESTS = [
   { id: 'stool_rbc', panelId: 'STOOL_SEMEN', group: 'STOOL ROUTINE & MICROSCOPY', label: 'Stool RBCs', unit: '/hpf', normal: '0 - 1 /hpf', min: 0, max: 1 },
   { id: 'stool_ova_cyst', panelId: 'STOOL_SEMEN', group: 'STOOL ROUTINE & MICROSCOPY', label: 'Ova / Cyst', unit: '', normal: 'Not Seen', kind: 'QUAL', options: ['Not Seen', 'E. histolytica Seen', 'Giardia Seen'], abnormal: ['histolytica', 'giardia', 'positive'] },
 
-  // Semen Analysis
-  { id: 'semen_volume', panelId: 'SEMEN', group: 'SEMEN ANALYSIS', label: 'Semen Volume', unit: 'ml', normal: '1.5 - 5.0 ml', min: 1.5, max: 5.0 },
-  { id: 'semen_ph', panelId: 'SEMEN', group: 'SEMEN ANALYSIS', label: 'Semen pH', unit: '', normal: '7.2 - 8.0', min: 7.2, max: 8.0 },
-  { id: 'semen_liquefaction', panelId: 'SEMEN', group: 'SEMEN ANALYSIS', label: 'Liquefaction Time', unit: 'min', normal: '15 - 30 min', min: 15, max: 30 },
-  { id: 'semen_count', panelId: 'SEMEN', group: 'SEMEN ANALYSIS', label: 'Sperm Count', unit: 'mill/ml', normal: '15 - 150 mill/ml', min: 15, max: 150 },
-  { id: 'semen_motility', panelId: 'SEMEN', group: 'SEMEN ANALYSIS', label: 'Active Motility', unit: '%', normal: '40 - 100 %', min: 40, max: 100 },
-  { id: 'semen_vitality', panelId: 'SEMEN', group: 'SEMEN ANALYSIS', label: 'Sperm Vitality', unit: '%', normal: '58 - 100 %', min: 58, max: 100 },
-  { id: 'semen_morphology', panelId: 'SEMEN', group: 'SEMEN ANALYSIS', label: 'Normal Morphology', unit: '%', normal: '4 - 100 %', min: 4, max: 100 },
-  { id: 'semen_pus_cells', panelId: 'SEMEN', group: 'SEMEN ANALYSIS', label: 'Semen Pus Cells', unit: '/hpf', normal: '0 - 5 /hpf', min: 0, max: 5 },
+  // Semen Analysis (WHO 6th Edition Descriptive Template)
+  { id: 'semen_abstinence', panelId: 'SEMEN', group: 'PHYSICAL EXAMINATION', label: 'Abstinence Period', unit: '', normal: '2 - 7 Days', kind: 'QUAL', options: ['2 Days', '3 Days', '4 Days', '5 Days'] },
+  { id: 'semen_collection_mode', panelId: 'SEMEN', group: 'PHYSICAL EXAMINATION', label: 'Mode of Collection', unit: '', normal: 'Masturbation', kind: 'QUAL', options: ['Masturbation', 'At Lab', 'Home Collection'] },
+  { id: 'semen_colour', panelId: 'SEMEN', group: 'PHYSICAL EXAMINATION', label: 'Colour / Appearance', unit: '', normal: 'Greyish White', kind: 'QUAL', options: ['Greyish White', 'Opalescent White', 'Yellowish', 'Translucent White'], abnormal: ['yellowish', 'reddish'] },
+  { id: 'semen_volume', panelId: 'SEMEN', group: 'PHYSICAL EXAMINATION', label: 'Semen Volume', unit: 'ml', normal: '1.5 - 5.0 ml', min: 1.5, max: 5.0 },
+  { id: 'semen_ph', panelId: 'SEMEN', group: 'PHYSICAL EXAMINATION', label: 'Semen pH', unit: '', normal: '7.2 - 8.0', min: 7.2, max: 8.0 },
+  { id: 'semen_liquefaction', panelId: 'SEMEN', group: 'PHYSICAL EXAMINATION', label: 'Liquefaction Time', unit: 'min', normal: '15 - 30 min', min: 15, max: 30 },
+  { id: 'semen_viscosity', panelId: 'SEMEN', group: 'PHYSICAL EXAMINATION', label: 'Viscosity', unit: '', normal: 'Normal', kind: 'QUAL', options: ['Normal', 'Slightly Increased', 'High / Viscous'], abnormal: ['high', 'viscous'] },
+  { id: 'semen_count', panelId: 'SEMEN', group: 'SPERM COUNT & MOTILITY', label: 'Sperm Concentration', unit: 'mill/ml', normal: '15 - 150 mill/ml', min: 15, max: 150 },
+  { id: 'semen_motility', panelId: 'SEMEN', group: 'SPERM COUNT & MOTILITY', label: 'Total Motility (PR + NP)', unit: '%', normal: '40 - 100 %', min: 40, max: 100 },
+  { id: 'semen_prog_motility', panelId: 'SEMEN', group: 'SPERM COUNT & MOTILITY', label: 'Progressive Motility (PR)', unit: '%', normal: '32 - 100 %', min: 32, max: 100 },
+  { id: 'semen_non_prog', panelId: 'SEMEN', group: 'SPERM COUNT & MOTILITY', label: 'Non-Progressive Motility (NP)', unit: '%', normal: '5 - 30 %', min: 5, max: 30 },
+  { id: 'semen_immotile', panelId: 'SEMEN', group: 'SPERM COUNT & MOTILITY', label: 'Immotile Sperms (IM)', unit: '%', normal: '0 - 60 %', min: 0, max: 60 },
+  { id: 'semen_vitality', panelId: 'SEMEN', group: 'SPERM COUNT & MOTILITY', label: 'Sperm Vitality', unit: '%', normal: '58 - 100 %', min: 58, max: 100 },
+  { id: 'semen_morphology', panelId: 'SEMEN', group: 'SPERM COUNT & MOTILITY', label: 'Normal Morphology', unit: '%', normal: '4 - 100 %', min: 4, max: 100 },
+  { id: 'semen_pus_cells', panelId: 'SEMEN', group: 'MICROSCOPIC EXAMINATION', label: 'Pus Cells / WBCs', unit: '/hpf', normal: '0 - 5 /hpf', min: 0, max: 5 },
+  { id: 'semen_rbc', panelId: 'SEMEN', group: 'MICROSCOPIC EXAMINATION', label: 'RBCs', unit: '/hpf', normal: 'Nil', kind: 'QUAL', options: ['Nil', 'Occasional', '2 - 4 /hpf'], abnormal: ['2 - 4', 'plenty'] },
+  { id: 'semen_epi_cells', panelId: 'SEMEN', group: 'MICROSCOPIC EXAMINATION', label: 'Epithelial Cells', unit: '/hpf', normal: '0 - 4 /hpf', kind: 'QUAL', options: ['Nil', '1 - 2', '2 - 4'] },
+  { id: 'semen_agglutination', panelId: 'SEMEN', group: 'MICROSCOPIC EXAMINATION', label: 'Agglutination', unit: '', normal: 'Absent', kind: 'QUAL', options: ['Absent', 'Present (+)', 'Present (++)'], abnormal: ['present'] },
+  { id: SEMEN_IMPRESSION, panelId: 'SEMEN', group: 'CLINICAL IMPRESSION', label: 'Clinical Impression', unit: '', normal: 'Normozoospermia', kind: 'QUAL', options: SEMEN_IMPRESSION_OPTIONS, abnormal: ['oligo', 'astheno', 'azoo', 'leuko'] },
 
   // Blood Group
   { id: 'blood_group', panelId: 'HAEM_COAG', group: 'BLOOD GROUP', label: 'Blood Group (ABO)', unit: '', normal: '-', kind: 'QUAL', options: ['O', 'A', 'B', 'AB'] },
@@ -286,6 +331,24 @@ export const ALL_TESTS = [
   { id: 'inr', panelId: 'COAGULATION', group: 'COAGULATION PROFILE', label: 'INR', unit: '', normal: '0.8 - 1.2', min: 0.8, max: 1.2 },
   { id: 'aptt', panelId: 'COAGULATION', group: 'COAGULATION PROFILE', label: 'aPTT', unit: 'sec', normal: '25 - 36 sec', min: 25, max: 36 },
   { id: 'fibrinogen', panelId: 'COAGULATION', group: 'COAGULATION PROFILE', label: 'Serum Fibrinogen', unit: 'mg/dl', normal: '200 - 400 mg/dl', min: 200, max: 400 },
+
+  // Culture & Sensitivity (Descriptive + Antibiotic Sensitivity S/I/R)
+  { id: CS_SPECIMEN, panelId: 'CULTURE_SENSITIVITY', group: 'BACTERIOLOGY CULTURE', label: 'Specimen', unit: '', normal: '-', kind: 'QUAL', options: CULTURE_SPECIMENS },
+  { id: CS_RESULT, panelId: 'CULTURE_SENSITIVITY', group: 'BACTERIOLOGY CULTURE', label: 'Culture Result', unit: '', normal: 'No Growth', kind: 'QUAL', options: CULTURE_RESULTS, abnormal: ['significant', 'heavy', 'moderate', 'scanty', 'growth'] },
+  { id: CS_ORGANISM, panelId: 'CULTURE_SENSITIVITY', group: 'BACTERIOLOGY CULTURE', label: 'Organism Isolated', unit: '', normal: 'None', kind: 'QUAL', options: CULTURE_ORGANISMS, abnormal: ['coli', 'klebsiella', 'staph', 'pseudomonas', 'enterococcus', 'salmonella', 'proteus'] },
+  { id: CS_COLONY, panelId: 'CULTURE_SENSITIVITY', group: 'BACTERIOLOGY CULTURE', label: 'Colony Count / Smear', unit: '', normal: '-', kind: 'QUAL', options: CULTURE_COLONIES },
+  { id: CS_INCUBATION, panelId: 'CULTURE_SENSITIVITY', group: 'BACTERIOLOGY CULTURE', label: 'Incubation', unit: '', normal: '48 hours at 37°C (Aerobic)', kind: 'QUAL', options: CULTURE_INCUBATIONS },
+  { id: CS_METHOD, panelId: 'CULTURE_SENSITIVITY', group: 'BACTERIOLOGY CULTURE', label: 'Sensitivity Method', unit: '', normal: 'Kirby-Bauer Disc Diffusion', kind: 'QUAL', options: ['Kirby-Bauer Disc Diffusion', 'Automated MIC (VITEK)'] },
+  { id: CS_INTERPRETATION, panelId: 'CULTURE_SENSITIVITY', group: 'BACTERIOLOGY CULTURE', label: 'Interpretation', unit: '', normal: '', kind: 'QUAL' },
+
+  // Histopathology / Cytology / FNAC (Narrative Descriptive Template)
+  { id: HISTO_TYPE, panelId: 'HISTOPATHOLOGY', group: 'HISTOPATHOLOGY / CYTOLOGY', label: 'Study Type', unit: '', normal: '-', kind: 'QUAL', options: HISTO_STUDY_TYPES },
+  { id: HISTO_SPECIMEN, panelId: 'HISTOPATHOLOGY', group: 'HISTOPATHOLOGY / CYTOLOGY', label: 'Specimen / Site', unit: '', normal: '-', kind: 'QUAL' },
+  { id: HISTO_CLINICAL, panelId: 'HISTOPATHOLOGY', group: 'HISTOPATHOLOGY / CYTOLOGY', label: 'Clinical History', unit: '', normal: '-', kind: 'QUAL' },
+  { id: HISTO_GROSS, panelId: 'HISTOPATHOLOGY', group: 'HISTOPATHOLOGY / CYTOLOGY', label: 'Gross Examination', unit: '', normal: '-', kind: 'QUAL' },
+  { id: HISTO_MICROSCOPY, panelId: 'HISTOPATHOLOGY', group: 'HISTOPATHOLOGY / CYTOLOGY', label: 'Microscopic Examination', unit: '', normal: '-', kind: 'QUAL' },
+  { id: HISTO_IMPRESSION, panelId: 'HISTOPATHOLOGY', group: 'HISTOPATHOLOGY / CYTOLOGY', label: 'Final Impression / Diagnosis', unit: '', normal: '-', kind: 'QUAL' },
+  { id: HISTO_ADVICE, panelId: 'HISTOPATHOLOGY', group: 'HISTOPATHOLOGY / CYTOLOGY', label: 'Advice / Correlation', unit: '', normal: '-', kind: 'QUAL' },
 
   // Sputum / TB / Culture
   { id: 'sputum_afb', panelId: 'SPUTUM_CULTURE', group: 'TB SCREENING', label: 'Sputum for AFB (ZN Stain)', unit: '', normal: 'Not Seen (Negative)', kind: 'QUAL', options: ['Not Seen (Negative)', 'AFB Seen (Positive)'], abnormal: ['positive', 'afb seen'] },
@@ -753,12 +816,23 @@ export function getAllTests(profile = null) {
   return extra.length > 0 ? [...ALL_TESTS, ...extra] : ALL_TESTS;
 }
 
+export function countFilledInPanel(values, panelId, profile = null) {
+  const v = values || {};
+  if (panelId === 'CULTURE_SENSITIVITY') {
+    return CULTURE_ALL_KEYS.filter(k => String(v[k] || '').trim()).length;
+  }
+  return getAllTests(profile).filter(t => t.panelId === panelId && String(v[t.id] || '').trim()).length;
+}
+
 export function activePanelsFor(values, profile = null) {
   const v = values || {};
   const set = new Set();
   getAllTests(profile).forEach(t => {
     if (String(v[t.id] || '').trim()) set.add(t.panelId);
   });
+  if (CULTURE_ALL_KEYS.some(k => String(v[k] || '').trim())) {
+    set.add('CULTURE_SENSITIVITY');
+  }
   return getAllPanels(profile).filter(p => set.has(p.id)).map(p => p.id);
 }
 
@@ -800,7 +874,37 @@ export function sampleForPanel(panelId) {
     return {
       patientName: 'RAJIV KUMAR SINGH', age: '--', sex: 'Male',
       referredBy: 'Dr. R.S PANDIT', patientCode: '140/12/MU03',
-      values: { malaria_mp: 'NEGATIVE', widal_result: 'POSITIVE', widal_o: '1:320', widal_h: '1:80', widal_ah: 'NEGATIVE', widal_bh: 'NEGATIVE' }
+      values: {
+        malaria_mp: 'NEGATIVE',
+        widal_result: 'POSITIVE',
+        widal_o: '1:320',
+        widal_h: '1:80',
+        widal_ah: 'NEGATIVE',
+        widal_bh: 'NEGATIVE',
+        [WIDAL_METHOD]: 'Slide Agglutination',
+        [WIDAL_IMPRESSION]: 'Significant agglutinin titre (>= 1:80) detected against Salmonella antigen(s). Suggestive of Enteric Fever (Typhoid). Correlate clinically and with Blood Culture / CBC.'
+      }
+    };
+  }
+  if (panelId === 'CULTURE_SENSITIVITY') {
+    return {
+      patientName: 'SUNITA DEVI', age: '34', sex: 'Female',
+      referredBy: 'Dr. MANISH KUMAR', patientCode: '140/15/MU04',
+      values: { ...CULTURE_PRESETS[1].values }
+    };
+  }
+  if (panelId === 'SEMEN') {
+    return {
+      patientName: 'AMIT KUMAR', age: '29', sex: 'Male',
+      referredBy: 'Dr. R.S PANDIT', patientCode: '140/15/MU05',
+      values: { ...SEMEN_PRESETS[0].values }
+    };
+  }
+  if (panelId === 'HISTOPATHOLOGY') {
+    return {
+      patientName: 'REKHA DEVI', age: '41', sex: 'Female',
+      referredBy: 'Dr. S.K. VERMA', patientCode: '140/15/MU06',
+      values: { ...HISTO_PRESETS[1].values }
     };
   }
   return {
@@ -1141,8 +1245,10 @@ export const DEFAULT_PANEL_RATES = {
   STOOL_SEMEN: 120,
   SEMEN: 300,
   HAEM_COAG: 150,
-  ESR: 150,
+  ESR: 100,
   COAGULATION: 350,
+  CULTURE_SENSITIVITY: 600,
+  HISTOPATHOLOGY: 850,
   SPUTUM_CULTURE: 450,
   TUMOR_MARKERS: 900
 };
