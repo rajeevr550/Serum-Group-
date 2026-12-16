@@ -57,7 +57,7 @@ import {
   withPatientPhone,
   withRemarks,
   withReportStatus
-} from './catalog.js?v=20261216a';
+} from './catalog.js?v=20261216b';
 import {
   CS_COLONY,
   CS_INCUBATION,
@@ -92,7 +92,7 @@ import {
   isCultureGrowth,
   selectedAntibiotics,
   suggestedWidalImpression
-} from './clinical-templates.js?v=20261216a';
+} from './clinical-templates.js?v=20261216b';
 import {
   checkRedirectSignInError,
   deleteSyncedReport,
@@ -107,14 +107,14 @@ import {
   subscribeUserLabs,
   subscribeUserWorkspace,
   switchActiveLab
-} from './firebase-sync.js?v=20261216a';
+} from './firebase-sync.js?v=20261216b';
 import {
   buildBillReceiptA4Sheet,
   buildMonthlyDoctorReferralA4Sheet,
   buildPatientA4Sheet,
   buildRegisterA4Sheet
-} from './render-a4.js?v=20261216a';
-import { buildWhatsAppSummaryText } from './hindi-report.js?v=20261216a';
+} from './render-a4.js?v=20261216b';
+import { buildWhatsAppSummaryText } from './hindi-report.js?v=20261216b';
 import {
   LABTRACK_ALLOWED_ORIGIN,
   LABTRACK_QUEUE_STORAGE_KEY,
@@ -127,7 +127,7 @@ import {
   mapTestNamesToPanels,
   saveLabTrackQueue,
   scanLabTrackOriginData
-} from './labtrack-bridge.js?v=20261216a';
+} from './labtrack-bridge.js?v=20261216b';
 
 const MEDIRX_URL = 'https://rajeevr550.github.io/MediRx-/';
 

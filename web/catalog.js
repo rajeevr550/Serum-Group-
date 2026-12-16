@@ -28,7 +28,7 @@ import {
   SEMEN_PRESETS,
   WIDAL_IMPRESSION,
   WIDAL_METHOD
-} from './clinical-templates.js?v=20261216a';
+} from './clinical-templates.js?v=20261216b';
 
 export const PANELS = [
   { id: 'CBC', shortTitle: 'CBC', reportHeading: '**  REPORT  OF  COMPLETE  BLOOD  COUNT  (CBC)' },

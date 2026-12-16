@@ -812,7 +812,7 @@ html, body {
   background: #fff;
   color: #111;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
-  padding: 8mm 12mm 6mm;
+  padding: 7mm 12mm 5mm;
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
@@ -831,17 +831,17 @@ html, body {
 .a4-bottom-slots {
   flex-shrink: 0;
   margin-top: auto;
-  padding-top: 4px;
+  padding-top: 2px;
 }
 
 .a4-page-meta {
   text-align: right;
-  font-size: 10.2px;
+  font-size: 10px;
   font-weight: 700;
   font-style: italic;
   color: #555;
-  margin: 2px 0 0;
-  line-height: 1.25;
+  margin: 1px 0 0;
+  line-height: 1.2;
 }
 
 .a4-slot-hidden {
@@ -868,9 +868,9 @@ html, body {
   justify-content: space-between;
   align-items: flex-start;
   border-bottom: 3px solid var(--burgundy);
-  padding-bottom: 8px;
-  margin-bottom: 3.5mm;
-  min-height: 26mm;
+  padding-bottom: 6px;
+  margin-bottom: 2.5mm;
+  min-height: 23.5mm;
 }
 
 .entry-split .a4-header {
@@ -913,12 +913,12 @@ html, body {
 .a4-patient-box {
   display: grid;
   grid-template-columns: 1.25fr 1fr;
-  gap: 3.5px 16px;
+  gap: 3px 16px;
   border: 1.2px solid #888;
   border-radius: 4px;
-  padding: 6.5px 10px;
+  padding: 5.5px 10px;
   font-size: 13px;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
   background: #fbfbfb;
 }
 
@@ -944,35 +944,35 @@ html, body {
   background: #f1ecef;
   border-top: 1.2px solid #444;
   border-bottom: 1.2px solid #444;
-  padding: 4px 6px;
-  margin: 7px 0 3px;
+  padding: 3px 6px;
+  margin: 4px 0 2px;
 }
 
 .a4-table {
   width: 100%;
   border-collapse: collapse;
   font-size: 13.2px;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
 }
 
 .a4-table th {
   text-align: left;
   font-size: 12px;
   border-bottom: 1px solid #555;
-  padding: 3.5px 4px;
+  padding: 2.5px 4px;
   color: #111;
 }
 
 .a4-table td {
-  padding: 2.3px 4px;
-  line-height: 1.24;
+  padding: 2px 4px;
+  line-height: 1.22;
   vertical-align: middle;
 }
 
 .a4-group-row td {
   font-weight: 800;
-  padding-top: 5.5px;
-  padding-bottom: 2px;
+  padding-top: 4.5px;
+  padding-bottom: 1.5px;
   font-size: 12.5px;
   color: #111;
 }
@@ -1048,9 +1048,9 @@ html, body {
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
-  margin-top: 6px;
-  padding-top: 4px;
-  min-height: 17mm;
+  margin-top: 4px;
+  padding-top: 2px;
+  min-height: 15.5mm;
   font-size: 12.5px;
   text-align: center;
 }
@@ -1060,10 +1060,10 @@ html, body {
 }
 
 .a4-footer-bar {
-  margin-top: 4px;
+  margin-top: 3px;
   border-top: 2px solid var(--burgundy);
-  padding-top: 5px;
-  min-height: 14mm;
+  padding-top: 4px;
+  min-height: 13mm;
   font-size: 10.2px;
   color: #444;
   display: flex;
@@ -1127,7 +1127,7 @@ html, body {
     transform: none !important;
     box-shadow: none !important;
     margin: 0 !important;
-    padding: 8mm 12mm 6mm !important;
+    padding: 7mm 12mm 5mm !important;
     display: flex !important;
     flex-direction: column !important;
     justify-content: flex-start !important;

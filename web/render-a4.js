@@ -15,7 +15,7 @@ import {
   resolveTestDefinition,
   widalCellsFor,
   widalOverallResult
-} from './catalog.js?v=20261216a';
+} from './catalog.js?v=20261216b';
 import {
   CS_COLONY,
   CS_INCUBATION,
@@ -37,7 +37,7 @@ import {
   defaultCultureRemarks,
   isCultureGrowth,
   selectedAntibiotics
-} from './clinical-templates.js?v=20261216a';
+} from './clinical-templates.js?v=20261216b';
 import {
   ageSexHi,
   collectionNoteHi,
@@ -53,16 +53,16 @@ import {
   technicianLabelHi,
   testLabelHi,
   widalAntigenHi
-} from './hindi-report.js?v=20261216a';
-import { buildQrSvg } from './qr-code.js?v=20261216a';
+} from './hindi-report.js?v=20261216b';
+import { buildQrSvg } from './qr-code.js?v=20261216b';
 
-// Conservative A4 body budget (mm) after reserving header, patient box, signature, footer & print safety margin
-const HEADING_MM = 9.8;
-const THEAD_MM = 6.3;
-const GROUP_MM = 6.3;
-const TABLE_GAP_MM = 2.0;
-const WIDAL_BLOCK_MM = 56.0;
-const END_QR_MM = 22.2;
+// Calibrated A4 body budget (mm) after reserving header, patient box, signature, footer & page meta
+const HEADING_MM = 8.0;
+const THEAD_MM = 5.3;
+const GROUP_MM = 5.7;
+const TABLE_GAP_MM = 1.2;
+const WIDAL_BLOCK_MM = 48.0;
+const END_QR_MM = 21.0;
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -190,17 +190,17 @@ function buildQrPayload(input, profile, panels, customCount) {
 }
 
 function estimateRowHeightMm(label, normal, hi) {
-  const base = hi ? 5.75 : 5.65;
+  const base = hi ? 5.45 : 5.35;
   const labelLines = Math.max(1, Math.ceil(String(label || '').length / (hi ? 32 : 34)));
   const normalLines = Math.max(1, Math.ceil(String(normal || '').length / (hi ? 26 : 30)));
   const extraLines = Math.max(labelLines, normalLines) - 1;
-  return base + extraLines * 4.2;
+  return base + extraLines * 4.0;
 }
 
 function estimateRemarksHeightMm(remarks, hi) {
   if (!remarks) return 0;
   const lines = Math.max(1, Math.ceil(String(remarks).length / (hi ? 70 : 88)));
-  return 7.5 + lines * 4.2;
+  return 6.5 + lines * 4.0;
 }
 
 function continuationHeading(baseHeading, hi) {
@@ -302,19 +302,27 @@ function buildReportBlocks(input, panels, customTests, hi, profile = null) {
       }));
       const method = String(values[WIDAL_METHOD] || '').trim();
       const impression = String(values[WIDAL_IMPRESSION] || '').trim();
-      const extraMm = (method || impression)
-        ? 10 + (method ? 4.2 : 0) + (impression ? Math.max(1, Math.ceil(impression.length / 80)) * 4.2 : 0)
-        : 0;
       blocks.push({
         type: 'widal',
         panelId,
         heading,
         overall,
         rows,
-        method,
-        impression,
-        heightMm: WIDAL_BLOCK_MM + extraMm
+        heightMm: WIDAL_BLOCK_MM
       });
+      if (method || impression) {
+        const impLines = impression ? Math.max(1, Math.ceil(impression.length / 80)) : 0;
+        blocks.push({
+          type: 'impression',
+          panelId,
+          heading: null,
+          methodTitle: hi ? 'विधि (Method):' : 'Method:',
+          method,
+          title: hi ? 'व्याख्या (Interpretation):' : 'Clinical Interpretation:',
+          body: impression,
+          heightMm: 7 + (method ? 4.4 : 0) + (impression ? impLines * 4.2 : 0)
+        });
+      }
       return;
     }
 
@@ -350,7 +358,7 @@ function buildReportBlocks(input, panels, customTests, hi, profile = null) {
           'There may be an alteration in the growth characteristic of an organism if the Patient is under a treatment with any antibiotic and if not withdrawn atleast 48 hours prior to this specimen. Hence the interpretation may be done accordingly.',
           'Sample containing over 10 colonies of organism/ml, only reported as significant growth.'
         ],
-        heightMm: 110
+        heightMm: 76
       });
       return;
     }
@@ -488,8 +496,8 @@ function paginateReportBlocks(blocks, tailHeightMm, budgetMm, hi) {
 
     if (page.segments.length > 0) {
       const currentUsed = pageUsedMm(page);
-      // Prefer keeping compact panels (<= 48% of a page, e.g. LFT/KFT/Sugar/Lipid) intact on the next page
-      const keepWholeOnNextPage = fullPanelHeight <= budgetMm * 0.48 && currentUsed + fullPanelHeight > budgetMm;
+      // Only keep tiny (1-2 row) panels intact on the next page; medium/large panels start immediately to fill remaining page space
+      const keepWholeOnNextPage = fullPanelHeight <= 26 && currentUsed + fullPanelHeight > budgetMm;
       const cannotStartCleanly = currentUsed + minStartHeight > budgetMm;
       if (keepWholeOnNextPage || cannotStartCleanly) {
         page = startPage();
@@ -573,8 +581,19 @@ function renderSegmentNode(seg, hi) {
 
   if (seg.type === 'impression') {
     const box = el('div', 'a4-impression-box');
-    box.appendChild(el('strong', '', `${seg.title} `));
-    box.appendChild(document.createTextNode(seg.body));
+    if (seg.method) {
+      const mLine = el('div', '');
+      mLine.appendChild(el('strong', '', `${seg.methodTitle || 'Method:'} `));
+      mLine.appendChild(document.createTextNode(seg.method));
+      box.appendChild(mLine);
+    }
+    if (seg.body) {
+      const iLine = el('div', '');
+      if (seg.method) iLine.style.marginTop = '3px';
+      iLine.appendChild(el('strong', '', `${seg.title} `));
+      iLine.appendChild(document.createTextNode(seg.body));
+      box.appendChild(iLine);
+    }
     frag.appendChild(box);
     return frag;
   }
@@ -834,7 +853,7 @@ export function buildPatientA4Sheet(input, profile) {
     return stack;
   }
 
-  const budgetMm = 186;
+  const budgetMm = 194;
   const tailHeightMm = END_QR_MM + estimateRemarksHeightMm(remarks, hi);
   const blocks = buildReportBlocks(input, panels, customTests, hi, profile);
   const pages = paginateReportBlocks(blocks, tailHeightMm, budgetMm, hi);
