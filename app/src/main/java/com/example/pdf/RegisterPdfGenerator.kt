@@ -660,7 +660,7 @@ object RegisterPdfGenerator {
             textAlign = Paint.Align.RIGHT
         }
         val label = if (isFinalPage) "Page $pageNumber" else "Continued on next page  •  Page $pageNumber"
-        canvas.drawText(label, MARGIN_RIGHT - 2f, 802f, pagePaint)
+        canvas.drawText(label, MARGIN_RIGHT - 2f, 830f, pagePaint)
     }
 
     private fun trimToWidth(text: String, paint: Paint, maxWidth: Float): String {

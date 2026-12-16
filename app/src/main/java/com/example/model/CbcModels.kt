@@ -77,7 +77,7 @@ data class LabProfile(
     val rightDoctorName: String = "Dr. Mrigendra Kumar",
     val rightDoctorQualification: String = "MBBS (Ranchi)",
     val rightDoctorReg: String = "Reg.No - 21265",
-    val rightRoleLabel: String = "Technician",
+    val rightRoleLabel: String = "",
     val footerBadge: String = "SERUM",
     val footerTagline: String = "Home Collection Facility available here",
     val disclaimer: String = "Note: Findings may vary from Lab to Lab due to type of kits used and change in procedure Insulated laboratory finding never convince the final diagnosis of the disease. Please co-relate. This is not meant for Medical Legal Purpose.",

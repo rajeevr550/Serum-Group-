@@ -15,7 +15,7 @@ import {
   resolveTestDefinition,
   widalCellsFor,
   widalOverallResult
-} from './catalog.js?v=20261215d';
+} from './catalog.js?v=20261216a';
 import {
   CS_COLONY,
   CS_INCUBATION,
@@ -37,7 +37,7 @@ import {
   defaultCultureRemarks,
   isCultureGrowth,
   selectedAntibiotics
-} from './clinical-templates.js?v=20261215d';
+} from './clinical-templates.js?v=20261216a';
 import {
   ageSexHi,
   collectionNoteHi,
@@ -50,12 +50,11 @@ import {
   paymentModeHi,
   remarksTextHi,
   resultTextHi,
-  rightRoleLabelHi,
   technicianLabelHi,
   testLabelHi,
   widalAntigenHi
-} from './hindi-report.js?v=20261215d';
-import { buildQrSvg } from './qr-code.js?v=20261215d';
+} from './hindi-report.js?v=20261216a';
+import { buildQrSvg } from './qr-code.js?v=20261216a';
 
 // Conservative A4 body budget (mm) after reserving header, patient box, signature, footer & print safety margin
 const HEADING_MM = 9.8;
@@ -108,17 +107,6 @@ function buildFooterAndSign(profile, pageInfo = null) {
   const hi = Boolean(profile.reportInHindi);
   const wrap = el('div', 'a4-bottom-slots');
 
-  if (pageInfo && pageInfo.totalPages > 1) {
-    const label = pageInfo.isFinalPage
-      ? (hi
-          ? `पृष्ठ ${pageInfo.pageNum} / ${pageInfo.totalPages}`
-          : `Page ${pageInfo.pageNum} of ${pageInfo.totalPages}`)
-      : (hi
-          ? `अगले पृष्ठ पर जारी...  •  पृष्ठ ${pageInfo.pageNum} / ${pageInfo.totalPages}`
-          : `Continued on next page...  •  Page ${pageInfo.pageNum} of ${pageInfo.totalPages}`);
-    wrap.appendChild(el('div', 'a4-page-meta', label));
-  }
-
   const signRow = el('div', profile.showSignature ? 'a4-sign-row' : 'a4-sign-row a4-slot-hidden');
   if (!profile.showSignature) signRow.setAttribute('aria-hidden', 'true');
 
@@ -141,7 +129,6 @@ function buildFooterAndSign(profile, pageInfo = null) {
   c3.appendChild(el('div', 'a4-val-bold', profile.rightDoctorName || '\u00A0'));
   c3.appendChild(el('div', '', profile.rightDoctorQualification || '\u00A0'));
   c3.appendChild(el('div', '', profile.rightDoctorReg || '\u00A0'));
-  c3.appendChild(el('div', '', rightRoleLabelHi(profile.rightRoleLabel, hi) || '\u00A0'));
   signRow.appendChild(c3);
 
   wrap.appendChild(signRow);
@@ -153,6 +140,17 @@ function buildFooterAndSign(profile, pageInfo = null) {
   badge.style.whiteSpace = 'nowrap';
   footer.appendChild(badge);
   wrap.appendChild(footer);
+
+  if (pageInfo && pageInfo.totalPages > 1) {
+    const label = pageInfo.isFinalPage
+      ? (hi
+          ? `पृष्ठ ${pageInfo.pageNum} / ${pageInfo.totalPages}`
+          : `Page ${pageInfo.pageNum} of ${pageInfo.totalPages}`)
+      : (hi
+          ? `अगले पृष्ठ पर जारी...  •  पृष्ठ ${pageInfo.pageNum} / ${pageInfo.totalPages}`
+          : `Continued on next page...  •  Page ${pageInfo.pageNum} of ${pageInfo.totalPages}`);
+    wrap.appendChild(el('div', 'a4-page-meta', label));
+  }
 
   return wrap;
 }
@@ -836,7 +834,7 @@ export function buildPatientA4Sheet(input, profile) {
     return stack;
   }
 
-  const budgetMm = 175;
+  const budgetMm = 186;
   const tailHeightMm = END_QR_MM + estimateRemarksHeightMm(remarks, hi);
   const blocks = buildReportBlocks(input, panels, customTests, hi, profile);
   const pages = paginateReportBlocks(blocks, tailHeightMm, budgetMm, hi);

@@ -33,7 +33,7 @@ object CbcPdfGenerator {
     private const val MARGIN_RIGHT = 559f
     private const val CONTENT_WIDTH = MARGIN_RIGHT - MARGIN_LEFT
     private const val CONTENT_START_Y = 176f
-    private const val FIXED_BODY_LIMIT_Y = 645f
+    private const val FIXED_BODY_LIMIT_Y = 656f
 
     private val COLOR_BURGUNDY = Color.rgb(123, 36, 59)
     private val COLOR_INK = Color.rgb(28, 27, 28)
@@ -1247,19 +1247,6 @@ object CbcPdfGenerator {
         canvas.drawText(profile.rightDoctorName, 496f, 696f, rightDocPaint)
         canvas.drawText(profile.rightDoctorQualification, 496f, 708f, rightDocPaint)
         canvas.drawText(profile.rightDoctorReg, 496f, 720f, rightDocPaint)
-
-        val rightTechPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = COLOR_INK
-            textSize = 8.8f
-            typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
-            textAlign = Paint.Align.CENTER
-        }
-        canvas.drawText(
-            LabReportHindiTranslator.rightRoleLabel(profile.rightRoleLabel, hindi),
-            496f,
-            738f,
-            rightTechPaint
-        )
     }
 
     private fun drawBitmapFitInside(canvas: Canvas, bitmap: android.graphics.Bitmap, bounds: RectF) {
@@ -1297,7 +1284,7 @@ object CbcPdfGenerator {
                     typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
                     textAlign = Paint.Align.RIGHT
                 }
-                canvas.drawText(pageLabel, MARGIN_RIGHT - 2f, 763f, pagePaint)
+                canvas.drawText(pageLabel, MARGIN_RIGHT - 2f, 834f, pagePaint)
             }
             return
         }
@@ -1338,7 +1325,7 @@ object CbcPdfGenerator {
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
                 textAlign = Paint.Align.RIGHT
             }
-            canvas.drawText(pageLabel, MARGIN_RIGHT - 2f, 763f, pagePaint)
+            canvas.drawText(pageLabel, MARGIN_RIGHT - 2f, 834f, pagePaint)
         }
 
         // Bottom strip: SERUM badge + Home Collection pill

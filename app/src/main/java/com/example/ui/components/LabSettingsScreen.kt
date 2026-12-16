@@ -321,7 +321,6 @@ fun LabSettingsScreen(
                         draft = draft.copy(rightDoctorQualification = it)
                     }
                     SettingField("Registration Number", draft.rightDoctorReg) { draft = draft.copy(rightDoctorReg = it) }
-                    SettingField("Right Role Label", draft.rightRoleLabel) { draft = draft.copy(rightRoleLabel = it) }
                 }
             }
 

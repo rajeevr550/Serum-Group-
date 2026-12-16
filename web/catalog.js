@@ -28,7 +28,7 @@ import {
   SEMEN_PRESETS,
   WIDAL_IMPRESSION,
   WIDAL_METHOD
-} from './clinical-templates.js?v=20261215d';
+} from './clinical-templates.js?v=20261216a';
 
 export const PANELS = [
   { id: 'CBC', shortTitle: 'CBC', reportHeading: '**  REPORT  OF  COMPLETE  BLOOD  COUNT  (CBC)' },
@@ -82,7 +82,7 @@ export const DEFAULT_LAB_PROFILE = {
   rightDoctorName: 'Dr. Mrigendra Kumar',
   rightDoctorQualification: 'MBBS (Ranchi)',
   rightDoctorReg: 'Reg.No - 21265',
-  rightRoleLabel: 'Technician',
+  rightRoleLabel: '',
   footerBadge: 'SERUM',
   footerTagline: 'Home Collection Facility available here',
   disclaimer: 'Note: Findings may vary from Lab to Lab due to type of kits used and change in procedure Insulated laboratory finding never convince the final diagnosis of the disease. Please co-relate. This is not meant for Medical Legal Purpose.',
