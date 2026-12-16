@@ -87,7 +87,8 @@ data class LabProfile(
     val reportInHindi: Boolean = false,
     val logoImagePath: String = "",
     val signatureImagePath: String = "",
-    val customRatesEncoded: String = ""
+    val customRatesEncoded: String = "",
+    val headerOffsetMm: Int = 0
 ) {
     fun resolvedPanelRates(): Map<TestPanelId, Int> =
         LabRateListDefaults.resolveRates(customRatesEncoded)

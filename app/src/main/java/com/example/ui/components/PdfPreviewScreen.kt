@@ -36,7 +36,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Height
 import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Send
@@ -100,12 +102,16 @@ fun PdfPreviewScreen(
     showFooter: Boolean,
     showSignature: Boolean,
     reportInHindi: Boolean = false,
+    headerOffsetMm: Int = 0,
     isGeneratingPdf: Boolean = false,
     isSyncingReport: Boolean = false,
     onToggleShowHeader: (Boolean) -> Unit,
     onToggleShowFooter: (Boolean) -> Unit,
     onToggleShowSignature: (Boolean) -> Unit,
     onToggleReportInHindi: (Boolean) -> Unit = {},
+    onAdjustHeaderOffset: (Int) -> Unit = {},
+    onOpenFullReportEditor: (() -> Unit)? = null,
+    onEditBill: (() -> Unit)? = null,
     onBackToEntry: () -> Unit,
     onGenerateSampleAndPreview: () -> Unit,
     onSaveToUri: (android.net.Uri) -> Unit,
@@ -450,6 +456,119 @@ fun PdfPreviewScreen(
                         ),
                         modifier = Modifier.testTag("preview_toggle_sign")
                     )
+
+                    // Compact Header Space / Height Adjuster (H- / Hdr Xmm / H+)
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 2.dp)
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onAdjustHeaderOffset(-2)
+                                },
+                                modifier = Modifier.testTag("preview_header_minus")
+                            ) {
+                                Text(
+                                    text = "H−",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Height,
+                                    contentDescription = "Header Height",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = if (headerOffsetMm > 0) "+${headerOffsetMm}mm" else "${headerOffsetMm}mm",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onAdjustHeaderOffset(2)
+                                },
+                                modifier = Modifier.testTag("preview_header_plus")
+                            ) {
+                                Text(
+                                    text = "H+",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+
+                    if (onOpenFullReportEditor != null) {
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onOpenFullReportEditor()
+                            },
+                            shape = RoundedCornerShape(18.dp),
+                            label = {
+                                Text(
+                                    text = "Edit Report",
+                                    fontWeight = FontWeight.Bold
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.EditNote,
+                                    contentDescription = "Open Full Report Editor",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                labelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                iconColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            modifier = Modifier.testTag("preview_edit_report")
+                        )
+                    }
+
+                    if (onEditBill != null) {
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onEditBill()
+                            },
+                            shape = RoundedCornerShape(18.dp),
+                            label = {
+                                Text(
+                                    text = "Edit Bill",
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Edit,
+                                    contentDescription = "Edit Patient Bill",
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            },
+                            modifier = Modifier.testTag("preview_edit_bill")
+                        )
+                    }
 
                     if (onShareWhatsAppSummary != null) {
                         FilterChip(

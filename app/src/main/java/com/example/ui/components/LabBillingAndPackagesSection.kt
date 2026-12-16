@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CompareArrows
 import androidx.compose.material.icons.rounded.CurrencyRupee
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.History
@@ -419,6 +420,7 @@ fun BillingAndStatusCard(
     onUpdateBilling: (ReportBillingInfo) -> Unit,
     onAutoCalculateBill: () -> Unit,
     onGenerateBillPdf: () -> Unit,
+    onOpenBillEditor: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -653,19 +655,41 @@ fun BillingAndStatusCard(
                                     color = if (billing.dueAmount > 0) AlertCrimson else NormalTeal
                                 )
                             }
-                            Button(
-                                onClick = onGenerateBillPdf,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                                modifier = Modifier.testTag("generate_bill_receipt_btn")
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.ReceiptLong,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Bill PDF", style = MaterialTheme.typography.labelMedium)
+                                OutlinedButton(
+                                    onClick = onOpenBillEditor,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("open_bill_editor_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Edit,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Edit Bill", style = MaterialTheme.typography.labelMedium)
+                                }
+                                Button(
+                                    onClick = onGenerateBillPdf,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("generate_bill_receipt_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ReceiptLong,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text("Bill PDF", style = MaterialTheme.typography.labelMedium)
+                                }
                             }
                         }
                     }

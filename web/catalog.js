@@ -28,7 +28,7 @@ import {
   SEMEN_PRESETS,
   WIDAL_IMPRESSION,
   WIDAL_METHOD
-} from './clinical-templates.js?v=20261216b';
+} from './clinical-templates.js?v=20261216d';
 
 export const PANELS = [
   { id: 'CBC', shortTitle: 'CBC', reportHeading: '**  REPORT  OF  COMPLETE  BLOOD  COUNT  (CBC)' },
@@ -89,6 +89,7 @@ export const DEFAULT_LAB_PROFILE = {
   showHeader: true,
   showFooter: true,
   showSignature: true,
+  headerOffsetMm: 0,
   reportInHindi: false,
   logoDataUrl: '',
   signatureDataUrl: '',
@@ -557,6 +558,9 @@ export const KEY_REMARKS_1 = '_meta_remarks';
 export const KEY_REMARKS_2 = '_meta_remarks2';
 export const KEY_STATUS = '_meta_status';
 export const KEY_BILL = '_meta_bill';
+export const KEY_BILL_ITEMS = '_meta_bill_items';
+export const KEY_BILL_META = '_meta_bill_meta';
+export const KEY_ROW_EDITS = '_meta_row_edits';
 export const KEY_PACKAGE = '_meta_pkg';
 export const CUSTOM_TEST_PREFIX = '__ct_';
 export const MAX_CUSTOM_TESTS = 15;
@@ -568,6 +572,9 @@ export function isMetaKey(key) {
     key === KEY_REMARKS_2 ||
     key === KEY_STATUS ||
     key === KEY_BILL ||
+    key === KEY_BILL_ITEMS ||
+    key === KEY_BILL_META ||
+    key === KEY_ROW_EDITS ||
     key === KEY_PACKAGE ||
     String(key || '').startsWith(CUSTOM_TEST_PREFIX)
   );
@@ -992,6 +999,128 @@ export function withBillingInfo(values, info) {
   return next;
 }
 
+export function getBillItems(values) {
+  const raw = String((values || {})[KEY_BILL_ITEMS] || '').trim();
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length === 0) return null;
+    const cleaned = parsed
+      .map(item => ({
+        title: String(item?.t ?? item?.title ?? '').trim().slice(0, 80),
+        amount: Math.max(0, Math.min(99999, parseInt(item?.a ?? item?.amount ?? 0, 10) || 0))
+      }))
+      .filter(item => item.title.length > 0)
+      .slice(0, 20);
+    return cleaned.length > 0 ? cleaned : null;
+  } catch {
+    return null;
+  }
+}
+
+export function withBillItems(values, items) {
+  const next = { ...(values || {}) };
+  if (!Array.isArray(items) || items.length === 0) {
+    delete next[KEY_BILL_ITEMS];
+    return next;
+  }
+  const compact = items
+    .map(item => ({
+      t: String(item?.title || '').trim().slice(0, 80),
+      a: Math.max(0, Math.min(99999, parseInt(item?.amount ?? 0, 10) || 0))
+    }))
+    .filter(item => item.t.length > 0)
+    .slice(0, 20);
+  if (compact.length === 0) {
+    delete next[KEY_BILL_ITEMS];
+  } else {
+    next[KEY_BILL_ITEMS] = JSON.stringify(compact);
+  }
+  return next;
+}
+
+export function getBillMeta(values) {
+  const raw = String((values || {})[KEY_BILL_META] || '').trim();
+  if (!raw) return { receiptNo: '', billDate: '', note: '' };
+  try {
+    const p = JSON.parse(raw);
+    return {
+      receiptNo: String(p?.receiptNo || '').trim().slice(0, 32),
+      billDate: String(p?.billDate || '').trim().slice(0, 24),
+      note: String(p?.note || '').trim().slice(0, 180)
+    };
+  } catch {
+    return { receiptNo: '', billDate: '', note: '' };
+  }
+}
+
+export function withBillMeta(values, meta) {
+  const next = { ...(values || {}) };
+  const receiptNo = String(meta?.receiptNo || '').trim().slice(0, 32);
+  const billDate = String(meta?.billDate || '').trim().slice(0, 24);
+  const note = String(meta?.note || '').trim().slice(0, 180);
+  if (!receiptNo && !billDate && !note) {
+    delete next[KEY_BILL_META];
+  } else {
+    next[KEY_BILL_META] = JSON.stringify({ receiptNo, billDate, note });
+  }
+  return next;
+}
+
+export function clampHeaderOffsetMm(val) {
+  const n = parseInt(val, 10);
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(-12, Math.min(45, n));
+}
+
+export function getRowEdits(values) {
+  const raw = String((values || {})[KEY_ROW_EDITS] || '').trim();
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const clean = {};
+    Object.entries(parsed).forEach(([k, v]) => {
+      if (!k || !v || typeof v !== 'object') return;
+      clean[k] = {
+        label: v.label !== undefined ? String(v.label).slice(0, 80) : undefined,
+        value: v.value !== undefined ? String(v.value).slice(0, 60) : undefined,
+        unit: v.unit !== undefined ? String(v.unit).slice(0, 30) : undefined,
+        normal: v.normal !== undefined ? String(v.normal).slice(0, 80) : undefined,
+        flag: ['H', 'L', 'A', 'N', ''].includes(v.flag) ? v.flag : '',
+        hidden: Boolean(v.hidden)
+      };
+    });
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+export function withRowEdits(values, editsMap) {
+  const next = { ...(values || {}) };
+  const cleaned = {};
+  if (editsMap && typeof editsMap === 'object') {
+    Object.entries(editsMap).forEach(([k, v]) => {
+      if (!k || !v || typeof v !== 'object') return;
+      const entry = {};
+      if (v.label !== undefined && v.label !== '') entry.label = String(v.label).slice(0, 80);
+      if (v.value !== undefined && v.value !== '') entry.value = String(v.value).slice(0, 60);
+      if (v.unit !== undefined) entry.unit = String(v.unit).slice(0, 30);
+      if (v.normal !== undefined) entry.normal = String(v.normal).slice(0, 80);
+      if (v.flag && ['H', 'L', 'A', 'N'].includes(v.flag)) entry.flag = v.flag;
+      if (v.hidden) entry.hidden = true;
+      if (Object.keys(entry).length > 0) cleaned[k] = entry;
+    });
+  }
+  if (Object.keys(cleaned).length === 0) {
+    delete next[KEY_ROW_EDITS];
+  } else {
+    next[KEY_ROW_EDITS] = JSON.stringify(cleaned);
+  }
+  return next;
+}
+
 export function getPackageId(values) {
   const raw = String((values || {})[KEY_PACKAGE] || '').trim();
   return raw || null;
@@ -1290,7 +1419,7 @@ export function resolveTestRates(customRates) {
   return out;
 }
 
-export function buildBillLineItems(values, rates, packageIdOverride, testRates, profile) {
+export function buildAutoBillLineItems(values, rates, packageIdOverride, testRates, profile) {
   const v = values || {};
   const rPanel = resolvePanelRates(rates, profile);
   const activePanels = activePanelsFor(v, profile);
@@ -1326,12 +1455,24 @@ export function buildBillLineItems(values, rates, packageIdOverride, testRates, 
   return items;
 }
 
+export function buildBillLineItems(values, rates, packageIdOverride, testRates, profile) {
+  const customItems = getBillItems(values);
+  if (customItems && customItems.length > 0) {
+    return customItems;
+  }
+  return buildAutoBillLineItems(values, rates, packageIdOverride, testRates, profile);
+}
+
 export function calculateSuggestedTotal(values, rates, packageIdOverride, testRates, profile) {
   const v = values || {};
+  const customItems = getBillItems(v);
+  if (customItems && customItems.length > 0) {
+    return customItems.reduce((sum, item) => sum + item.amount, 0);
+  }
   const activePanels = activePanelsFor(v, profile);
   const pkg = findPackageById(packageIdOverride !== undefined ? packageIdOverride : getPackageId(v), profile);
   if (activePanels.length === 0 && getCustomTests(v).length === 0 && !pkg && getAllTests(profile).every(t => !String(v[t.id] || '').trim())) return 0;
-  return buildBillLineItems(v, rates, packageIdOverride, testRates, profile).reduce((sum, item) => sum + item.amount, 0);
+  return buildAutoBillLineItems(v, rates, packageIdOverride, testRates, profile).reduce((sum, item) => sum + item.amount, 0);
 }
 
 export function normalizePhoneDigits(raw) {

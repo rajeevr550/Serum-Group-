@@ -1,5 +1,7 @@
 package com.example.model
 
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.Locale
 
 data class ReferenceRangeOverride(
@@ -7,6 +9,18 @@ data class ReferenceRangeOverride(
     val max: Double,
     val normalRangeText: String
 )
+
+data class RowEditOverride(
+    val label: String? = null,
+    val value: String? = null,
+    val unit: String? = null,
+    val normal: String? = null,
+    val flag: String = "", // "", "H", "L", "A", "N"
+    val hidden: Boolean = false
+) {
+    fun isMeaningful(): Boolean =
+        hidden || label != null || value != null || unit != null || normal != null || flag.isNotEmpty()
+}
 
 data class CustomTestItem(
     val key: String,
@@ -172,7 +186,10 @@ object ReportExtrasCodec {
     const val KEY_REMARKS_2 = "_meta_remarks2"
     const val KEY_STATUS = "_meta_status"
     const val KEY_BILL = "_meta_bill"
+    const val KEY_BILL_ITEMS = "_meta_bill_items"
+    const val KEY_BILL_META = "_meta_bill_meta"
     const val KEY_PACKAGE = "_meta_pkg"
+    const val KEY_ROW_EDITS = "_meta_row_edits"
     const val CUSTOM_TEST_PREFIX = "__ct_"
     const val MAX_CUSTOM_TESTS = 15
 
@@ -182,7 +199,10 @@ object ReportExtrasCodec {
             key == KEY_REMARKS_2 ||
             key == KEY_STATUS ||
             key == KEY_BILL ||
+            key == KEY_BILL_ITEMS ||
+            key == KEY_BILL_META ||
             key == KEY_PACKAGE ||
+            key == KEY_ROW_EDITS ||
             key.startsWith(CUSTOM_TEST_PREFIX)
     }
 
@@ -205,6 +225,79 @@ object ReportExtrasCodec {
         return next
     }
 
+    fun getBillItems(values: Map<String, String>): List<BillLineItem>? {
+        val raw = values[KEY_BILL_ITEMS]?.trim().orEmpty()
+        if (raw.isEmpty()) return null
+        return runCatching {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<BillLineItem>()
+            for (i in 0 until arr.length().coerceAtMost(20)) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val title = obj.optString("t", obj.optString("title", "")).trim().take(80)
+                val amt = obj.optInt("a", obj.optInt("amount", 0)).coerceIn(0, 99999)
+                if (title.isNotEmpty()) {
+                    list += BillLineItem(title = title, amount = amt)
+                }
+            }
+            list.takeIf { it.isNotEmpty() }
+        }.getOrNull()
+    }
+
+    fun withBillItems(values: Map<String, String>, items: List<BillLineItem>?): Map<String, String> {
+        val next = values.toMutableMap()
+        val cleaned = items.orEmpty()
+            .mapNotNull { item ->
+                val cleanTitle = item.title.trim().take(80)
+                if (cleanTitle.isEmpty()) null else BillLineItem(cleanTitle, item.amount.coerceIn(0, 99999))
+            }
+            .take(20)
+        if (cleaned.isEmpty()) {
+            next.remove(KEY_BILL_ITEMS)
+        } else {
+            val arr = JSONArray()
+            cleaned.forEach { item ->
+                arr.put(
+                    JSONObject().apply {
+                        put("t", item.title)
+                        put("a", item.amount)
+                    }
+                )
+            }
+            next[KEY_BILL_ITEMS] = arr.toString()
+        }
+        return next
+    }
+
+    fun getBillMeta(values: Map<String, String>): BillMetaInfo {
+        val raw = values[KEY_BILL_META]?.trim().orEmpty()
+        if (raw.isEmpty()) return BillMetaInfo()
+        return runCatching {
+            val obj = JSONObject(raw)
+            BillMetaInfo(
+                receiptNo = obj.optString("receiptNo", "").trim().take(32),
+                billDate = obj.optString("billDate", "").trim().take(24),
+                note = obj.optString("note", "").trim().take(180)
+            )
+        }.getOrDefault(BillMetaInfo())
+    }
+
+    fun withBillMeta(values: Map<String, String>, meta: BillMetaInfo): Map<String, String> {
+        val next = values.toMutableMap()
+        val rNo = meta.receiptNo.trim().take(32)
+        val bDate = meta.billDate.trim().take(24)
+        val note = meta.note.trim().take(180)
+        if (rNo.isEmpty() && bDate.isEmpty() && note.isEmpty()) {
+            next.remove(KEY_BILL_META)
+        } else {
+            next[KEY_BILL_META] = JSONObject().apply {
+                put("receiptNo", rNo)
+                put("billDate", bDate)
+                put("note", note)
+            }.toString()
+        }
+        return next
+    }
+
     fun getPackageId(values: Map<String, String>): String? =
         values[KEY_PACKAGE]?.trim()?.takeIf { it.isNotEmpty() }
 
@@ -212,6 +305,63 @@ object ReportExtrasCodec {
         val next = values.toMutableMap()
         val clean = packageId?.trim().orEmpty().take(40)
         if (clean.isEmpty()) next.remove(KEY_PACKAGE) else next[KEY_PACKAGE] = clean
+        return next
+    }
+
+    fun getRowEdits(values: Map<String, String>): Map<String, RowEditOverride> {
+        val raw = values[KEY_ROW_EDITS]?.trim().orEmpty()
+        if (raw.isEmpty()) return emptyMap()
+        return runCatching {
+            val root = JSONObject(raw)
+            val result = LinkedHashMap<String, RowEditOverride>()
+            val keys = root.keys()
+            while (keys.hasNext()) {
+                val id = keys.next()
+                val obj = root.optJSONObject(id) ?: continue
+                val label = if (obj.has("label") && !obj.isNull("label")) obj.optString("label").take(64) else null
+                val value = if (obj.has("value") && !obj.isNull("value")) obj.optString("value").take(36) else null
+                val unit = if (obj.has("unit") && !obj.isNull("unit")) obj.optString("unit").take(28) else null
+                val normal = if (obj.has("normal") && !obj.isNull("normal")) obj.optString("normal").take(44) else null
+                val flag = obj.optString("flag", "").trim().uppercase(Locale.ROOT).take(1)
+                val hidden = obj.optBoolean("hidden", false)
+                val item = RowEditOverride(
+                    label = label,
+                    value = value,
+                    unit = unit,
+                    normal = normal,
+                    flag = flag,
+                    hidden = hidden
+                )
+                if (item.isMeaningful()) {
+                    result[id] = item
+                }
+            }
+            result
+        }.getOrDefault(emptyMap())
+    }
+
+    fun withRowEdits(
+        values: Map<String, String>,
+        edits: Map<String, RowEditOverride>
+    ): Map<String, String> {
+        val next = values.toMutableMap()
+        val cleaned = edits.filterValues { it.isMeaningful() }
+        if (cleaned.isEmpty()) {
+            next.remove(KEY_ROW_EDITS)
+        } else {
+            val root = JSONObject()
+            cleaned.forEach { (id, item) ->
+                val obj = JSONObject()
+                if (item.label != null) obj.put("label", item.label.take(64))
+                if (item.value != null) obj.put("value", item.value.take(36))
+                if (item.unit != null) obj.put("unit", item.unit.take(28))
+                if (item.normal != null) obj.put("normal", item.normal.take(44))
+                if (item.flag.isNotEmpty()) obj.put("flag", item.flag.uppercase(Locale.ROOT).take(1))
+                if (item.hidden) obj.put("hidden", true)
+                root.put(id, obj)
+            }
+            next[KEY_ROW_EDITS] = root.toString()
+        }
         return next
     }
 

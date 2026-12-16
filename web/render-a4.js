@@ -3,19 +3,22 @@ import {
   WIDAL_DILUTIONS,
   activePanelsFor,
   buildBillLineItems,
+  clampHeaderOffsetMm,
   displayDoctorName,
   evaluateTest,
   findPanelById,
   getAllTests,
+  getBillMeta,
   getBillingInfo,
   getCustomTests,
   getPatientPhone,
   getRemarks,
+  getRowEdits,
   resolvePanelRates,
   resolveTestDefinition,
   widalCellsFor,
   widalOverallResult
-} from './catalog.js?v=20261216b';
+} from './catalog.js?v=20261216d';
 import {
   CS_COLONY,
   CS_INCUBATION,
@@ -37,7 +40,7 @@ import {
   defaultCultureRemarks,
   isCultureGrowth,
   selectedAntibiotics
-} from './clinical-templates.js?v=20261216b';
+} from './clinical-templates.js?v=20261216d';
 import {
   ageSexHi,
   collectionNoteHi,
@@ -53,8 +56,8 @@ import {
   technicianLabelHi,
   testLabelHi,
   widalAntigenHi
-} from './hindi-report.js?v=20261216b';
-import { buildQrSvg } from './qr-code.js?v=20261216b';
+} from './hindi-report.js?v=20261216d';
+import { buildQrSvg } from './qr-code.js?v=20261216d';
 
 // Calibrated A4 body budget (mm) after reserving header, patient box, signature, footer & page meta
 const HEADING_MM = 8.0;
@@ -75,8 +78,17 @@ function isSafeImageDataUrl(url) {
   return typeof url === 'string' && /^data:image\/(png|jpeg|jpg|webp);base64,/i.test(url);
 }
 
+function applyHeaderSpacing(sheet, profile) {
+  const offsetMm = clampHeaderOffsetMm(profile?.headerOffsetMm);
+  sheet.style.setProperty('--a4-header-extra-mm', `${offsetMm}mm`);
+}
+
 function buildHeader(profile) {
-  const header = el('div', profile.showHeader ? 'a4-header' : 'a4-header a4-slot-hidden');
+  const offsetMm = clampHeaderOffsetMm(profile?.headerOffsetMm);
+  const classes = ['a4-header'];
+  if (!profile.showHeader) classes.push('a4-slot-hidden');
+  if (offsetMm <= -4) classes.push('a4-header-compact');
+  const header = el('div', classes.join(' '));
   if (!profile.showHeader) header.setAttribute('aria-hidden', 'true');
 
   const leftWrap = el('div', 'a4-header-left');
@@ -210,6 +222,7 @@ function continuationHeading(baseHeading, hi) {
 
 function buildReportBlocks(input, panels, customTests, hi, profile = null) {
   const values = input.values || {};
+  const rowEdits = getRowEdits(values);
   const allTests = getAllTests(profile);
   const blocks = [];
   const defaultCols = hi
@@ -372,38 +385,55 @@ function buildReportBlocks(input, panels, customTests, hi, profile = null) {
 
     if (tests.length > 0) {
       const entries = [];
-      let lastGroup = null;
+      let pendingGroup = null;
+      let lastAddedGroup = null;
       tests.forEach(def => {
-        if (def.group && def.group !== lastGroup) {
+        if (def.group && def.group !== lastAddedGroup) {
+          pendingGroup = def.group;
+        }
+        const ov = rowEdits[def.id];
+        if (ov?.hidden) return;
+        if (pendingGroup && pendingGroup !== lastAddedGroup) {
           entries.push({
             type: 'group',
-            title: groupHeadingHi(def.group, hi),
+            title: groupHeadingHi(pendingGroup, hi),
             heightMm: GROUP_MM
           });
-          lastGroup = def.group;
+          lastAddedGroup = pendingGroup;
+          pendingGroup = null;
         }
         const resolved = resolveTestDefinition(def, input.sex, input.age);
-        const ev = evaluateTest(def, values[def.id], input.sex, input.age);
-        const labelText = testLabelHi(def.id, resolved.label, hi);
-        const normalText = normalRangeHi(resolved.normal || '', hi);
+        const rawVal = ov?.value !== undefined ? ov.value : values[def.id];
+        const ev = evaluateTest(def, rawVal, input.sex, input.age);
+        const labelText = ov?.label !== undefined ? ov.label : testLabelHi(def.id, resolved.label, hi);
+        const unitText = ov?.unit !== undefined ? ov.unit : (resolved.unit || '');
+        const normalText = ov?.normal !== undefined ? ov.normal : normalRangeHi(resolved.normal || '', hi);
+        const valueText = ov?.value !== undefined ? ov.value : resultTextHi(ev.display, hi);
+        const isRed = ov?.flag === 'H' || ov?.flag === 'L' || ov?.flag === 'A'
+          ? true
+          : ov?.flag === 'N'
+            ? false
+            : Boolean(ev.red);
         entries.push({
           type: 'row',
           label: labelText,
-          value: resultTextHi(ev.display, hi),
-          red: Boolean(ev.red),
-          unit: resolved.unit || '',
+          value: valueText,
+          red: isRed,
+          unit: unitText,
           normal: normalText,
           heightMm: estimateRowHeightMm(labelText, normalText, hi)
         });
       });
 
-      blocks.push({
-        type: 'table',
-        panelId,
-        heading,
-        columns: defaultCols,
-        entries
-      });
+      if (entries.some(e => e.type === 'row')) {
+        blocks.push({
+          type: 'table',
+          panelId,
+          heading,
+          columns: defaultCols,
+          entries
+        });
+      }
     }
 
     if (semenImpression) {
@@ -833,6 +863,7 @@ export function buildPatientA4Sheet(input, profile) {
 
   if (panels.length === 0 && customTests.length === 0) {
     const sheet = el('div', 'a4-sheet');
+    applyHeaderSpacing(sheet, profile);
     const topSection = el('div', 'a4-top-section');
     topSection.appendChild(buildHeader(profile));
     topSection.appendChild(buildPatientBox(input, hi));
@@ -853,7 +884,8 @@ export function buildPatientA4Sheet(input, profile) {
     return stack;
   }
 
-  const budgetMm = 194;
+  const headerOffsetMm = clampHeaderOffsetMm(profile?.headerOffsetMm);
+  const budgetMm = Math.max(120, Math.min(206, 194 - headerOffsetMm));
   const tailHeightMm = END_QR_MM + estimateRemarksHeightMm(remarks, hi);
   const blocks = buildReportBlocks(input, panels, customTests, hi, profile);
   const pages = paginateReportBlocks(blocks, tailHeightMm, budgetMm, hi);
@@ -862,6 +894,7 @@ export function buildPatientA4Sheet(input, profile) {
   pages.forEach((pageData, idx) => {
     const isFinalPage = idx === totalPages - 1;
     const sheet = el('div', 'a4-sheet');
+    applyHeaderSpacing(sheet, profile);
     const topSection = el('div', 'a4-top-section');
 
     // Always reserve exact header space on every page so pre-printed letterhead alignment stays fixed
@@ -927,6 +960,7 @@ export function buildRegisterA4Sheet({ title, subtitle, reports, doctorSummaries
   chunks.forEach((chunk, pageIdx) => {
     const isFinalPage = pageIdx === chunks.length - 1;
     const sheet = el('div', 'a4-sheet');
+    applyHeaderSpacing(sheet, profile);
     const topSection = el('div', 'a4-top-section');
     topSection.appendChild(buildHeader(profile));
     topSection.appendChild(el('div', 'a4-panel-heading', pageIdx > 0 ? `${title} (Contd.)` : title));
@@ -990,6 +1024,7 @@ export function buildBillReceiptA4Sheet(input, profile) {
   const hi = Boolean(profile.reportInHindi);
   const stack = el('div', 'a4-pages-stack');
   const sheet = el('div', 'a4-sheet');
+  applyHeaderSpacing(sheet, profile);
   const topSection = el('div', 'a4-top-section');
   topSection.appendChild(buildHeader(profile));
 
@@ -1001,6 +1036,7 @@ export function buildBillReceiptA4Sheet(input, profile) {
   const rates = resolvePanelRates(profile.panelRates, profile);
   const lineItems = buildBillLineItems(values, rates, undefined, profile?.testRates, profile);
   const billing = getBillingInfo(values);
+  const billMeta = getBillMeta(values);
   const itemsSum = lineItems.reduce((sum, item) => sum + item.amount, 0);
   const grossTotal = billing.totalAmount > 0 ? billing.totalAmount : itemsSum;
   const discount = Math.min(billing.discount, grossTotal);
@@ -1017,9 +1053,9 @@ export function buildBillReceiptA4Sheet(input, profile) {
   const pBox = el('div', 'a4-patient-box');
   const rows = [
     [hi ? 'मरीज का नाम :-' : 'Patient Name:-', (input.patientName || (hi ? 'मरीज' : 'UNNAMED PATIENT')).toUpperCase()],
-    [hi ? 'रसीद / कोड :-' : 'Receipt / Code:-', input.patientCode || '--'],
+    [hi ? 'रसीद / कोड :-' : 'Receipt / Code:-', billMeta.receiptNo || input.patientCode || '--'],
     [hi ? 'उम्र / लिंग :-' : 'Age / Sex :-', ageSexHi(input.age, input.sex, hi)],
-    [hi ? 'बिल दिनांक :-' : 'Bill Date :-', input.reportedOn || input.receivedOn || '--'],
+    [hi ? 'बिल दिनांक :-' : 'Bill Date :-', billMeta.billDate || input.reportedOn || input.receivedOn || '--'],
     [hi ? 'रेफर डॉक्टर :-' : 'Referred by :-', refDisplay],
     [hi ? 'भुगतान माध्यम :-' : 'Payment Mode :-', displayMode]
   ];
@@ -1102,9 +1138,10 @@ export function buildBillReceiptA4Sheet(input, profile) {
     el(
       'div',
       'a4-end-line',
-      hi
-        ? 'हमारी लैब चुनने के लिए धन्यवाद। कृपया प्रिंटेड रिपोर्ट लेते समय यह रसीद साथ लाएं।'
-        : 'Thank you for choosing our laboratory. Please bring this receipt when collecting printed reports.'
+      billMeta.note ||
+        (hi
+          ? 'हमारी लैब चुनने के लिए धन्यवाद। कृपया प्रिंटेड रिपोर्ट लेते समय यह रसीद साथ लाएं।'
+          : 'Thank you for choosing our laboratory. Please bring this receipt when collecting printed reports.')
     )
   );
 
@@ -1140,6 +1177,7 @@ export function buildMonthlyDoctorReferralA4Sheet({ title, subtitle, doctorSumma
   chunks.forEach((chunk, pageIdx) => {
     const isFinalPage = pageIdx === chunks.length - 1;
     const sheet = el('div', 'a4-sheet');
+    applyHeaderSpacing(sheet, profile);
     const topSection = el('div', 'a4-top-section');
     topSection.appendChild(buildHeader(profile));
 

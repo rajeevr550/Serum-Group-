@@ -20,7 +20,10 @@ import com.example.model.CustomTestItem
 import com.example.model.EvaluatedTestRow
 import com.example.model.LabProfile
 import com.example.model.LabTestCatalog
+import com.example.model.ReportExtrasCodec
+import com.example.model.RowEditOverride
 import com.example.model.TestPanelId
+import com.example.model.ValueFlag
 import java.io.File
 import java.io.FileOutputStream
 
@@ -58,7 +61,9 @@ object CbcPdfGenerator {
         data class GroupHeading(val title: String) : ReportLineItem
         data class TestRow(
             val evaluated: EvaluatedTestRow,
-            val showUnitsAndRange: Boolean
+            val showUnitsAndRange: Boolean,
+            val customLabel: Boolean = false,
+            val customNormal: Boolean = false
         ) : ReportLineItem
         data class WidalMatrixBlock(
             val overallResult: String,
@@ -115,8 +120,10 @@ object CbcPdfGenerator {
 
         val hindi = profile.reportInHindi
         val lineItems = buildLineItems(input, hindi)
-        // Keep page breaks and vertical rhythm strictly fixed for pre-printed letterhead alignment
-        val maxBodyHeight = FIXED_BODY_LIMIT_Y - CONTENT_START_Y
+        val offsetMm = profile.headerOffsetMm.coerceIn(-12, 45)
+        val deltaPt = offsetMm * 2.83465f
+        val contentStartY = (CONTENT_START_Y + deltaPt).coerceAtLeast(142f)
+        val maxBodyHeight = (FIXED_BODY_LIMIT_Y - contentStartY).coerceAtLeast(240f)
         val pages = paginateLineItems(
             lineItems = lineItems,
             maxBodyHeight = maxBodyHeight,
@@ -132,8 +139,8 @@ object CbcPdfGenerator {
                 PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create()
             )
             val canvas = page.canvas
-            drawPageChrome(canvas, input, profile)
-            var y = CONTENT_START_Y
+            drawPageChrome(canvas, input, profile, deltaPt)
+            var y = contentStartY
 
             for (item in pageItems) {
                 when (item) {
@@ -151,7 +158,15 @@ object CbcPdfGenerator {
                     }
                     is ReportLineItem.TestRow -> {
                         y += 15.2f
-                        drawEvaluatedRow(canvas, item.evaluated, y, item.showUnitsAndRange, hindi)
+                        drawEvaluatedRow(
+                            canvas = canvas,
+                            evaluated = item.evaluated,
+                            baselineY = y,
+                            showUnitsAndRange = item.showUnitsAndRange,
+                            hindi = hindi,
+                            customLabel = item.customLabel,
+                            customNormal = item.customNormal
+                        )
                     }
                     is ReportLineItem.WidalMatrixBlock -> {
                         drawWidalMatrix(canvas, item, y, hindi)
@@ -375,7 +390,8 @@ object CbcPdfGenerator {
     }
 
     private fun buildLineItems(input: CbcReportInput, hindi: Boolean): List<ReportLineItem> {
-        val customTests = input.customTests
+        val rowEdits = ReportExtrasCodec.getRowEdits(input.values)
+        val customTests = input.customTests.filterNot { rowEdits[it.key]?.hidden == true }
         val activePanels = CbcCalculator.activePanels(input).ifEmpty {
             if (customTests.isNotEmpty()) emptyList() else listOf(TestPanelId.CBC)
         }
@@ -494,15 +510,20 @@ object CbcPdfGenerator {
                     } else {
                         val panelTests = LabTestCatalog.testsForPanel(panelId)
                         val testsToDraw = if (panelId == TestPanelId.CBC) {
-                            // Preserve full 19-row standard CBC sheet; include extended CBC indices only when filled
+                            // Preserve full 19-row standard CBC sheet; include extended CBC indices only when filled; honor hidden overrides
                             panelTests.filter { def ->
-                                def.groupHeading != "EXTENDED CBC INDICES" || input.valueOf(def.id).isNotBlank()
+                                val ov = rowEdits[def.id]
+                                val rawVal = ov?.value ?: input.valueOf(def.id)
+                                ov?.hidden != true && (def.groupHeading != "EXTENDED CBC INDICES" || rawVal.isNotBlank())
                             }
                         } else {
-                            // Other panels print every test where a value was entered
+                            // Other panels print every test where a value was entered (or overridden), honoring hidden overrides
                             panelTests.filter { def ->
-                                !(panelId == TestPanelId.SEMEN && def.id == ClinicalTemplatesCatalog.SEMEN_IMPRESSION) &&
-                                    input.valueOf(def.id).isNotBlank()
+                                val ov = rowEdits[def.id]
+                                val rawVal = ov?.value ?: input.valueOf(def.id)
+                                ov?.hidden != true &&
+                                    !(panelId == TestPanelId.SEMEN && def.id == ClinicalTemplatesCatalog.SEMEN_IMPRESSION) &&
+                                    rawVal.isNotBlank()
                             }
                         }
 
@@ -514,8 +535,31 @@ object CbcPdfGenerator {
                                 )
                                 lastGroup = def.groupHeading
                             }
-                            val evaluated = CbcCalculator.evaluateRow(def, input.valueOf(def.id), input.sex, input.age)
-                            items += ReportLineItem.TestRow(evaluated, showUnitsAndRange = showUnitsAndRange)
+                            val ov = rowEdits[def.id]
+                            val effectiveDef = if (ov != null) {
+                                def.copy(
+                                    label = ov.label ?: def.label,
+                                    unit = ov.unit ?: def.unit,
+                                    normalRangeText = ov.normal ?: def.normalRangeText
+                                )
+                            } else {
+                                def
+                            }
+                            val rawVal = ov?.value ?: input.valueOf(def.id)
+                            val baseEvaluated = CbcCalculator.evaluateRow(effectiveDef, rawVal, input.sex, input.age)
+                            val evaluated = when (ov?.flag) {
+                                "H" -> baseEvaluated.copy(flag = ValueFlag.HIGH, isQualitativeAbnormal = false)
+                                "L" -> baseEvaluated.copy(flag = ValueFlag.LOW, isQualitativeAbnormal = false)
+                                "A" -> baseEvaluated.copy(flag = ValueFlag.NORMAL, isQualitativeAbnormal = true)
+                                "N" -> baseEvaluated.copy(flag = ValueFlag.NORMAL, isQualitativeAbnormal = false)
+                                else -> baseEvaluated
+                            }
+                            items += ReportLineItem.TestRow(
+                                evaluated = evaluated,
+                                showUnitsAndRange = showUnitsAndRange,
+                                customLabel = ov?.label != null,
+                                customNormal = ov?.normal != null
+                            )
                         }
 
                         if (panelId == TestPanelId.SEMEN) {
@@ -537,7 +581,19 @@ object CbcPdfGenerator {
             items += ReportLineItem.PanelBanner(LabReportHindiTranslator.customPanelHeading(hindi))
             items += ReportLineItem.TableColumnsHeader(showUnitsAndRange = true)
             customTests.forEach { custom ->
-                items += ReportLineItem.CustomRow(custom)
+                val ov = rowEdits[custom.key]
+                val effectiveCustom = if (ov != null) {
+                    custom.copy(
+                        name = ov.label ?: custom.name,
+                        result = ov.value ?: custom.result,
+                        unit = ov.unit ?: custom.unit,
+                        normalRange = ov.normal ?: custom.normalRange,
+                        manualFlag = if (ov.flag.isNotEmpty()) ov.flag else custom.manualFlag
+                    )
+                } else {
+                    custom
+                }
+                items += ReportLineItem.CustomRow(effectiveCustom)
             }
         }
 
@@ -564,12 +620,18 @@ object CbcPdfGenerator {
         is ReportLineItem.PanelSpacer -> item.height
     }
 
-    private fun drawPageChrome(canvas: Canvas, input: CbcReportInput, profile: LabProfile) {
+    private fun drawPageChrome(
+        canvas: Canvas,
+        input: CbcReportInput,
+        profile: LabProfile,
+        deltaPt: Float
+    ) {
         canvas.drawColor(Color.WHITE)
         if (profile.showHeader) {
-            drawHeader(canvas, profile)
+            drawHeader(canvas, profile, deltaPt)
         }
-        drawPatientBox(canvas, input, profile.reportInHindi)
+        val patientStartY = (112f + deltaPt).coerceAtLeast(78f)
+        drawPatientBox(canvas, input, profile.reportInHindi, patientStartY)
         drawMicroscopeWatermark(canvas, PAGE_WIDTH / 2f, 430f, 84f)
     }
 
@@ -639,7 +701,9 @@ object CbcPdfGenerator {
         evaluated: EvaluatedTestRow,
         baselineY: Float,
         showUnitsAndRange: Boolean,
-        hindi: Boolean
+        hindi: Boolean,
+        customLabel: Boolean = false,
+        customNormal: Boolean = false
     ) {
         val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_INK
@@ -668,11 +732,15 @@ object CbcPdfGenerator {
             strokeWidth = 0.4f
         }
 
-        val label = LabReportHindiTranslator.testLabel(
-            evaluated.definition.id,
-            evaluated.definition.label,
-            hindi
-        )
+        val label = if (customLabel) {
+            evaluated.definition.label
+        } else {
+            LabReportHindiTranslator.testLabel(
+                evaluated.definition.id,
+                evaluated.definition.label,
+                hindi
+            )
+        }
         canvas.drawText(label, MARGIN_LEFT + 4f, baselineY, labelPaint)
 
         val valueText = LabReportHindiTranslator.resultText(evaluated.formattedResult, hindi)
@@ -686,10 +754,14 @@ object CbcPdfGenerator {
                 canvas.drawText(evaluated.definition.unit, 342f, baselineY, unitRangePaint)
             }
             if (evaluated.definition.normalRangeText.isNotEmpty()) {
-                val rangeText = LabReportHindiTranslator.normalRangeText(
-                    evaluated.definition.normalRangeText,
-                    hindi
-                )
+                val rangeText = if (customNormal) {
+                    evaluated.definition.normalRangeText
+                } else {
+                    LabReportHindiTranslator.normalRangeText(
+                        evaluated.definition.normalRangeText,
+                        hindi
+                    )
+                }
                 canvas.drawText(rangeText, 434f, baselineY, unitRangePaint)
             }
         }
@@ -927,18 +999,27 @@ object CbcPdfGenerator {
         }
     }
 
-    private fun drawHeader(canvas: Canvas, profile: LabProfile) {
+    private fun drawHeader(canvas: Canvas, profile: LabProfile, deltaPt: Float = 0f) {
+        val headerBottomY = (96f + deltaPt).coerceAtLeast(62f)
         val headerBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_HEADER_BG
             style = Paint.Style.FILL
         }
-        canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 96f, headerBgPaint)
+        canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), headerBottomY, headerBgPaint)
 
         val bottomRulePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_BORDER
             strokeWidth = 0.8f
         }
-        canvas.drawLine(MARGIN_LEFT, 96f, MARGIN_RIGHT, 96f, bottomRulePaint)
+        canvas.drawLine(MARGIN_LEFT, headerBottomY, MARGIN_RIGHT, headerBottomY, bottomRulePaint)
+
+        canvas.save()
+        if (deltaPt < 0f) {
+            val scale = (headerBottomY / 96f).coerceIn(0.64f, 1f)
+            canvas.scale(scale, scale, PAGE_WIDTH / 2f, 0f)
+        } else if (deltaPt > 0f) {
+            canvas.translate(0f, (deltaPt * 0.35f).coerceAtMost(24f))
+        }
 
         val customLogo = LabImageStorage.loadBitmap(profile.logoImagePath)
         if (customLogo != null) {
@@ -1005,6 +1086,7 @@ object CbcPdfGenerator {
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
         canvas.drawText(profile.mobile, 456f, 39f, mobilePaint)
+        canvas.restore()
     }
 
     private fun drawHeaderEmblem(canvas: Canvas, cx: Float, cy: Float, radius: Float) {
@@ -1065,7 +1147,12 @@ object CbcPdfGenerator {
         canvas.drawCircle(cx, cy - r * 0.35f, r * 0.42f, holePaint)
     }
 
-    private fun drawPatientBox(canvas: Canvas, input: CbcReportInput, hindi: Boolean) {
+    private fun drawPatientBox(
+        canvas: Canvas,
+        input: CbcReportInput,
+        hindi: Boolean,
+        startY: Float = 112f
+    ) {
         val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_INK
             textSize = 10.2f
@@ -1109,7 +1196,7 @@ object CbcPdfGenerator {
                 Triple(if (hindi) "रिपोर्ट तिथि" else "Reported On", ":-", input.reportedOn.trim())
         )
 
-        var y = 112f
+        var y = startY
         rows.forEach { (left, right) ->
             canvas.drawText(left.first, leftLabelX, y + 11f, labelPaint)
             canvas.drawText(left.second, leftColonX, y + 11f, labelPaint)

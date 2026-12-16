@@ -88,6 +88,8 @@ import com.example.data.LabReportsRepository
 import com.example.ui.AppTab
 import com.example.ui.CbcViewModel
 import com.example.ui.components.AuthScreen
+import com.example.ui.components.BillEditorDialog
+import com.example.ui.components.FullReportEditorDialog
 import com.example.ui.components.LabEntryScreen
 import com.example.ui.components.LabSettingsScreen
 import com.example.ui.components.LabTrackProScreen
@@ -477,6 +479,7 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
                                 onUpdateBillingInfo = viewModel::updateBillingInfo,
                                 onAutoCalculateBill = viewModel::applyAutoRateTotal,
                                 onGenerateBillPdf = { viewModel.generateBillReceiptPdf() },
+                                onOpenBillEditor = { viewModel.openBillEditor() },
                                 onToggleAutoCalc = viewModel::toggleAutoCalculate,
                                 onToggleReportInHindi = viewModel::toggleReportInHindi,
                                 onAutoCalcIndices = viewModel::autoCalculateIndices,
@@ -514,7 +517,14 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
                                 onSelectDoctorFilter = viewModel::selectDoctorFilter,
                                 onOpenReportPdf = viewModel::openSavedReportPdf,
                                 onOpenReportBillPdf = { report ->
-                                    viewModel.generateBillReceiptPdf(report.toCbcReportInput())
+                                    viewModel.generateBillReceiptPdf(report.toCbcReportInput(), report.id)
+                                },
+                                onEditReportBill = { report ->
+                                    viewModel.openBillEditor(
+                                        inputOverride = report.toCbcReportInput(),
+                                        savedReportId = report.id,
+                                        reopenBillPdfOnSave = false
+                                    )
                                 },
                                 onShareReportSummary = { report ->
                                     viewModel.shareReportSummaryOnWhatsApp(report)
@@ -536,12 +546,25 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
                                 showFooter = uiState.labProfile.showFooter,
                                 showSignature = uiState.labProfile.showSignature,
                                 reportInHindi = uiState.labProfile.reportInHindi,
+                                headerOffsetMm = uiState.labProfile.headerOffsetMm,
                                 isGeneratingPdf = uiState.isGeneratingPdf,
                                 isSyncingReport = uiState.isSyncingReport,
                                 onToggleShowHeader = viewModel::toggleShowHeader,
                                 onToggleShowFooter = viewModel::toggleShowFooter,
                                 onToggleShowSignature = viewModel::toggleShowSignature,
                                 onToggleReportInHindi = viewModel::toggleReportInHindi,
+                                onAdjustHeaderOffset = viewModel::adjustHeaderOffset,
+                                onOpenFullReportEditor = when (uiState.previewTarget) {
+                                    is com.example.ui.PreviewTarget.CurrentPatientForm,
+                                    is com.example.ui.PreviewTarget.SavedPatient -> ({ viewModel.openFullReportEditor() })
+                                    else -> null
+                                },
+                                onEditBill = when (uiState.previewTarget) {
+                                    is com.example.ui.PreviewTarget.CurrentPatientForm,
+                                    is com.example.ui.PreviewTarget.SavedPatient,
+                                    is com.example.ui.PreviewTarget.PatientBillReceipt -> ({ viewModel.openCurrentPreviewBillEditor() })
+                                    else -> null
+                                },
                                 onBackToEntry = { viewModel.selectTab(AppTab.ENTRY) },
                                 onGenerateSampleAndPreview = {
                                     viewModel.loadSampleForCurrentPanel()
@@ -553,7 +576,7 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
                                 onShareWhatsAppSummary = { viewModel.shareCurrentSummaryOnWhatsApp() },
                                 onOpenBillReceipt = when (val target = uiState.previewTarget) {
                                     is com.example.ui.PreviewTarget.CurrentPatientForm -> ({ viewModel.generateBillReceiptPdf() })
-                                    is com.example.ui.PreviewTarget.SavedPatient -> ({ viewModel.generateBillReceiptPdf(target.report.toCbcReportInput()) })
+                                    is com.example.ui.PreviewTarget.SavedPatient -> ({ viewModel.generateBillReceiptPdf(target.report.toCbcReportInput(), target.report.id) })
                                     else -> null
                                 }
                             )
@@ -606,6 +629,26 @@ fun AuthenticatedLabApp(user: FirebaseUser?) {
                 }
             }
         }
+    }
+
+    val billTarget = uiState.billEditorTarget
+    if (billTarget != null) {
+        BillEditorDialog(
+            input = billTarget.input,
+            panelRates = uiState.labProfile.resolvedPanelRates(),
+            onDismiss = viewModel::closeBillEditor,
+            onSaveBill = viewModel::saveEditedBill
+        )
+    }
+
+    val reportTarget = uiState.reportEditorTarget
+    if (reportTarget != null) {
+        FullReportEditorDialog(
+            input = reportTarget.input,
+            profile = uiState.labProfile,
+            onDismiss = viewModel::closeFullReportEditor,
+            onApplyEdits = viewModel::saveFullReportEdits
+        )
     }
 }
 

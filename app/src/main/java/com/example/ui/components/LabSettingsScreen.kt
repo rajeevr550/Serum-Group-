@@ -36,10 +36,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlin.math.roundToInt
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -299,6 +301,82 @@ fun LabSettingsScreen(
                         onCheckedChange = { draft = draft.copy(showSignature = it) },
                         testTag = "switch_show_signature"
                     )
+                    HorizontalDivider(
+                        thickness = 0.6.dp,
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Print Header Height / Top Space",
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                                Text(
+                                    text = "Kam (-12mm) ya zyada (+45mm) karein; pre-printed pad fit ke liye",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = NormalTealContainer
+                            ) {
+                                Text(
+                                    text = if (draft.headerOffsetMm > 0) "+${draft.headerOffsetMm} mm" else "${draft.headerOffsetMm} mm",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = NormalTeal,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                        Slider(
+                            value = draft.headerOffsetMm.toFloat(),
+                            onValueChange = {
+                                draft = draft.copy(headerOffsetMm = it.roundToInt().coerceIn(-12, 45))
+                            },
+                            valueRange = -12f..45f,
+                            modifier = Modifier.testTag("slider_header_offset")
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    draft = draft.copy(headerOffsetMm = (draft.headerOffsetMm - 2).coerceIn(-12, 45))
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                            ) {
+                                Text("-2 mm")
+                            }
+                            OutlinedButton(
+                                onClick = { draft = draft.copy(headerOffsetMm = 0) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                            ) {
+                                Text("Reset 0")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    draft = draft.copy(headerOffsetMm = (draft.headerOffsetMm + 2).coerceIn(-12, 45))
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                            ) {
+                                Text("+2 mm")
+                            }
+                        }
+                    }
                 }
             }
 

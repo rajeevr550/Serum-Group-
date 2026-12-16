@@ -157,6 +157,7 @@ fun LabEntryScreen(
     onUpdateBillingInfo: (ReportBillingInfo) -> Unit = {},
     onAutoCalculateBill: () -> Unit = {},
     onGenerateBillPdf: () -> Unit = {},
+    onOpenBillEditor: () -> Unit = {},
     onToggleAutoCalc: (Boolean) -> Unit,
     onToggleReportInHindi: (Boolean) -> Unit = {},
     onAutoCalcIndices: () -> Unit,
@@ -943,7 +944,8 @@ fun LabEntryScreen(
                         onUpdateStatus = onUpdateReportStatus,
                         onUpdateBilling = onUpdateBillingInfo,
                         onAutoCalculateBill = onAutoCalculateBill,
-                        onGenerateBillPdf = onGenerateBillPdf
+                        onGenerateBillPdf = onGenerateBillPdf,
+                        onOpenBillEditor = onOpenBillEditor
                     )
                 }
 

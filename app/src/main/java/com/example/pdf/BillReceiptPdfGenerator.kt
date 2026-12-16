@@ -13,6 +13,7 @@ import com.example.data.LabImageStorage
 import com.example.model.CbcReportInput
 import com.example.model.LabProfile
 import com.example.model.LabRateListDefaults
+import com.example.model.ReportExtrasCodec
 import java.io.File
 import java.io.FileOutputStream
 
@@ -52,6 +53,7 @@ object BillReceiptPdfGenerator {
         val rates = profile.resolvedPanelRates()
         val lineItems = LabRateListDefaults.buildBillLineItems(input, rates, input.selectedPackageId)
         val rawBilling = input.billingInfo
+        val billMeta = ReportExtrasCodec.getBillMeta(input.values)
         val computedTotal = lineItems.sumOf { it.amount }
         val total = if (rawBilling.cleanTotal > 0) rawBilling.cleanTotal else computedTotal
         val discount = rawBilling.cleanDiscount.coerceAtMost(total)
@@ -139,8 +141,10 @@ object BillReceiptPdfGenerator {
         }
         val receiptNoLabel = if (hindi) "रसीद नं:" else "Receipt No:"
         val dateLabel = if (hindi) "दिनांक:" else "Date:"
-        canvas.drawText("$receiptNoLabel ${input.patientCode.ifBlank { "LAB-01" }}", MARGIN_RIGHT, 78f, receiptNoPaint)
-        canvas.drawText("$dateLabel ${input.reportedOn}", MARGIN_RIGHT, 91f, receiptNoPaint)
+        val displayReceiptNo = billMeta.receiptNo.ifBlank { input.patientCode.ifBlank { "LAB-01" } }
+        val displayBillDate = billMeta.billDate.ifBlank { input.reportedOn.ifBlank { input.receivedOn } }
+        canvas.drawText("$receiptNoLabel $displayReceiptNo", MARGIN_RIGHT, 78f, receiptNoPaint)
+        canvas.drawText("$dateLabel $displayBillDate", MARGIN_RIGHT, 91f, receiptNoPaint)
 
         // Patient Summary Box
         val boxRect = RectF(MARGIN_LEFT, 116f, MARGIN_RIGHT, 174f)
@@ -329,8 +333,11 @@ object BillReceiptPdfGenerator {
             textSize = 8.2f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.ITALIC)
         }
+        val customNote = billMeta.note.ifBlank {
+            if (hindi) "कृपया प्रिंटेड रिपोर्ट लेते समय यह रसीद साथ लाएं।" else "Please bring this receipt when collecting your printed report."
+        }
         canvas.drawText(
-            if (hindi) "कृपया प्रिंटेड रिपोर्ट लेते समय यह रसीद साथ लाएं।" else "Please bring this receipt when collecting your printed report.",
+            customNote,
             MARGIN_LEFT,
             586f,
             notePaint

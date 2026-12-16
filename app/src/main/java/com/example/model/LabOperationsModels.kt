@@ -145,6 +145,12 @@ data class BillLineItem(
     val amount: Int
 )
 
+data class BillMetaInfo(
+    val receiptNo: String = "",
+    val billDate: String = "",
+    val note: String = ""
+)
+
 object LabRateListDefaults {
     const val DEFAULT_CUSTOM_TEST_RATE = 150
 
@@ -200,7 +206,7 @@ object LabRateListDefaults {
         }
     }
 
-    fun buildBillLineItems(
+    fun buildAutoBillLineItems(
         input: CbcReportInput,
         rates: Map<TestPanelId, Int>,
         packageId: String? = input.selectedPackageId
@@ -233,15 +239,27 @@ object LabRateListDefaults {
         return items
     }
 
+    fun buildBillLineItems(
+        input: CbcReportInput,
+        rates: Map<TestPanelId, Int>,
+        packageId: String? = input.selectedPackageId
+    ): List<BillLineItem> {
+        val edited = ReportExtrasCodec.getBillItems(input.values)
+        if (!edited.isNullOrEmpty()) return edited
+        return buildAutoBillLineItems(input, rates, packageId)
+    }
+
     fun calculateSuggestedTotal(
         input: CbcReportInput,
         rates: Map<TestPanelId, Int>,
         packageId: String? = input.selectedPackageId
     ): Int {
+        val edited = ReportExtrasCodec.getBillItems(input.values)
+        if (!edited.isNullOrEmpty()) return edited.sumOf { it.amount }
         val activePanels = CbcCalculator.activePanels(input)
         val pkg = LabPackagesCatalog.findById(packageId)
         if (activePanels.isEmpty() && input.customTests.isEmpty() && pkg == null) return 0
-        return buildBillLineItems(input, rates, packageId).sumOf { it.amount }
+        return buildAutoBillLineItems(input, rates, packageId).sumOf { it.amount }
     }
 }
 

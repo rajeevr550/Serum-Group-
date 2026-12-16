@@ -9,6 +9,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.LabImageStorage
 import com.example.data.LabPreferencesRepository
 import com.example.data.LabReportsRepository
+import com.example.model.BillLineItem
+import com.example.model.BillMetaInfo
 import com.example.model.CbcCalculator
 import com.example.model.CbcReportInput
 import com.example.model.DateFilterPreset
@@ -60,7 +62,10 @@ enum class AppTab {
 sealed interface PreviewTarget {
     data object CurrentPatientForm : PreviewTarget
     data class SavedPatient(val report: SyncedLabReport) : PreviewTarget
-    data class PatientBillReceipt(val input: CbcReportInput) : PreviewTarget
+    data class PatientBillReceipt(
+        val input: CbcReportInput,
+        val savedReportId: String? = null
+    ) : PreviewTarget
     data class DateWiseRegister(val periodLabel: String, val reports: List<SyncedLabReport>) : PreviewTarget
     data class DoctorWiseRegister(
         val doctorName: String,
@@ -76,6 +81,17 @@ sealed interface PreviewTarget {
         val summaries: List<DoctorReportSummary>
     ) : PreviewTarget
 }
+
+data class BillEditorTarget(
+    val input: CbcReportInput,
+    val savedReportId: String? = null,
+    val reopenBillPdfOnSave: Boolean = false
+)
+
+data class ReportEditorTarget(
+    val input: CbcReportInput,
+    val savedReportId: String? = null
+)
 
 data class CbcUiState(
     val selectedTab: AppTab = AppTab.ENTRY,
@@ -120,7 +136,10 @@ data class CbcUiState(
     val labTrackPatients: List<LabTrackPatientEntry> = emptyList(),
     val activeLabTrackPatientId: String? = null,
     val activeLabTrackPanels: List<TestPanelId> = emptyList(),
-    val activeLabTrackTestNames: List<String> = emptyList()
+    val activeLabTrackTestNames: List<String> = emptyList(),
+    // Modal Editors
+    val billEditorTarget: BillEditorTarget? = null,
+    val reportEditorTarget: ReportEditorTarget? = null
 )
 
 class CbcViewModel(
@@ -952,9 +971,207 @@ class CbcViewModel(
         }
     }
 
-    fun generateBillReceiptPdf(inputOverride: CbcReportInput? = null) {
-        val targetInput = inputOverride ?: _uiState.value.reportInput
-        renderPreviewTarget(PreviewTarget.PatientBillReceipt(targetInput), switchToPreview = true)
+    fun generateBillReceiptPdf(inputOverride: CbcReportInput? = null, savedReportId: String? = null) {
+        val state = _uiState.value
+        val targetInput = inputOverride ?: state.reportInput
+        val resolvedId = savedReportId ?: if (inputOverride == null) state.editingReportId else null
+        renderPreviewTarget(
+            PreviewTarget.PatientBillReceipt(targetInput, resolvedId),
+            switchToPreview = true
+        )
+    }
+
+    fun openBillEditor(
+        inputOverride: CbcReportInput? = null,
+        savedReportId: String? = null,
+        reopenBillPdfOnSave: Boolean = false
+    ) {
+        val state = _uiState.value
+        val targetInput = inputOverride ?: state.reportInput
+        val resolvedId = savedReportId ?: if (inputOverride == null) state.editingReportId else null
+        _uiState.update {
+            it.copy(
+                billEditorTarget = BillEditorTarget(
+                    input = targetInput,
+                    savedReportId = resolvedId,
+                    reopenBillPdfOnSave = reopenBillPdfOnSave
+                )
+            )
+        }
+    }
+
+    fun openCurrentPreviewBillEditor() {
+        val state = _uiState.value
+        when (val target = state.previewTarget) {
+            is PreviewTarget.SavedPatient -> openBillEditor(
+                inputOverride = target.report.toCbcReportInput(),
+                savedReportId = target.report.id,
+                reopenBillPdfOnSave = false
+            )
+            is PreviewTarget.PatientBillReceipt -> openBillEditor(
+                inputOverride = target.input,
+                savedReportId = target.savedReportId,
+                reopenBillPdfOnSave = true
+            )
+            is PreviewTarget.CurrentPatientForm -> openBillEditor(
+                inputOverride = state.reportInput,
+                savedReportId = state.editingReportId,
+                reopenBillPdfOnSave = false
+            )
+            else -> Unit
+        }
+    }
+
+    fun closeBillEditor() {
+        _uiState.update { it.copy(billEditorTarget = null) }
+    }
+
+    fun saveEditedBill(
+        items: List<BillLineItem>,
+        billing: ReportBillingInfo,
+        meta: BillMetaInfo,
+        openBillPdf: Boolean
+    ) {
+        val state = _uiState.value
+        val editorTarget = state.billEditorTarget ?: return
+        var nextValues = ReportExtrasCodec.withBillItems(editorTarget.input.values, items)
+        nextValues = ReportExtrasCodec.withBilling(nextValues, billing)
+        nextValues = ReportExtrasCodec.withBillMeta(nextValues, meta)
+        val updatedInput = editorTarget.input.copy(values = nextValues)
+        val savedId = editorTarget.savedReportId
+
+        _uiState.update { s ->
+            val shouldUpdateForm = savedId == null || savedId == s.editingReportId
+            val nextPreviewTarget = when (val pt = s.previewTarget) {
+                is PreviewTarget.PatientBillReceipt -> PreviewTarget.PatientBillReceipt(updatedInput, savedId)
+                is PreviewTarget.SavedPatient -> if (pt.report.id == savedId) {
+                    PreviewTarget.SavedPatient(pt.report.copy(values = nextValues))
+                } else pt
+                else -> pt
+            }
+            s.copy(
+                reportInput = if (shouldUpdateForm) updatedInput else s.reportInput,
+                previewTarget = nextPreviewTarget,
+                billEditorTarget = null,
+                snackbarMessage = "Bill updated (Net ₹${billing.netAmount} • Due ₹${billing.dueAmount})"
+            )
+        }
+
+        val repo = reportsRepository
+        val lab = state.activeLab
+        if (savedId != null && repo != null && lab != null) {
+            viewModelScope.launch {
+                repo.saveReport(
+                    lab = lab,
+                    input = updatedInput,
+                    existingReportId = savedId
+                )
+            }
+        }
+
+        if (openBillPdf || editorTarget.reopenBillPdfOnSave || state.previewTarget is PreviewTarget.PatientBillReceipt) {
+            renderPreviewTarget(
+                PreviewTarget.PatientBillReceipt(updatedInput, savedId),
+                switchToPreview = openBillPdf || editorTarget.reopenBillPdfOnSave
+            )
+        }
+    }
+
+    fun openFullReportEditor() {
+        val state = _uiState.value
+        val target = when (val pt = state.previewTarget) {
+            is PreviewTarget.SavedPatient -> ReportEditorTarget(
+                input = pt.report.toCbcReportInput(),
+                savedReportId = pt.report.id
+            )
+            is PreviewTarget.PatientBillReceipt -> ReportEditorTarget(
+                input = pt.input,
+                savedReportId = pt.savedReportId
+            )
+            else -> ReportEditorTarget(
+                input = state.reportInput,
+                savedReportId = state.editingReportId
+            )
+        }
+        _uiState.update { it.copy(reportEditorTarget = target) }
+    }
+
+    fun closeFullReportEditor() {
+        _uiState.update { it.copy(reportEditorTarget = null) }
+    }
+
+    fun saveFullReportEdits(
+        updatedInput: CbcReportInput,
+        headerOffsetMm: Int,
+        doctorName: String,
+        doctorQual: String,
+        doctorReg: String,
+        technicianLabel: String
+    ) {
+        val state = _uiState.value
+        val editorTarget = state.reportEditorTarget ?: return
+        val savedId = editorTarget.savedReportId
+        val nextProfile = state.labProfile.copy(
+            headerOffsetMm = headerOffsetMm.coerceIn(-12, 45),
+            rightDoctorName = doctorName.ifBlank { state.labProfile.rightDoctorName },
+            rightDoctorQualification = doctorQual,
+            rightDoctorReg = doctorReg,
+            technicianLabel = technicianLabel
+        )
+        viewModelScope.launch {
+            preferencesRepository.saveLabProfile(nextProfile)
+        }
+
+        val shouldUpdateForm = savedId == null || savedId == state.editingReportId
+        val nextPreviewTarget: PreviewTarget = if (savedId != null && state.previewTarget is PreviewTarget.SavedPatient) {
+            val baseReport = state.previewTarget.report
+            val updatedPanels = CbcCalculator.activePanels(updatedInput).map { it.name }
+                .ifEmpty { baseReport.panels }
+            val updatedSynced = baseReport.copy(
+                patientName = updatedInput.patientName,
+                patientNameLower = updatedInput.patientName.trim().lowercase(Locale.ROOT),
+                age = updatedInput.age,
+                sex = updatedInput.sex,
+                referredBy = updatedInput.referredBy,
+                referredByNormalized = ReportQueryHelper.normalizeDoctorName(updatedInput.referredBy),
+                patientCode = updatedInput.patientCode,
+                receivedOn = updatedInput.receivedOn,
+                reportedOn = updatedInput.reportedOn,
+                reportDateIso = ReportQueryHelper.parseDisplayDateToIso(updatedInput.reportedOn),
+                panels = updatedPanels,
+                values = updatedInput.values,
+                abnormalCount = CbcCalculator.countAbnormalFlags(updatedInput).toLong()
+            )
+            PreviewTarget.SavedPatient(updatedSynced)
+        } else {
+            PreviewTarget.CurrentPatientForm
+        }
+
+        _uiState.update { s ->
+            recomputeHistory(
+                s.copy(
+                    labProfile = nextProfile,
+                    reportInput = if (shouldUpdateForm) updatedInput else s.reportInput,
+                    previewTarget = nextPreviewTarget,
+                    reportEditorTarget = null,
+                    snackbarMessage = "Updated report & refreshed PDF"
+                )
+            )
+        }
+
+        val repo = reportsRepository
+        val lab = state.activeLab
+        if (savedId != null && repo != null && lab != null) {
+            viewModelScope.launch {
+                repo.saveReport(
+                    lab = lab,
+                    input = updatedInput,
+                    existingReportId = savedId
+                )
+            }
+        }
+
+        renderPreviewTarget(nextPreviewTarget, switchToPreview = false)
     }
 
     fun exportDateWiseRegisterPdf() {
@@ -1400,6 +1617,26 @@ class CbcViewModel(
             )
         }
         viewModelScope.launch { preferencesRepository.setReportInHindi(hindi) }
+        if (_uiState.value.generatedPdfFile != null) {
+            renderPreviewTarget(_uiState.value.previewTarget, switchToPreview = false)
+        }
+    }
+
+    fun adjustHeaderOffset(deltaMm: Int) {
+        val next = (_uiState.value.labProfile.headerOffsetMm + deltaMm).coerceIn(-12, 45)
+        setHeaderOffsetMm(next)
+    }
+
+    fun setHeaderOffsetMm(offsetMm: Int) {
+        val clamped = offsetMm.coerceIn(-12, 45)
+        val updatedProfile = _uiState.value.labProfile.copy(headerOffsetMm = clamped)
+        _uiState.update {
+            it.copy(
+                labProfile = updatedProfile,
+                snackbarMessage = "Print header space: ${if (clamped > 0) "+$clamped" else "$clamped"} mm"
+            )
+        }
+        viewModelScope.launch { preferencesRepository.setHeaderOffsetMm(clamped) }
         if (_uiState.value.generatedPdfFile != null) {
             renderPreviewTarget(_uiState.value.previewTarget, switchToPreview = false)
         }

@@ -2,7 +2,7 @@
 // Supports same-origin live localStorage/IndexedDB/form sync (e.g. GitHub Pages on rajeevr550.github.io),
 // strict-origin postMessage sync, and fallback JSON/text quick import.
 
-import { getAllPanels } from './catalog.js?v=20261216b';
+import { getAllPanels } from './catalog.js?v=20261216d';
 
 export const LABTRACK_URL = 'https://rajeevr550.github.io/Labtrack-Pro/';
 export const LABTRACK_ALLOWED_ORIGIN = 'https://rajeevr550.github.io';

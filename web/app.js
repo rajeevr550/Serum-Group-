@@ -19,7 +19,10 @@ import {
   deletePanel,
   restoreDefaultPanels,
   applyAutoCalculations,
+  buildAutoBillLineItems,
+  buildBillLineItems,
   calculateSuggestedTotal,
+  clampHeaderOffsetMm,
   compareWithPreviousReport,
   countAbnormalFlags,
   countEnteredTests,
@@ -31,6 +34,8 @@ import {
   extractMuNumber,
   findMatchingPatientHistory,
   findPackageById,
+  getBillItems,
+  getBillMeta,
   getBillingInfo,
   getCustomTests,
   getPackageId,
@@ -52,12 +57,14 @@ import {
   toggleWidalCell,
   widalCellsFor,
   widalOverallResult,
+  withBillItems,
+  withBillMeta,
   withBillingInfo,
   withPackageId,
   withPatientPhone,
   withRemarks,
   withReportStatus
-} from './catalog.js?v=20261216b';
+} from './catalog.js?v=20261216d';
 import {
   CS_COLONY,
   CS_INCUBATION,
@@ -92,7 +99,7 @@ import {
   isCultureGrowth,
   selectedAntibiotics,
   suggestedWidalImpression
-} from './clinical-templates.js?v=20261216b';
+} from './clinical-templates.js?v=20261216d';
 import {
   checkRedirectSignInError,
   deleteSyncedReport,
@@ -107,14 +114,14 @@ import {
   subscribeUserLabs,
   subscribeUserWorkspace,
   switchActiveLab
-} from './firebase-sync.js?v=20261216b';
+} from './firebase-sync.js?v=20261216d';
 import {
   buildBillReceiptA4Sheet,
   buildMonthlyDoctorReferralA4Sheet,
   buildPatientA4Sheet,
   buildRegisterA4Sheet
-} from './render-a4.js?v=20261216b';
-import { buildWhatsAppSummaryText } from './hindi-report.js?v=20261216b';
+} from './render-a4.js?v=20261216d';
+import { buildWhatsAppSummaryText } from './hindi-report.js?v=20261216d';
 import {
   LABTRACK_ALLOWED_ORIGIN,
   LABTRACK_QUEUE_STORAGE_KEY,
@@ -127,7 +134,7 @@ import {
   mapTestNamesToPanels,
   saveLabTrackQueue,
   scanLabTrackOriginData
-} from './labtrack-bridge.js?v=20261216b';
+} from './labtrack-bridge.js?v=20261216d';
 
 const MEDIRX_URL = 'https://rajeevr550.github.io/MediRx-/';
 
@@ -172,6 +179,10 @@ const state = {
   historyExpanded: false,
   previewNodeBuilder: null,
   previewReportInput: null,
+  previewSavedReportId: null,
+  previewIsBill: false,
+  editableReportMode: false,
+  billEditorCtx: null,
   unsubs: []
 };
 
@@ -949,8 +960,218 @@ function fitVisibleA4Sheets() {
   });
 }
 
+function makeCellInlineEditable(td, rowEl) {
+  if (!td || td.dataset.editBound === '1') return;
+  td.dataset.editBound = '1';
+  const text = td.textContent || '';
+  const span = document.createElement('span');
+  span.className = 'a4-edit-span';
+  span.contentEditable = 'true';
+  span.spellcheck = false;
+  span.textContent = text;
+  td.replaceChildren(span);
+}
+
+function attachRowEditTools(tr, lastTd, resultTd) {
+  if (!lastTd || lastTd.querySelector('.a4-row-tools')) return;
+  const tools = document.createElement('span');
+  tools.className = 'a4-row-tools no-print';
+  tools.contentEditable = 'false';
+
+  if (resultTd) {
+    const flagBtn = document.createElement('button');
+    flagBtn.type = 'button';
+    const isRed = resultTd.classList.contains('a4-val-red');
+    flagBtn.className = `a4-row-tool-btn ${isRed ? 'flag-on' : ''}`;
+    flagBtn.title = 'Toggle Red Highlight (High/Low Flag)';
+    flagBtn.textContent = isRed ? '⚑ Red' : '⚑';
+    flagBtn.onclick = ev => {
+      ev.stopPropagation();
+      const nextRed = !resultTd.classList.contains('a4-val-red');
+      resultTd.classList.toggle('a4-val-red', nextRed);
+      resultTd.classList.toggle('a4-val-bold', !nextRed);
+      flagBtn.classList.toggle('flag-on', nextRed);
+      flagBtn.textContent = nextRed ? '⚑ Red' : '⚑';
+      const wrap = tr.closest('.a4-canvas-wrap');
+      if (wrap) wrap.dataset.hasManualEdits = 'true';
+    };
+    tools.appendChild(flagBtn);
+  }
+
+  const delBtn = document.createElement('button');
+  delBtn.type = 'button';
+  delBtn.className = 'a4-row-tool-btn del';
+  delBtn.title = 'Remove this row from printable report';
+  delBtn.textContent = '✕';
+  delBtn.onclick = ev => {
+    ev.stopPropagation();
+    const wrap = tr.closest('.a4-canvas-wrap');
+    tr.remove();
+    if (wrap) wrap.dataset.hasManualEdits = 'true';
+  };
+  tools.appendChild(delBtn);
+  lastTd.appendChild(tools);
+}
+
+function createEditableReportRow(colCount = 4) {
+  const tr = document.createElement('tr');
+  const defaults = colCount === 3
+    ? ['', 'Additional Investigation / Item', '₹ 0']
+    : ['New Investigation', '--', '', ''];
+  const cells = [];
+  for (let i = 0; i < colCount; i++) {
+    const td = document.createElement('td');
+    if (i === 1 && colCount === 4) td.className = 'a4-val-bold';
+    if (colCount === 3 && i === 2) {
+      td.className = 'a4-val-bold';
+      td.style.textAlign = 'right';
+    }
+    td.textContent = defaults[i] ?? '';
+    tr.appendChild(td);
+    cells.push(td);
+  }
+  cells.forEach(td => makeCellInlineEditable(td, tr));
+  attachRowEditTools(tr, cells[cells.length - 1], colCount === 4 ? cells[1] : null);
+  return tr;
+}
+
+function enableEditableReportDom(container) {
+  if (!container) return;
+  container.classList.toggle('a4-editable-active', Boolean(state.editableReportMode));
+  if (!state.editableReportMode) return;
+
+  const editableSelectors = [
+    '.a4-lab-name',
+    '.a4-auth-line',
+    '.a4-ribbon',
+    '.a4-contact > div',
+    '.a4-patient-row span',
+    '.a4-patient-row strong',
+    '.a4-panel-heading',
+    '.a4-group-row td',
+    '.a4-table th',
+    '.a4-impression-box > div',
+    '.a4-remarks-box',
+    '.a4-end-line',
+    '.a4-wish',
+    '.a4-sign-row > div > div',
+    '.a4-footer-bar > div',
+    '.a4-page-meta',
+    '.a4-cs-subhead',
+    '.a4-cs-kv-key',
+    '.a4-cs-kv-val',
+    '.a4-cs-remarks > div',
+    '.a4-sir-section-title',
+    '.a4-sir-grid td',
+    '.a4-histo-subhead',
+    '.a4-histo-sec-title',
+    '.a4-histo-sec-body',
+    '.a4-histo-impression-title',
+    '.a4-histo-impression-body',
+    '.a4-bill-stamp',
+    '.a4-bill-total-row span',
+    '.a4-bill-total-row strong'
+  ];
+
+  container.querySelectorAll(editableSelectors.join(',')).forEach(node => {
+    node.contentEditable = 'true';
+    node.spellcheck = false;
+  });
+
+  container.querySelectorAll('.a4-table').forEach(table => {
+    const colCount = table.querySelector('tr th') ? table.querySelectorAll('tr:first-child th').length : 4;
+    table.querySelectorAll('tr').forEach(tr => {
+      if (tr.querySelector('th') || tr.classList.contains('a4-group-row')) return;
+      const tds = Array.from(tr.children).filter(c => c.tagName === 'TD');
+      if (tds.length === 0) return;
+      tds.forEach(td => makeCellInlineEditable(td, tr));
+      attachRowEditTools(tr, tds[tds.length - 1], tds.length >= 4 ? tds[1] : null);
+    });
+
+    const nextSib = table.nextElementSibling;
+    if (!nextSib || !nextSib.classList.contains('a4-add-row-wrap')) {
+      const addWrap = document.createElement('div');
+      addWrap.className = 'a4-add-row-wrap no-print';
+      const addBtn = document.createElement('button');
+      addBtn.type = 'button';
+      addBtn.className = 'a4-add-row-btn';
+      addBtn.textContent = '+ Add Editable Row';
+      addBtn.onclick = () => {
+        const row = createEditableReportRow(colCount);
+        table.appendChild(row);
+        container.dataset.hasManualEdits = 'true';
+        fitVisibleA4Sheets();
+        row.querySelector('.a4-edit-span')?.focus();
+      };
+      addWrap.appendChild(addBtn);
+      table.insertAdjacentElement('afterend', addWrap);
+    }
+  });
+
+  if (container.dataset.editInputBound !== '1') {
+    container.dataset.editInputBound = '1';
+    container.addEventListener('input', e => {
+      if (e.target && e.target.closest?.('.a4-sheet')) {
+        container.dataset.hasManualEdits = 'true';
+      }
+    });
+  }
+}
+
+function appendEditableBlankRowToActive(container) {
+  if (!container) return;
+  const tables = container.querySelectorAll('.a4-table');
+  let targetTable = tables.length > 0 ? tables[tables.length - 1] : null;
+  let colCount = 4;
+  if (targetTable) {
+    const ths = targetTable.querySelectorAll('tr:first-child th').length;
+    if (ths > 0) colCount = ths;
+  } else {
+    const topSec = container.querySelector('.a4-top-section');
+    if (!topSec) return;
+    targetTable = document.createElement('table');
+    targetTable.className = 'a4-table';
+    const h = document.createElement('tr');
+    ['INVESTIGATION', 'RESULT', 'UNITS', 'NORMAL RANGE'].forEach(txt => {
+      const th = document.createElement('th');
+      th.textContent = txt;
+      h.appendChild(th);
+    });
+    targetTable.appendChild(h);
+    const pBox = topSec.querySelector('.a4-patient-box');
+    if (pBox) pBox.insertAdjacentElement('afterend', targetTable);
+    else topSec.appendChild(targetTable);
+  }
+  const row = createEditableReportRow(colCount);
+  targetTable.appendChild(row);
+  container.dataset.hasManualEdits = 'true';
+  enableEditableReportDom(container);
+  fitVisibleA4Sheets();
+  row.querySelector('.a4-edit-span')?.focus();
+}
+
+function buildSanitizedPrintNodeFromContainer(container) {
+  if (!container) return null;
+  const sheets = Array.from(container.querySelectorAll('.a4-sheet'));
+  if (sheets.length === 0) return null;
+  const stack = document.createElement('div');
+  stack.className = 'a4-pages-stack';
+  sheets.forEach(sheet => {
+    const clone = sheet.cloneNode(true);
+    clone.style.transform = '';
+    clone.querySelectorAll('.no-print').forEach(node => node.remove());
+    clone.querySelectorAll('[contenteditable]').forEach(node => {
+      node.removeAttribute('contenteditable');
+      node.removeAttribute('spellcheck');
+    });
+    stack.appendChild(clone);
+  });
+  return stack;
+}
+
 function mountScaledA4Sheet(container, rootNode) {
   if (!container || !rootNode) return;
+  delete container.dataset.hasManualEdits;
   const sheets = rootNode.classList && rootNode.classList.contains('a4-sheet')
     ? [rootNode]
     : Array.from(rootNode.querySelectorAll('.a4-sheet'));
@@ -963,6 +1184,7 @@ function mountScaledA4Sheet(container, rootNode) {
     stack.appendChild(frame);
   });
   container.replaceChildren(stack);
+  enableEditableReportDom(container);
   requestAnimationFrame(() => fitA4Frame(container));
 }
 
@@ -1004,6 +1226,29 @@ function renderToggleButtons() {
       btn.classList.toggle('btn-outline', !active);
     });
   });
+
+  const offsetMm = clampHeaderOffsetMm(state.profile.headerOffsetMm);
+  const offsetText = offsetMm > 0 ? `+${offsetMm}mm` : `${offsetMm}mm`;
+  document.querySelectorAll('.header-size-lbl').forEach(lbl => {
+    lbl.textContent = `Hdr ${offsetText}`;
+  });
+  const slider = $('set-header-offset');
+  const sliderVal = $('set-header-offset-val');
+  if (slider) slider.value = String(offsetMm);
+  if (sliderVal) sliderVal.textContent = `${offsetMm > 0 ? '+' : ''}${offsetMm} mm`;
+
+  const editActive = Boolean(state.editableReportMode);
+  document.querySelectorAll('.toggle-editable-report-btn').forEach(btn => {
+    const isLiveShort = Boolean(btn.closest('#tab-entry'));
+    btn.textContent = editActive ? (isLiveShort ? '✎ Edit ON' : '✎ Editable ON') : (isLiveShort ? '✎ Editable' : '✎ Editable Format');
+    btn.classList.toggle('btn-amber', editActive);
+    btn.classList.toggle('btn-outline', !editActive);
+    btn.setAttribute('aria-pressed', editActive ? 'true' : 'false');
+  });
+  document.querySelectorAll('.editable-report-banner').forEach(b => {
+    b.classList.toggle('hidden', !editActive);
+  });
+
   const hindiActive = Boolean(state.profile.reportInHindi);
   document.querySelectorAll('.toggle-hindi-btn').forEach(btn => {
     btn.textContent = hindiActive ? 'हिंदी ✓' : 'हिंदी';
@@ -1657,10 +1902,12 @@ function syncBillingAndStatusToDom() {
   }
 }
 
-function openBillReceiptPreview(targetInput) {
+function openBillReceiptPreview(targetInput, savedReportId = null) {
   const rep = targetInput || { ...state.input, values: { ...state.input.values } };
   $('full-preview-title').textContent = `${rep.patientName || 'Patient'} — Cash Receipt / Bill PDF`;
   state.previewReportInput = rep;
+  state.previewSavedReportId = savedReportId;
+  state.previewIsBill = true;
   state.previewNodeBuilder = () => buildBillReceiptA4Sheet(rep, state.profile);
   switchTab('preview');
 }
@@ -2397,8 +2644,17 @@ function renderFullPreview() {
   mountScaledA4Sheet(full, builder());
 }
 
-function printCurrentPreview(builderFn) {
+function printCurrentPreview(builderFn, preferContainer = null) {
   const stage = $('print-stage');
+  const activeContainer = preferContainer || (state.activeTab === 'preview' ? $('full-a4-container') : $('live-a4-container'));
+  if (state.editableReportMode || activeContainer?.dataset.hasManualEdits === 'true') {
+    const editedClone = buildSanitizedPrintNodeFromContainer(activeContainer);
+    if (editedClone) {
+      stage.replaceChildren(editedClone);
+      window.print();
+      return;
+    }
+  }
   const build = builderFn || state.previewNodeBuilder || (() => buildPatientA4Sheet(state.input, state.profile));
   stage.replaceChildren(build());
   window.print();
@@ -2697,6 +2953,8 @@ function renderReportsTab() {
       const repInput = buildRepInput();
       $('full-preview-title').textContent = `${repInput.patientName} — A4 Report Preview`;
       state.previewReportInput = repInput;
+      state.previewSavedReportId = rep.id;
+      state.previewIsBill = false;
       state.previewNodeBuilder = () => buildPatientA4Sheet(repInput, state.profile);
       switchTab('preview');
     };
@@ -2704,7 +2962,7 @@ function renderReportsTab() {
     const billBtn = document.createElement('button');
     billBtn.className = 'btn btn-tonal btn-sm';
     billBtn.textContent = 'Bill';
-    billBtn.onclick = () => openBillReceiptPreview(buildRepInput());
+    billBtn.onclick = () => openBillReceiptPreview(buildRepInput(), rep.id);
 
     const waBtn = document.createElement('button');
     waBtn.className = 'btn btn-wa-summary btn-sm';
@@ -3027,7 +3285,11 @@ $('btn-auto-rate').onclick = () => {
   syncBillingAndStatusToDom();
   showToast(`Bill auto-calculated: ₹${suggested}`);
 };
-$('btn-entry-bill-pdf').onclick = () => openBillReceiptPreview({ ...state.input, values: { ...state.input.values } });
+$('btn-edit-bill').onclick = () => openBillEditor({ ...state.input, values: { ...state.input.values } }, {
+  savedReportId: state.editingReportId || null,
+  returnToBillPreview: false
+});
+$('btn-entry-bill-pdf').onclick = () => openBillReceiptPreview({ ...state.input, values: { ...state.input.values } }, state.editingReportId || null);
 
 const handleAddCustomTest = () => {
   const name = $('ct-name').value.trim();
@@ -3129,6 +3391,8 @@ $('btn-save-preview').onclick = async () => {
   $('full-preview-title').textContent = `${state.input.patientName || 'Patient'} — A4 Report Preview`;
   const snapshot = { ...state.input, values: { ...state.input.values } };
   state.previewReportInput = snapshot;
+  state.previewSavedReportId = state.editingReportId || null;
+  state.previewIsBill = false;
   state.previewNodeBuilder = () => buildPatientA4Sheet(snapshot, state.profile);
   switchTab('preview');
 
@@ -3158,6 +3422,75 @@ $('btn-save-preview').onclick = async () => {
   );
 };
 
+function applyHeaderOffsetChange(nextOffsetMm) {
+  const clamped = clampHeaderOffsetMm(nextOffsetMm);
+  state.profile.headerOffsetMm = clamped;
+  persistProfile();
+  renderToggleButtons();
+
+  // If manual inline report edits exist, adjust live CSS custom properties cleanly without discarding edits
+  let updatedInPlace = false;
+  [$('live-a4-container'), $('full-a4-container')].forEach(c => {
+    if (c && c.dataset.hasManualEdits === 'true') {
+      c.querySelectorAll('.a4-sheet').forEach(sh => {
+        sh.style.setProperty('--a4-header-extra-mm', `${clamped}mm`);
+        const hdr = sh.querySelector('.a4-header');
+        if (hdr) hdr.classList.toggle('a4-header-compact', clamped <= -4);
+      });
+      updatedInPlace = true;
+    }
+  });
+  if (!updatedInPlace || !state.editableReportMode) {
+    renderEntrySummaryAndLiveA4();
+    renderFullPreview();
+  } else {
+    fitVisibleA4Sheets();
+  }
+}
+
+document.querySelectorAll('.header-size-dec').forEach(b => b.onclick = () => {
+  applyHeaderOffsetChange(clampHeaderOffsetMm(state.profile.headerOffsetMm) - 2);
+});
+document.querySelectorAll('.header-size-inc').forEach(b => b.onclick = () => {
+  applyHeaderOffsetChange(clampHeaderOffsetMm(state.profile.headerOffsetMm) + 2);
+});
+
+document.querySelectorAll('.toggle-editable-report-btn').forEach(b => b.onclick = () => {
+  state.editableReportMode = !state.editableReportMode;
+  renderToggleButtons();
+  if (state.editableReportMode) {
+    enableEditableReportDom($('live-a4-container'));
+    enableEditableReportDom($('full-a4-container'));
+    fitVisibleA4Sheets();
+    showToast('Editable Report ON — Tap any field or test row on the A4 sheet to edit before print');
+  } else {
+    renderEntrySummaryAndLiveA4();
+    renderFullPreview();
+    showToast('Switched back to Standard View');
+  }
+});
+
+document.querySelectorAll('.edit-sheet-add-row-btn').forEach(b => b.onclick = () => {
+  const isFull = Boolean(b.closest('#tab-preview'));
+  appendEditableBlankRowToActive(isFull ? $('full-a4-container') : $('live-a4-container'));
+});
+
+document.querySelectorAll('.edit-sheet-reset-btn').forEach(b => b.onclick = () => {
+  const isFull = Boolean(b.closest('#tab-preview'));
+  if (isFull) renderFullPreview();
+  else renderEntrySummaryAndLiveA4();
+  showToast('Report reset to latest form values');
+});
+
+document.querySelectorAll('.edit-sheet-print-btn').forEach(b => b.onclick = () => {
+  const isFull = Boolean(b.closest('#tab-preview'));
+  const targetContainer = isFull ? $('full-a4-container') : $('live-a4-container');
+  printCurrentPreview(
+    isFull ? null : () => buildPatientA4Sheet(state.input, state.profile),
+    targetContainer
+  );
+});
+
 document.querySelectorAll('.toggle-hindi-btn').forEach(b => b.onclick = () => {
   state.profile.reportInHindi = !state.profile.reportInHindi;
   persistProfile();
@@ -3177,15 +3510,285 @@ document.querySelectorAll('.toggle-sign-btn').forEach(b => b.onclick = () => {
   state.profile.showSignature = !state.profile.showSignature; persistProfile(); renderToggleButtons(); renderEntrySummaryAndLiveA4(); renderFullPreview();
 });
 
-$('btn-quick-bill').onclick = () => openBillReceiptPreview({ ...state.input, values: { ...state.input.values } });
-$('btn-full-bill').onclick = () => openBillReceiptPreview(state.previewReportInput || { ...state.input, values: { ...state.input.values } });
+$('btn-quick-bill').onclick = () => openBillReceiptPreview({ ...state.input, values: { ...state.input.values } }, state.editingReportId || null);
+$('btn-quick-edit-bill').onclick = () => openBillEditor({ ...state.input, values: { ...state.input.values } }, {
+  savedReportId: state.editingReportId || null,
+  returnToBillPreview: true
+});
+$('btn-full-bill').onclick = () => openBillReceiptPreview(
+  state.previewReportInput || { ...state.input, values: { ...state.input.values } },
+  state.previewSavedReportId || state.editingReportId || null
+);
+$('btn-full-edit-bill').onclick = () => openBillEditor(
+  state.previewReportInput || { ...state.input, values: { ...state.input.values } },
+  {
+    savedReportId: state.previewSavedReportId || state.editingReportId || null,
+    returnToBillPreview: true
+  }
+);
 $('btn-quick-wa-summary').onclick = () => openWhatsAppSummary(state.input);
 $('btn-full-wa-summary').onclick = () => openWhatsAppSummary(state.previewReportInput || state.input);
 $('btn-quick-whatsapp').onclick = () => openWhatsAppShare(state.input);
 $('btn-full-whatsapp').onclick = () => openWhatsAppShare(state.previewReportInput || state.input);
-$('btn-quick-print').onclick = () => printCurrentPreview(() => buildPatientA4Sheet(state.input, state.profile));
-$('btn-full-print').onclick = () => printCurrentPreview();
+$('btn-quick-print').onclick = () => printCurrentPreview(() => buildPatientA4Sheet(state.input, state.profile), $('live-a4-container'));
+$('btn-full-print').onclick = () => printCurrentPreview(null, $('full-a4-container'));
 $('btn-back-entry').onclick = () => switchTab('entry');
+
+// Bill Editor Modal Controller
+function computeBillEditorLiveSummary() {
+  const ctx = state.billEditorCtx;
+  if (!ctx) return;
+  const total = Math.max(0, parseInt($('be-total').value, 10) || 0);
+  const disc = Math.min(Math.max(0, parseInt($('be-discount').value, 10) || 0), total);
+  const net = Math.max(0, total - disc);
+  const paid = Math.max(0, parseInt($('be-paid').value, 10) || 0);
+  const due = Math.max(0, net - paid);
+  const summaryEl = $('be-summary-live');
+  if (summaryEl) {
+    summaryEl.textContent = `Net Payable: ₹${net}  •  Paid: ₹${paid}  •  Due: ₹${due}`;
+    const box = summaryEl.closest('.bill-editor-totals-box');
+    if (box) {
+      box.style.background = due > 0 ? 'var(--crimson-soft)' : 'var(--teal-soft)';
+      box.style.borderColor = due > 0 ? 'rgba(198, 40, 40, 0.3)' : 'rgba(10, 117, 105, 0.25)';
+      box.style.color = due > 0 ? 'var(--crimson)' : 'var(--teal)';
+    }
+  }
+}
+
+function syncTotalFromBillEditorItems(autoMatchPaidIfFull = false) {
+  const ctx = state.billEditorCtx;
+  if (!ctx) return;
+  const prevTotal = Math.max(0, parseInt($('be-total').value, 10) || 0);
+  const prevDisc = Math.min(Math.max(0, parseInt($('be-discount').value, 10) || 0), prevTotal);
+  const prevNet = Math.max(0, prevTotal - prevDisc);
+  const prevPaid = Math.max(0, parseInt($('be-paid').value, 10) || 0);
+  const wasFullPaid = prevTotal > 0 && prevPaid === prevNet;
+
+  const itemsSum = ctx.items.reduce((s, item) => s + (Math.max(0, parseInt(item.amount, 10) || 0)), 0);
+  $('be-total').value = String(itemsSum);
+  if (autoMatchPaidIfFull || wasFullPaid || !ctx.hadConfiguredBill) {
+    const disc = Math.min(prevDisc, itemsSum);
+    $('be-paid').value = String(Math.max(0, itemsSum - disc));
+  }
+  computeBillEditorLiveSummary();
+}
+
+function renderBillEditorItems() {
+  const ctx = state.billEditorCtx;
+  const container = $('bill-editor-items');
+  if (!ctx || !container) return;
+  container.replaceChildren();
+
+  if (ctx.items.length === 0) {
+    const empty = document.createElement('div');
+    empty.style.cssText = 'font-size:12px; color:var(--ink-muted); text-align:center; padding:10px;';
+    empty.textContent = 'No bill items yet — tap "+ Add Item" or "Reset from Tests".';
+    container.appendChild(empty);
+    return;
+  }
+
+  ctx.items.forEach((item, idx) => {
+    const row = document.createElement('div');
+    row.className = 'bill-editor-row';
+
+    const titleInput = document.createElement('input');
+    titleInput.className = 'input';
+    titleInput.value = item.title || '';
+    titleInput.placeholder = 'Test / Investigation / Charge';
+    titleInput.maxLength = 80;
+    titleInput.oninput = e => {
+      ctx.items[idx].title = e.target.value;
+    };
+
+    const amtInput = document.createElement('input');
+    amtInput.className = 'input bill-editor-amt';
+    amtInput.type = 'number';
+    amtInput.min = '0';
+    amtInput.max = '99999';
+    amtInput.value = String(item.amount ?? 0);
+    amtInput.placeholder = '0';
+    amtInput.oninput = e => {
+      ctx.items[idx].amount = Math.max(0, parseInt(e.target.value, 10) || 0);
+      syncTotalFromBillEditorItems(false);
+    };
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'bill-editor-del';
+    delBtn.title = 'Remove item';
+    delBtn.textContent = '✕';
+    delBtn.onclick = () => {
+      ctx.items.splice(idx, 1);
+      renderBillEditorItems();
+      syncTotalFromBillEditorItems(false);
+    };
+
+    row.appendChild(titleInput);
+    row.appendChild(amtInput);
+    row.appendChild(delBtn);
+    container.appendChild(row);
+  });
+}
+
+function openBillEditor(targetInput, opts = {}) {
+  const rep = targetInput
+    ? { ...targetInput, values: { ...(targetInput.values || {}) } }
+    : { ...state.input, values: { ...state.input.values } };
+  const rates = resolvePanelRates(state.profile.panelRates, state.profile);
+  const existingCustom = getBillItems(rep.values);
+  const initialItems = (existingCustom || buildBillLineItems(rep.values, rates, undefined, state.profile?.testRates, state.profile))
+    .map(it => ({ title: String(it.title || ''), amount: Math.max(0, parseInt(it.amount, 10) || 0) }));
+  const billing = getBillingInfo(rep.values);
+  const billMeta = getBillMeta(rep.values);
+  const itemsSum = initialItems.reduce((s, it) => s + it.amount, 0);
+  const initialTotal = billing.totalAmount > 0 ? billing.totalAmount : itemsSum;
+  const initialDisc = Math.min(billing.discount, initialTotal);
+  const initialPaid = billing.isConfigured ? billing.paidAmount : Math.max(0, initialTotal - initialDisc);
+
+  state.billEditorCtx = {
+    rep,
+    savedReportId: opts.savedReportId || null,
+    returnToBillPreview: Boolean(opts.returnToBillPreview),
+    hadConfiguredBill: billing.isConfigured,
+    usedCustomItems: Boolean(existingCustom),
+    items: initialItems
+  };
+
+  $('bill-editor-patient-sub').textContent = `${(rep.patientName || 'Patient').toUpperCase()} • ${rep.patientCode || '--'}`;
+  $('be-receipt-no').value = billMeta.receiptNo || '';
+  $('be-receipt-no').placeholder = rep.patientCode || 'Auto (Patient Code)';
+  $('be-bill-date').value = billMeta.billDate || '';
+  $('be-bill-date').placeholder = rep.reportedOn || rep.receivedOn || todayDDMMYYYY();
+  $('be-total').value = String(initialTotal);
+  $('be-discount').value = initialDisc > 0 ? String(initialDisc) : '';
+  $('be-paid').value = String(initialPaid);
+  $('be-mode').value = billing.paymentMode || 'Cash';
+  $('be-note').value = billMeta.note || '';
+
+  renderBillEditorItems();
+  computeBillEditorLiveSummary();
+  $('modal-bill-editor').classList.remove('hidden');
+}
+
+function closeBillEditor() {
+  state.billEditorCtx = null;
+  $('modal-bill-editor').classList.add('hidden');
+}
+
+async function applyAndSaveBillEditor(openPdfAfterSave) {
+  const ctx = state.billEditorCtx;
+  if (!ctx) return;
+
+  const cleanItems = ctx.items
+    .map(it => ({ title: String(it.title || '').trim(), amount: Math.max(0, parseInt(it.amount, 10) || 0) }))
+    .filter(it => it.title.length > 0);
+  const total = Math.max(0, parseInt($('be-total').value, 10) || 0);
+  const discount = Math.min(Math.max(0, parseInt($('be-discount').value, 10) || 0), total);
+  const paid = Math.max(0, parseInt($('be-paid').value, 10) || 0);
+  const paymentMode = $('be-mode').value || 'Cash';
+  const billMeta = {
+    receiptNo: $('be-receipt-no').value.trim(),
+    billDate: $('be-bill-date').value.trim(),
+    note: $('be-note').value.trim()
+  };
+
+  let nextValues = { ...(ctx.rep.values || {}) };
+  nextValues = withBillItems(nextValues, cleanItems.length > 0 ? cleanItems : null);
+  nextValues = withBillMeta(nextValues, billMeta);
+  nextValues = withBillingInfo(nextValues, { totalAmount: total, discount, paidAmount: paid, paymentMode });
+
+  const updatedRep = { ...ctx.rep, values: nextValues };
+  const isEditingCurrentEntry =
+    !ctx.savedReportId ||
+    ctx.savedReportId === state.editingReportId ||
+    (!state.previewIsBill && state.activeTab === 'entry');
+
+  if (isEditingCurrentEntry || !ctx.savedReportId) {
+    state.input = { ...state.input, values: { ...nextValues } };
+    syncBillingAndStatusToDom();
+  }
+
+  if (ctx.savedReportId) {
+    const existingRep = getActiveLabReports().find(r => r.id === ctx.savedReportId);
+    if (existingRep) {
+      existingRep.values = { ...nextValues };
+    }
+    const cloudInput = {
+      patientName: updatedRep.patientName || '',
+      age: updatedRep.age || '',
+      sex: updatedRep.sex || 'Male',
+      referredBy: updatedRep.referredBy || '',
+      patientCode: updatedRep.patientCode || '',
+      receivedOn: updatedRep.receivedOn || '',
+      reportedOn: updatedRep.reportedOn || '',
+      values: { ...nextValues }
+    };
+    if (state.user && state.activeLab && state.isOnline && !isLocalTempId(ctx.savedReportId)) {
+      saveSyncedReport(state.user, state.activeLab, cloudInput, ctx.savedReportId)
+        .then(() => { renderReportsTab(); })
+        .catch(() => { queueReportUpsert(cloudInput, ctx.savedReportId, state.activeLab?.id || 'LOCAL'); });
+    } else {
+      queueReportUpsert(cloudInput, ctx.savedReportId, state.activeLab?.id || 'LOCAL');
+    }
+    renderReportsTab();
+  }
+
+  const savedId = ctx.savedReportId;
+  const shouldShowBill = openPdfAfterSave || (state.activeTab === 'preview' && state.previewIsBill);
+  closeBillEditor();
+
+  if (shouldShowBill) {
+    openBillReceiptPreview(updatedRep, savedId);
+  } else if (state.activeTab === 'preview') {
+    state.previewReportInput = updatedRep;
+    renderFullPreview();
+  }
+  showToast('Bill updated successfully!');
+}
+
+$('btn-bill-add-item').onclick = () => {
+  if (!state.billEditorCtx) return;
+  state.billEditorCtx.items.push({ title: '', amount: 0 });
+  renderBillEditorItems();
+  const rows = $('bill-editor-items').querySelectorAll('.bill-editor-row input');
+  if (rows.length >= 2) rows[rows.length - 2].focus();
+};
+
+document.querySelectorAll('.bill-quick-add').forEach(btn => {
+  btn.onclick = () => {
+    if (!state.billEditorCtx) return;
+    state.billEditorCtx.items.push({
+      title: btn.dataset.title || 'Additional Charge',
+      amount: parseInt(btn.dataset.amt, 10) || 0
+    });
+    renderBillEditorItems();
+    syncTotalFromBillEditorItems(false);
+  };
+});
+
+$('btn-bill-editor-reset').onclick = () => {
+  const ctx = state.billEditorCtx;
+  if (!ctx) return;
+  const rates = resolvePanelRates(state.profile.panelRates, state.profile);
+  const freshItems = buildAutoBillLineItems(ctx.rep.values, rates, undefined, state.profile?.testRates, state.profile);
+  ctx.items = freshItems.map(it => ({ title: it.title, amount: it.amount }));
+  renderBillEditorItems();
+  syncTotalFromBillEditorItems(true);
+  showToast('Bill items reset from active tests & rate list');
+};
+
+['be-total', 'be-discount', 'be-paid'].forEach(id => {
+  $(id).addEventListener('input', computeBillEditorLiveSummary);
+});
+$('btn-be-full-paid').onclick = () => {
+  const total = Math.max(0, parseInt($('be-total').value, 10) || 0);
+  const disc = Math.min(Math.max(0, parseInt($('be-discount').value, 10) || 0), total);
+  $('be-paid').value = String(Math.max(0, total - disc));
+  computeBillEditorLiveSummary();
+};
+$('modal-bill-cancel').onclick = closeBillEditor;
+$('modal-bill-save').onclick = () => applyAndSaveBillEditor(false);
+$('modal-bill-save-pdf').onclick = () => applyAndSaveBillEditor(true);
 
 // Reports filters
 $('reports-search').oninput = e => { state.searchQuery = e.target.value; renderReportsTab(); };
@@ -3289,6 +3892,18 @@ $('btn-join-lab').onclick = async () => {
     showToast(err.message || 'Could not join lab code');
   }
 };
+if ($('set-header-offset')) {
+  $('set-header-offset').addEventListener('input', e => {
+    applyHeaderOffsetChange(e.target.value);
+  });
+}
+if ($('btn-reset-header-offset')) {
+  $('btn-reset-header-offset').onclick = () => {
+    applyHeaderOffsetChange(0);
+    showToast('Header spacing reset to 0 mm');
+  };
+}
+
 $('btn-save-settings').onclick = () => {
   state.profile.labName = $('set-lab-name').value.trim() || 'SERUM GROUP';
   state.profile.authLine = $('set-auth-line').value.trim();
@@ -3296,9 +3911,13 @@ $('btn-save-settings').onclick = () => {
   state.profile.address = $('set-address').value.trim();
   state.profile.mobile = $('set-mobile').value.trim();
   state.profile.rightDoctorName = $('set-doc-right').value.trim();
+  if ($('set-header-offset')) {
+    state.profile.headerOffsetMm = clampHeaderOffsetMm($('set-header-offset').value);
+  }
   persistProfile();
   renderHeaderAndSettings();
   renderEntrySummaryAndLiveA4();
+  renderFullPreview();
   showToast('Lab header saved');
 };
 $('btn-reset-settings').onclick = () => {
@@ -3306,6 +3925,7 @@ $('btn-reset-settings').onclick = () => {
   persistProfile();
   renderHeaderAndSettings();
   renderEntrySummaryAndLiveA4();
+  renderFullPreview();
   showToast('Reset to SERUM GROUP defaults');
 };
 

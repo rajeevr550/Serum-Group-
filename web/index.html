@@ -12,7 +12,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=20261216b" />
+  <link rel="stylesheet" href="./styles.css?v=20261216d" />
 </head>
 <body>
   <!-- Sign-In Screen -->
@@ -257,6 +257,7 @@
               <span>Bill / Cash Receipt (₹) &amp; Report Status</span>
               <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
                 <button type="button" id="btn-auto-rate" class="btn btn-tonal btn-sm">⚡ Auto Rate</button>
+                <button type="button" id="btn-edit-bill" class="btn btn-outline btn-sm">✎ Edit Bill</button>
                 <button type="button" id="btn-entry-bill-pdf" class="btn btn-outline btn-sm">Bill PDF</button>
               </div>
             </div>
@@ -304,15 +305,30 @@
         <div class="card preview-sticky">
           <div class="preview-toolbar">
             <strong style="color:var(--burgundy); font-size:14px;">Live A4 Preview</strong>
-            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
               <button class="btn btn-outline btn-sm toggle-hindi-btn" title="1-click Hindi / English Report">हिंदी</button>
               <button class="btn btn-outline btn-sm toggle-header-btn">Header</button>
+              <div class="header-size-stepper" title="Header Size / Print Space Kam-Jyada Karein (-12 to +45 mm)">
+                <button type="button" class="header-size-btn header-size-dec" title="Header Kam Karein (-2 mm)">H−</button>
+                <span class="header-size-lbl">Hdr 0mm</span>
+                <button type="button" class="header-size-btn header-size-inc" title="Header Badhayein (+2 mm)">H+</button>
+              </div>
               <button class="btn btn-outline btn-sm toggle-footer-btn">Footer</button>
               <button class="btn btn-outline btn-sm toggle-sign-btn">Sign</button>
+              <button type="button" class="btn btn-outline btn-sm toggle-editable-report-btn" title="Print se pehle poori report ko seedha edit karein">✎ Editable</button>
               <button id="btn-quick-bill" class="btn btn-tonal btn-sm">Bill PDF</button>
+              <button id="btn-quick-edit-bill" class="btn btn-outline btn-sm">✎ Edit Bill</button>
               <button id="btn-quick-wa-summary" class="btn btn-wa-summary btn-sm wa-summary-btn" title="Send Hindi / English WhatsApp Smart Summary">WA Summary</button>
               <button id="btn-quick-whatsapp" class="btn btn-whatsapp btn-sm whatsapp-share-btn">WhatsApp</button>
               <button id="btn-quick-print" class="btn btn-primary btn-sm">Print / Save PDF</button>
+            </div>
+          </div>
+          <div class="editable-report-banner hidden" data-edit-banner="live">
+            <span>✎ <strong>Editable Format ON</strong> — Tap any patient detail, heading, test name, result, unit, normal range, remark, or doctor name directly below before printing.</span>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline btn-sm edit-sheet-add-row-btn">+ Add Row</button>
+              <button type="button" class="btn btn-outline btn-sm edit-sheet-reset-btn">↻ Reset</button>
+              <button type="button" class="btn btn-primary btn-sm edit-sheet-print-btn">Print Edited PDF</button>
             </div>
           </div>
           <div id="live-a4-container" class="a4-canvas-wrap"></div>
@@ -395,17 +411,32 @@
               <strong id="full-preview-title" style="color:var(--burgundy); font-size:15px;">A4 Print-Ready Report Preview</strong>
               <div style="font-size:12px; color:var(--ink-muted);">Click Print / Save PDF and choose "Save as PDF" or your lab printer.</div>
             </div>
-            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
               <button class="btn btn-outline btn-sm toggle-hindi-btn" title="1-click Hindi / English Report">हिंदी</button>
               <button class="btn btn-outline btn-sm toggle-header-btn">Header</button>
+              <div class="header-size-stepper" title="Header Size / Print Space Kam-Jyada Karein (-12 to +45 mm)">
+                <button type="button" class="header-size-btn header-size-dec" title="Header Kam Karein (-2 mm)">H−</button>
+                <span class="header-size-lbl">Hdr 0mm</span>
+                <button type="button" class="header-size-btn header-size-inc" title="Header Badhayein (+2 mm)">H+</button>
+              </div>
               <button class="btn btn-outline btn-sm toggle-footer-btn">Footer</button>
               <button class="btn btn-outline btn-sm toggle-sign-btn">Sign</button>
+              <button type="button" class="btn btn-outline btn-sm toggle-editable-report-btn" title="Print se pehle poori report ko seedha edit karein">✎ Editable Format</button>
               <button id="btn-full-bill" class="btn btn-tonal btn-sm">Bill PDF</button>
+              <button id="btn-full-edit-bill" class="btn btn-outline btn-sm">✎ Edit Bill</button>
               <button id="btn-back-entry" class="btn btn-outline btn-sm">Edit Values</button>
               <button id="btn-full-wa-summary" class="btn btn-wa-summary btn-sm wa-summary-btn" title="Send Hindi / English WhatsApp Smart Summary">WA Summary</button>
               <button id="btn-full-whatsapp" class="btn btn-whatsapp btn-sm whatsapp-share-btn">WhatsApp</button>
               <button id="btn-full-print" class="btn btn-primary">Print / Save PDF</button>
             </div>
+          </div>
+        </div>
+        <div class="editable-report-banner hidden" data-edit-banner="full">
+          <span>✎ <strong>Fully Editable Report Mode ON</strong> — Click any patient field, test label, result value, unit, range, heading, remark, or doctor signature directly on the A4 sheet to edit before printing.</span>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm edit-sheet-add-row-btn">+ Add Row</button>
+            <button type="button" class="btn btn-outline btn-sm edit-sheet-reset-btn">↻ Reset Edits</button>
+            <button type="button" class="btn btn-primary btn-sm edit-sheet-print-btn">Print Edited PDF</button>
           </div>
         </div>
         <div id="full-a4-container" class="a4-canvas-wrap"></div>
@@ -505,6 +536,17 @@
                 <div class="field"><label for="set-mobile">Mobile</label><input id="set-mobile" class="input" /></div>
               </div>
               <div class="field"><label for="set-doc-right">Right Doctor</label><input id="set-doc-right" class="input" /></div>
+              <div class="field">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                  <label for="set-header-offset" style="margin:0;">Print Header Height / Top Space (-12mm to +45mm)</label>
+                  <strong id="set-header-offset-val" style="font-size:12px; color:var(--burgundy);">0 mm</strong>
+                </div>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <input id="set-header-offset" type="range" min="-12" max="45" step="1" value="0" style="flex:1;" />
+                  <button type="button" id="btn-reset-header-offset" class="btn btn-outline btn-sm">0 mm</button>
+                </div>
+                <div style="font-size:11px; color:var(--ink-muted);">Use negative to make header compact (more tests on page 1) or positive when printing on taller pre-printed letterhead pads.</div>
+              </div>
               <div style="display:flex; gap:10px; margin-top:6px;">
                 <button id="btn-save-settings" class="btn btn-primary">Save Lab Header</button>
                 <button id="btn-reset-settings" class="btn btn-outline">Reset Default</button>
@@ -638,10 +680,86 @@
     </div>
   </div>
 
+  <!-- Itemized Bill / Cash Receipt Editor Modal -->
+  <div id="modal-bill-editor" class="modal-backdrop hidden">
+    <div class="modal-card" style="max-width:580px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <div>
+          <div class="modal-title">Edit Bill / Cash Receipt</div>
+          <div id="bill-editor-patient-sub" style="font-size:12px; color:var(--ink-muted); font-weight:600; margin-top:2px;">Patient</div>
+        </div>
+        <button type="button" id="btn-bill-editor-reset" class="btn btn-tonal btn-sm" title="Re-build bill items from selected tests & rate list">↻ Reset from Tests</button>
+      </div>
+
+      <div class="grid-2" style="margin-top:12px; gap:8px;">
+        <div class="field">
+          <label for="be-receipt-no">Receipt / Bill No.</label>
+          <input id="be-receipt-no" class="input" placeholder="Auto (Patient Code)" />
+        </div>
+        <div class="field">
+          <label for="be-bill-date">Bill Date (DD/MM/YYYY)</label>
+          <input id="be-bill-date" class="input" placeholder="DD/MM/YYYY" />
+        </div>
+      </div>
+
+      <div style="margin-top:12px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:8px; flex-wrap:wrap;">
+          <span style="font-size:12px; font-weight:800; color:var(--burgundy);">Bill Items / Charges (₹)</span>
+          <div style="display:flex; gap:5px; flex-wrap:wrap;">
+            <button type="button" class="mini-chip bill-quick-add" data-title="Home Collection Charge" data-amt="50">+ Home Visit ₹50</button>
+            <button type="button" class="mini-chip bill-quick-add" data-title="Sample / Needle Charge" data-amt="30">+ Sample ₹30</button>
+            <button type="button" id="btn-bill-add-item" class="btn btn-tonal btn-sm">+ Add Item</button>
+          </div>
+        </div>
+        <div id="bill-editor-items" class="bill-editor-items"></div>
+      </div>
+
+      <div class="billing-grid" style="margin-top:12px;">
+        <div class="field">
+          <label for="be-total">Gross Total (₹)</label>
+          <input id="be-total" class="input" type="number" min="0" max="99999" />
+        </div>
+        <div class="field">
+          <label for="be-discount">Discount (₹)</label>
+          <input id="be-discount" class="input" type="number" min="0" max="99999" placeholder="0" />
+        </div>
+        <div class="field">
+          <label for="be-paid">Paid (₹)</label>
+          <input id="be-paid" class="input" type="number" min="0" max="99999" placeholder="0" />
+        </div>
+        <div class="field">
+          <label for="be-mode">Payment Mode</label>
+          <select id="be-mode" class="select">
+            <option value="Cash">Cash</option>
+            <option value="UPI">UPI</option>
+            <option value="Card">Card</option>
+            <option value="Online">Online</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="bill-editor-totals-box">
+        <div id="be-summary-live" style="font-size:12.5px; font-weight:800;">Net Payable: ₹0 • Due: ₹0</div>
+        <button type="button" id="btn-be-full-paid" class="mini-chip active">✓ Mark Full Paid</button>
+      </div>
+
+      <div class="field" style="margin-top:10px;">
+        <label for="be-note">Bill Receipt Footer Note (Optional)</label>
+        <input id="be-note" class="input" maxlength="180" placeholder="Thank you for choosing our laboratory. Please bring this receipt when collecting printed reports." />
+      </div>
+
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px; flex-wrap:wrap;">
+        <button type="button" id="modal-bill-cancel" class="btn btn-outline btn-sm">Cancel</button>
+        <button type="button" id="modal-bill-save" class="btn btn-tonal btn-sm">Save Changes</button>
+        <button type="button" id="modal-bill-save-pdf" class="btn btn-primary btn-sm">Save &amp; View Bill PDF</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Dedicated Print Container (shown only during window.print()) -->
   <div id="print-stage"></div>
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=20261216b"></script>
+  <script type="module" src="./app.js?v=20261216d"></script>
 </body>
 </html>

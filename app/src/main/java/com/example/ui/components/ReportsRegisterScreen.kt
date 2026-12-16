@@ -137,6 +137,7 @@ fun ReportsRegisterScreen(
     onSelectDoctorFilter: (String?, String?) -> Unit,
     onOpenReportPdf: (SyncedLabReport) -> Unit,
     onOpenReportBillPdf: (SyncedLabReport) -> Unit = {},
+    onEditReportBill: (SyncedLabReport) -> Unit = {},
     onShareReportSummary: (SyncedLabReport) -> Unit = {},
     onCycleReportStatus: (SyncedLabReport) -> Unit = {},
     onEditReport: (SyncedLabReport) -> Unit,
@@ -830,6 +831,7 @@ fun ReportsRegisterScreen(
                                 report = report,
                                 onOpenPdf = { onOpenReportPdf(report) },
                                 onOpenBillPdf = { onOpenReportBillPdf(report) },
+                                onEditBill = { onEditReportBill(report) },
                                 onShareWhatsAppSummary = { onShareReportSummary(report) },
                                 onCycleStatus = { onCycleReportStatus(report) },
                                 onEdit = { onEditReport(report) },
@@ -970,6 +972,7 @@ private fun SavedReportCard(
     report: SyncedLabReport,
     onOpenPdf: () -> Unit,
     onOpenBillPdf: () -> Unit,
+    onEditBill: () -> Unit,
     onShareWhatsAppSummary: () -> Unit,
     onCycleStatus: () -> Unit,
     onEdit: () -> Unit,
@@ -1134,17 +1137,38 @@ private fun SavedReportCard(
                     if (billing.isConfigured) {
                         Surface(
                             color = if (billing.dueAmount > 0) AlertCrimsonContainer else NormalTealContainer,
-                            shape = RoundedCornerShape(8.dp)
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onEditBill)
+                                .testTag("edit_bill_chip_${report.id}")
                         ) {
                             Text(
                                 text = if (billing.dueAmount > 0) {
-                                    "₹${billing.netAmount} • Due ₹${billing.dueAmount}"
+                                    "₹${billing.netAmount} • Due ₹${billing.dueAmount} ✎"
                                 } else {
-                                    "Paid ₹${billing.cleanPaid} (${billing.paymentMode})"
+                                    "Paid ₹${billing.cleanPaid} (${billing.paymentMode}) ✎"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = if (billing.dueAmount > 0) AlertCrimson else NormalTeal,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    } else {
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onEditBill)
+                                .testTag("add_bill_chip_${report.id}")
+                        ) {
+                            Text(
+                                text = "+ Edit Bill",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }

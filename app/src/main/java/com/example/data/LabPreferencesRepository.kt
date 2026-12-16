@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.LabProfile
@@ -41,6 +42,7 @@ class LabPreferencesRepository(private val context: Context) {
         val LOGO_IMAGE_PATH = stringPreferencesKey("logo_image_path")
         val SIGNATURE_IMAGE_PATH = stringPreferencesKey("signature_image_path")
         val CUSTOM_RATES_ENCODED = stringPreferencesKey("custom_rates_encoded")
+        val HEADER_OFFSET_MM = intPreferencesKey("header_offset_mm")
     }
 
     private val defaultProfile = LabProfile()
@@ -70,7 +72,8 @@ class LabPreferencesRepository(private val context: Context) {
             reportInHindi = prefs[Keys.REPORT_IN_HINDI] ?: defaultProfile.reportInHindi,
             logoImagePath = prefs[Keys.LOGO_IMAGE_PATH] ?: defaultProfile.logoImagePath,
             signatureImagePath = prefs[Keys.SIGNATURE_IMAGE_PATH] ?: defaultProfile.signatureImagePath,
-            customRatesEncoded = prefs[Keys.CUSTOM_RATES_ENCODED] ?: defaultProfile.customRatesEncoded
+            customRatesEncoded = prefs[Keys.CUSTOM_RATES_ENCODED] ?: defaultProfile.customRatesEncoded,
+            headerOffsetMm = (prefs[Keys.HEADER_OFFSET_MM] ?: defaultProfile.headerOffsetMm).coerceIn(-12, 45)
         )
     }
 
@@ -104,6 +107,7 @@ class LabPreferencesRepository(private val context: Context) {
             prefs[Keys.LOGO_IMAGE_PATH] = profile.logoImagePath
             prefs[Keys.SIGNATURE_IMAGE_PATH] = profile.signatureImagePath
             prefs[Keys.CUSTOM_RATES_ENCODED] = profile.customRatesEncoded
+            prefs[Keys.HEADER_OFFSET_MM] = profile.headerOffsetMm.coerceIn(-12, 45)
         }
     }
 
@@ -146,6 +150,12 @@ class LabPreferencesRepository(private val context: Context) {
     suspend fun setReportInHindi(hindi: Boolean) {
         context.labDataStore.edit { prefs ->
             prefs[Keys.REPORT_IN_HINDI] = hindi
+        }
+    }
+
+    suspend fun setHeaderOffsetMm(offsetMm: Int) {
+        context.labDataStore.edit { prefs ->
+            prefs[Keys.HEADER_OFFSET_MM] = offsetMm.coerceIn(-12, 45)
         }
     }
 
