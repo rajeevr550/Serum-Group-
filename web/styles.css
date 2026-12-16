@@ -812,10 +812,10 @@ html, body {
   background: #fff;
   color: #111;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
-  padding: 10mm 13mm 10mm;
+  padding: 8mm 12mm 8mm;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-start;
   font-family: Arial, Helvetica, sans-serif;
   position: relative;
   box-sizing: border-box;
@@ -831,6 +831,7 @@ html, body {
 .a4-bottom-slots {
   flex-shrink: 0;
   margin-top: auto;
+  padding-top: 4px;
 }
 
 .a4-page-meta {
@@ -1126,7 +1127,10 @@ html, body {
     transform: none !important;
     box-shadow: none !important;
     margin: 0 !important;
-    padding: 10mm 13mm 10mm !important;
+    padding: 8mm 12mm 8mm !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: flex-start !important;
     font-size: 13.2px !important;
     break-inside: avoid !important;
     page-break-inside: avoid !important;
